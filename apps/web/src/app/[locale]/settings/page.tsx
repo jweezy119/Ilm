@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Loader2, AlertTriangle, RotateCcw, Database, Cpu, Wallet } from 'lucide-react';
+import { Check, Loader2, AlertTriangle, RotateCcw, Database, Cpu, Wallet, Sparkles } from 'lucide-react';
 import type { RecommendationWeights } from '@ilm/shared';
 import { DEFAULT_WEIGHTS } from '@ilm/shared';
 import { api, ApiError, type Health, type CorpusStats } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
-import { useSettingsStore } from '@/store';
+import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { getTextLabel, percent, TEXT_IDS } from '@/lib/utils';
@@ -26,6 +26,12 @@ export default function SettingsPage() {
   const t = useTranslations('nav');
   const ts = useTranslations('settings');
   const { weights, setWeights, resetWeights } = useSettingsStore();
+  const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
+  const setGamifiedMode = useGamificationStore((s) => s.setGamifiedMode);
+  const xp = useGamificationStore((s) => s.xp);
+  const streakDays = useGamificationStore((s) => s.streakDays);
+  const resetProgress = useGamificationStore((s) => s.resetProgress);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const [health, setHealth] = useState<Health | null>(null);
   const [corpus, setCorpus] = useState<CorpusStats | null>(null);
@@ -148,6 +154,64 @@ export default function SettingsPage() {
             <RotateCcw className="h-3.5 w-3.5" /> Reset
           </button>
           {error ? <span className="text-xs text-red-700">{error}</span> : null}
+        </div>
+      </section>
+
+      <section className="card mt-6 max-w-3xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-medium">
+              <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+              {ts('gamifiedTitle')}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-fg-muted">{ts('gamifiedBody')}</p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-fg">
+            <input
+              type="checkbox"
+              checked={gamifiedMode}
+              onChange={(e) => setGamifiedMode(e.target.checked)}
+              className="h-4 w-4 rounded border-line accent-accent"
+            />
+            {gamifiedMode ? ts('gamifiedEnabled') : ts('gamifiedDisabled')}
+          </label>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-3 text-xs text-fg-muted">
+          <span className="font-mono tabular-nums">
+            {ts('gamifiedStats', { xp, streak: streakDays })}
+          </span>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              disabled={xp === 0 && streakDays === 0}
+              className="btn btn-secondary !py-1 text-xs"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+              {ts('resetProgress')}
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  resetProgress();
+                  setConfirmReset(false);
+                }}
+                className="btn btn-danger !py-1 text-xs"
+              >
+                {ts('confirmResetProgress')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="btn btn-secondary !py-1 text-xs"
+              >
+                {ts('cancelReset')}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

@@ -2,30 +2,34 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  Compass,
   Copy,
   GripVertical,
   Loader2,
+  Map as MapIcon,
   Pause,
   PenLine,
   Play,
   Plus,
   QrCode,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Page, PageHeader } from '@/components/Shell';
 import { JourneyGraphView } from '@/components/JourneyGraphView';
+import { JourneyWalkMode } from '@/components/JourneyWalkMode';
 import { JourneyPassageFinder } from '@/components/JourneyPassageFinder';
 import { JourneySharePanel } from '@/components/JourneySharePanel';
 import { usePodcast, type SpeechSegment } from '@/components/PodcastContext';
 import { api, ApiError } from '@/lib/api';
-import { MAX_COMPARISON, useComparisonStore, useJourneysStore } from '@/store';
+import { MAX_COMPARISON, useComparisonStore, useGamificationStore, useJourneysStore } from '@/store';
 import type { JourneyGraph } from '@ilm/shared';
 import { passageReference } from '@/lib/passage-ref';
 import { cn, getTextLabel } from '@/lib/utils';
@@ -33,19 +37,28 @@ import { cn, getTextLabel } from '@/lib/utils';
 export default function JourneyPage() {
   return (
     <Page wide>
-      <Suspense fallback={<Fallback />}>
+      <Suspense fallback={<JourneyDetailSkeleton />}>
         <Journey />
       </Suspense>
     </Page>
   );
 }
 
-function Fallback() {
-  const t = useTranslations('journeys');
+function JourneyDetailSkeleton() {
   return (
-    <p className="flex items-center gap-2 py-8 text-sm text-fg-muted" role="status">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t('loading')}
-    </p>
+    <div className="animate-pulse space-y-6 py-4" aria-hidden="true">
+      <div className="h-8 w-24 rounded-lg bg-panel" />
+      <div className="space-y-2">
+        <div className="h-7 w-64 rounded bg-panel" />
+        <div className="h-4 w-96 max-w-full rounded bg-panel/70" />
+      </div>
+      <div className="flex gap-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-8 w-28 rounded-lg bg-panel" />
+        ))}
+      </div>
+      <div className="h-72 rounded-2xl border border-line bg-panel/40" />
+    </div>
   );
 }
 
@@ -53,11 +66,14 @@ function Journey() {
   const t = useTranslations('journeys');
   const router = useRouter();
   const params = useParams<{ journeyId: string }>();
+  const searchParams = useSearchParams();
   const id = params?.journeyId as string | undefined;
 
   const setActiveJourney = useJourneysStore((s) => s.setActiveJourney);
   const loadJourneysStore = useJourneysStore((s) => s.load);
   const createJourneyInStore = useJourneysStore((s) => s.create);
+  const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
+  const setGamifiedMode = useGamificationStore((s) => s.setGamifiedMode);
   const {
     queueId: activeQueueId,
     activeIndex: activePlayerIndex,
@@ -67,6 +83,12 @@ function Journey() {
   } = usePodcast();
 
   const [graph, setGraph] = useState<JourneyGraph | null>(null);
+  const [viewMode, setViewMode] = useState<'walk' | 'graph'>(() => {
+    const modeParam = searchParams.get('mode');
+    if (modeParam === 'graph') return 'graph';
+    if (modeParam === 'walk') return 'walk';
+    return useGamificationStore.getState().gamifiedMode ? 'walk' : 'graph';
+  });
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [draftNote, setDraftNote] = useState('');
@@ -232,35 +254,51 @@ function Journey() {
 
   const removeNode = useCallback(
     async (passageKey: string) => {
-      if (!id) return;
+      if (!id || !graph) return;
       setError(null);
+      const previous = graph;
+      // Optimistic removal for instant responsiveness
+      setGraph({
+        ...graph,
+        nodes: graph.nodes
+          .filter((n) => n.passageKey !== passageKey)
+          .map((n, idx) => ({ ...n, position: idx })),
+        edges: graph.edges.filter((e) => e.from !== passageKey && e.to !== passageKey),
+      });
       try {
         await api.removeJourneyNode(id, passageKey);
         setAnnouncement(t('removed'));
         load();
         void loadJourneysStore(true);
       } catch (caught) {
+        setGraph(previous);
         setError(caught instanceof ApiError ? caught.message : t('removeFailed'));
       }
     },
-    [id, load, loadJourneysStore, t]
+    [id, graph, load, loadJourneysStore, t]
   );
 
   const saveNote = useCallback(
     async (passageKey: string, noteValue?: string | null) => {
-      if (!id) return;
+      if (!id || !graph) return;
       const next = noteValue !== undefined ? noteValue : draftNote.trim() || null;
+      const previous = graph;
+      // Optimistic note update
+      setGraph({
+        ...graph,
+        nodes: graph.nodes.map((n) => (n.passageKey === passageKey ? { ...n, note: next } : n)),
+      });
       try {
         await api.saveJourneyNote(id, passageKey, next);
         setNoteFor(null);
         setDraftNote('');
         setAnnouncement(t('noteSaved'));
-        load();
       } catch (caught) {
+        setGraph(previous);
         setError(caught instanceof ApiError ? caught.message : t('noteFailed'));
       }
     },
-    [id, draftNote, load, t]
+    [id, graph, draftNote, t]
   );
 
   const saveMeta = useCallback(
@@ -324,7 +362,7 @@ function Journey() {
     );
   }
 
-  if (!graph) return <Fallback />;
+  if (!graph) return <JourneyDetailSkeleton />;
 
   return (
     <>
@@ -376,6 +414,50 @@ function Journey() {
 
       {/* Functional Journey Workspace Action Bar */}
       <div className="mb-6 flex flex-wrap items-center gap-2">
+        {graph.nodes.length > 0 ? (
+          <div
+            role="group"
+            aria-label={t('viewModeLabel')}
+            className="inline-flex rounded-lg border border-line bg-panel p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('walk')}
+              aria-pressed={viewMode === 'walk'}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+                viewMode === 'walk' ? 'bg-raised text-fg shadow-sm' : 'text-fg-muted hover:text-fg'
+              )}
+            >
+              <Compass className="h-3.5 w-3.5" aria-hidden />
+              {t('modeWalk')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('graph')}
+              aria-pressed={viewMode === 'graph'}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+                viewMode === 'graph' ? 'bg-raised text-fg shadow-sm' : 'text-fg-muted hover:text-fg'
+              )}
+            >
+              <MapIcon className="h-3.5 w-3.5" aria-hidden />
+              {t('modeGraph')}
+            </button>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={() => setGamifiedMode(!gamifiedMode)}
+          aria-pressed={gamifiedMode}
+          className={cn('btn text-xs', gamifiedMode ? 'bg-accent-soft text-accent hover:bg-accent-soft/80' : 'btn-secondary')}
+          title={t('toggleGamifiedTitle')}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          {gamifiedMode ? t('gamifiedOn') : t('gamifiedOff')}
+        </button>
+
         <button
           type="button"
           onClick={() => setShowFinder((v) => !v)}
@@ -467,6 +549,17 @@ function Journey() {
         <p className="rounded-xl border border-dashed border-line p-8 text-center text-sm text-fg-muted">
           {t('noNodes')}
         </p>
+      ) : viewMode === 'walk' ? (
+        <JourneyWalkMode
+          graph={graph}
+          activePlayingKey={activePlayingKey}
+          onPlayFromNode={handlePlayFromNode}
+          onSaveNote={saveNote}
+          onAddSuggested={handleAddKey}
+          onOpenGraph={() => setViewMode('graph')}
+          onCompareJourney={handleCompareJourney}
+          onOpenShare={() => setShowShare(true)}
+        />
       ) : (
         <JourneyGraphView
           graph={graph}

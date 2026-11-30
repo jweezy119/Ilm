@@ -3,12 +3,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
-import { Loader2, PenLine, Play, Plus } from 'lucide-react';
+import { Check, Loader2, PenLine, Play, Plus } from 'lucide-react';
 import type { JourneyEdgeKind, JourneyGraph } from '@ilm/shared';
 import { layoutJourney, neighbourKeys, describeEdge } from '@/lib/journey-layout';
 import { getTextLabel, cn } from '@/lib/utils';
 import { passageReference } from '@/lib/passage-ref';
 import { ReadAloud } from '@/components/ReadAloud';
+import { useGamificationStore } from '@/store';
 
 const EDGE_KINDS: JourneyEdgeKind[] = ['quotation', 'allusion', 'alignment', 'shared-theme'];
 
@@ -34,6 +35,9 @@ export function JourneyGraphView({
   onPlayFromNode?: (passageKey: string) => void;
 }) {
   const t = useTranslations('journeys');
+  const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
+  const completedKeys = useGamificationStore((s) => s.journeyProgress[graph.journey.id]?.completedKeys);
+  const completedSet = useMemo(() => new Set(completedKeys ?? []), [completedKeys]);
   const [active, setActive] = useState<string | null>(graph.nodes[0]?.passageKey ?? null);
   const [edgeFilter, setEdgeFilter] = useState<JourneyEdgeKind | 'all'>('all');
   const [highlightedEdge, setHighlightedEdge] = useState<string | null>(null);
@@ -188,7 +192,7 @@ export function JourneyGraphView({
                   key={id}
                   d={e.path}
                   fill="none"
-                  className={EDGE_COLOUR[e.kind]}
+                  className={cn(EDGE_COLOUR[e.kind], 'transition-all duration-200')}
                   strokeWidth={isHighlighted ? e.width + 1.5 : e.width}
                   strokeOpacity={isDimmed ? 0.1 : isHighlighted ? 0.95 : 0.25 + e.strength * 0.55}
                   strokeLinecap="round"
@@ -288,6 +292,12 @@ export function JourneyGraphView({
                       <span className="block">
                         <span className="font-medium">{laid.label}</span>
                         <span className="ms-2 text-xs text-fg-muted">{getTextLabel(laid.textId as never)}</span>
+                        {gamifiedMode && completedSet.has(laid.passageKey) ? (
+                          <Check
+                            className="ms-1.5 inline h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                            aria-hidden
+                          />
+                        ) : null}
                         {laid.missing ? (
                           <span className="ms-2 text-xs text-red-700 dark:text-red-300">{t('missing')}</span>
                         ) : null}

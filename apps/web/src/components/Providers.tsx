@@ -5,6 +5,7 @@ import { PodcastProvider } from './PodcastContext';
 import { GlobalPodcastPlayer } from './GlobalPodcastPlayer';
 import { GlobalAiSidebar } from './GlobalAiSidebar';
 import { CompareTray } from './CompareTray';
+import { RouteProgressBar } from './RouteProgressBar';
 
 /**
  * Client boundary for the app shell.
@@ -16,6 +17,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>
       <PodcastProvider>
+        <RouteProgressBar />
         {children}
         <CompareTray />
         <GlobalPodcastPlayer />

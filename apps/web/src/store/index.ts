@@ -447,3 +447,218 @@ export const useJourneysStore = create<JourneysState>()((set, get) => ({
   hasPassage: (passageKey) =>
     get().journeys.some((j) => (j.nodeKeys ?? []).includes(passageKey)),
 }));
+
+/* ============================================================================
+   Gamified Journey Progress (device-local for instant <1ms feedback)
+   ============================================================================ */
+
+import {
+  XP_REWARDS,
+  computeNextStreak,
+  evaluateUnlockedBadges,
+  type BadgeId,
+} from '@/lib/journey-gamification';
+
+export interface JourneyWalkProgress {
+  completedKeys: string[];
+  checkedKeys: string[];
+  completedAt?: string;
+}
+
+export interface GamificationEventResult {
+  xpGained: number;
+  newBadges: BadgeId[];
+  journeyJustCompleted: boolean;
+}
+
+interface GamificationState {
+  gamifiedMode: boolean;
+  xp: number;
+  streakDays: number;
+  lastActiveDate: string | null;
+  corporaExplored: TextId[];
+  visitedPassageKeys: string[];
+  notedPassageKeys: string[];
+  checksCompleted: number;
+  journeysCompleted: string[];
+  journeyProgress: Record<string, JourneyWalkProgress>;
+  unlockedBadges: BadgeId[];
+
+  setGamifiedMode: (enabled: boolean) => void;
+  recordStopVisited: (
+    journeyId: string,
+    passageKey: string,
+    textId: TextId,
+    totalStops: number
+  ) => GamificationEventResult;
+  recordDiscoveryCheck: (
+    journeyId: string,
+    passageKey: string,
+    correct: boolean
+  ) => GamificationEventResult;
+  recordTakeawayNote: (passageKey: string) => GamificationEventResult;
+  resetProgress: () => void;
+}
+
+const INITIAL_GAMIFICATION_PROGRESS = {
+  xp: 0,
+  streakDays: 0,
+  lastActiveDate: null as string | null,
+  corporaExplored: [] as TextId[],
+  visitedPassageKeys: [] as string[],
+  notedPassageKeys: [] as string[],
+  checksCompleted: 0,
+  journeysCompleted: [] as string[],
+  journeyProgress: {} as Record<string, JourneyWalkProgress>,
+  unlockedBadges: [] as BadgeId[],
+};
+
+export const useGamificationStore = create<GamificationState>()(
+  persist(
+    (set, get) => ({
+      gamifiedMode: true,
+      ...INITIAL_GAMIFICATION_PROGRESS,
+
+      setGamifiedMode: (gamifiedMode) => set({ gamifiedMode }),
+
+      recordStopVisited: (journeyId, passageKey, textId, totalStops) => {
+        const state = get();
+        const existing = state.journeyProgress[journeyId] ?? { completedKeys: [], checkedKeys: [] };
+        const alreadyInJourney = existing.completedKeys.includes(passageKey);
+        const nextCompletedKeys = alreadyInJourney
+          ? existing.completedKeys
+          : [...existing.completedKeys, passageKey];
+
+        const nextVisited = state.visitedPassageKeys.includes(passageKey)
+          ? state.visitedPassageKeys
+          : [...state.visitedPassageKeys, passageKey];
+        const nextCorpora = state.corporaExplored.includes(textId)
+          ? state.corporaExplored
+          : [...state.corporaExplored, textId];
+
+        const journeyJustCompleted =
+          totalStops > 0 &&
+          nextCompletedKeys.length >= totalStops &&
+          !state.journeysCompleted.includes(journeyId);
+
+        const nextJourneysCompleted = journeyJustCompleted
+          ? [...state.journeysCompleted, journeyId]
+          : state.journeysCompleted;
+
+        let xpGained = 0;
+        if (!alreadyInJourney) xpGained += XP_REWARDS.visitStop;
+        if (journeyJustCompleted) xpGained += XP_REWARDS.completeJourney;
+
+        const { streakDays, lastActiveDate } = computeNextStreak(state.lastActiveDate, state.streakDays);
+
+        const newBadges = evaluateUnlockedBadges(
+          {
+            totalStopsVisited: nextVisited.length,
+            corporaCount: nextCorpora.length,
+            checksCompleted: state.checksCompleted,
+            notesWritten: state.notedPassageKeys.length,
+            journeysCompleted: nextJourneysCompleted.length,
+            streakDays,
+          },
+          state.unlockedBadges
+        );
+
+        set({
+          xp: state.xp + xpGained,
+          streakDays,
+          lastActiveDate,
+          corporaExplored: nextCorpora,
+          visitedPassageKeys: nextVisited,
+          journeysCompleted: nextJourneysCompleted,
+          unlockedBadges: [...state.unlockedBadges, ...newBadges],
+          journeyProgress: {
+            ...state.journeyProgress,
+            [journeyId]: {
+              ...existing,
+              completedKeys: nextCompletedKeys,
+              completedAt: journeyJustCompleted ? new Date().toISOString() : existing.completedAt,
+            },
+          },
+        });
+
+        return { xpGained, newBadges, journeyJustCompleted };
+      },
+
+      recordDiscoveryCheck: (journeyId, passageKey, correct) => {
+        const state = get();
+        const existing = state.journeyProgress[journeyId] ?? { completedKeys: [], checkedKeys: [] };
+        if (existing.checkedKeys.includes(passageKey) || !correct) {
+          return { xpGained: 0, newBadges: [], journeyJustCompleted: false };
+        }
+
+        const nextCheckedKeys = [...existing.checkedKeys, passageKey];
+        const nextChecks = state.checksCompleted + 1;
+        const { streakDays, lastActiveDate } = computeNextStreak(state.lastActiveDate, state.streakDays);
+
+        const newBadges = evaluateUnlockedBadges(
+          {
+            totalStopsVisited: state.visitedPassageKeys.length,
+            corporaCount: state.corporaExplored.length,
+            checksCompleted: nextChecks,
+            notesWritten: state.notedPassageKeys.length,
+            journeysCompleted: state.journeysCompleted.length,
+            streakDays,
+          },
+          state.unlockedBadges
+        );
+
+        set({
+          xp: state.xp + XP_REWARDS.discoveryCheck,
+          streakDays,
+          lastActiveDate,
+          checksCompleted: nextChecks,
+          unlockedBadges: [...state.unlockedBadges, ...newBadges],
+          journeyProgress: {
+            ...state.journeyProgress,
+            [journeyId]: {
+              ...existing,
+              checkedKeys: nextCheckedKeys,
+            },
+          },
+        });
+
+        return { xpGained: XP_REWARDS.discoveryCheck, newBadges, journeyJustCompleted: false };
+      },
+
+      recordTakeawayNote: (passageKey) => {
+        const state = get();
+        if (state.notedPassageKeys.includes(passageKey)) {
+          return { xpGained: 0, newBadges: [], journeyJustCompleted: false };
+        }
+
+        const nextNoted = [...state.notedPassageKeys, passageKey];
+        const { streakDays, lastActiveDate } = computeNextStreak(state.lastActiveDate, state.streakDays);
+
+        const newBadges = evaluateUnlockedBadges(
+          {
+            totalStopsVisited: state.visitedPassageKeys.length,
+            corporaCount: state.corporaExplored.length,
+            checksCompleted: state.checksCompleted,
+            notesWritten: nextNoted.length,
+            journeysCompleted: state.journeysCompleted.length,
+            streakDays,
+          },
+          state.unlockedBadges
+        );
+
+        set({
+          xp: state.xp + XP_REWARDS.takeawayNote,
+          streakDays,
+          lastActiveDate,
+          notedPassageKeys: nextNoted,
+          unlockedBadges: [...state.unlockedBadges, ...newBadges],
+        });
+
+        return { xpGained: XP_REWARDS.takeawayNote, newBadges, journeyJustCompleted: false };
+      },
+
+      resetProgress: () => set((state) => ({ gamifiedMode: state.gamifiedMode, ...INITIAL_GAMIFICATION_PROGRESS })),
+    }),
+    { name: 'ilm-gamification', version: 1 }
+  )
+);

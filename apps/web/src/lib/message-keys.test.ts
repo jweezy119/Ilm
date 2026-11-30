@@ -21,6 +21,8 @@ const LOCALES = ['en', 'he', 'ar'] as const;
 /** Components this covers. Widening it later is the point. */
 const FILES = [
   'src/components/JourneyGraphView.tsx',
+  'src/components/JourneyWalkMode.tsx',
+  'src/components/JourneyProgressStrip.tsx',
   'src/components/AddToJourney.tsx',
   'src/components/JourneyPassageFinder.tsx',
   'src/components/JourneySharePanel.tsx',

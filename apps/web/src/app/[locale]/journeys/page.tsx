@@ -4,36 +4,44 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Bookmark, Copy, Download, Loader2, Plus, Share2, Trash2, X } from 'lucide-react';
+import { Bookmark, CheckCircle2, Compass, Copy, Download, Loader2, Plus, Share2, Trash2, X } from 'lucide-react';
 import { Page, PageHeader, Empty } from '@/components/Shell';
+import { JourneyProgressStrip } from '@/components/JourneyProgressStrip';
 import { api, ApiError } from '@/lib/api';
-import { useJourneysStore } from '@/store';
+import { useGamificationStore, useJourneysStore } from '@/store';
 import { decodeJourneyShare } from '@/lib/journey-export';
+import { pickBalancedStarterKeys } from '@/lib/journey-gamification';
 import { passageReference } from '@/lib/passage-ref';
-import type { JourneySummary } from '@ilm/shared';
+import type { JourneySummary, Topic } from '@ilm/shared';
 import { getTextLabel } from '@/lib/utils';
 
 export default function JourneysPage() {
   return (
     <Page>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<JourneysSkeleton />}>
         <Journeys />
       </Suspense>
     </Page>
   );
 }
 
-function Loading() {
-  const t = useTranslations('journeys');
+function JourneysSkeleton() {
   return (
-    <p className="flex items-center gap-2 py-8 text-sm text-fg-muted" role="status">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t('loading')}
-    </p>
+    <div className="space-y-3 py-4" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="animate-pulse rounded-xl border border-line bg-panel/40 p-4">
+          <div className="h-4 w-48 rounded bg-line/60" />
+          <div className="mt-2 h-3 w-72 max-w-full rounded bg-line/40" />
+          <div className="mt-2.5 h-2.5 w-36 rounded bg-line/40" />
+        </div>
+      ))}
+    </div>
   );
 }
 
 function Journeys() {
   const t = useTranslations('journeys');
+  const topicsT = useTranslations('topics');
   const router = useRouter();
   const params = useSearchParams();
 
@@ -43,6 +51,9 @@ function Journeys() {
   const createJourney = useJourneysStore((s) => s.create);
   const removeJourney = useJourneysStore((s) => s.removeJourney);
 
+  const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
+  const journeyProgress = useGamificationStore((s) => s.journeyProgress);
+
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -51,6 +62,8 @@ function Journeys() {
   const [dismissedImport, setDismissedImport] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [launchingSlug, setLaunchingSlug] = useState<string | null>(null);
 
   const importToken = params.get('import');
   const sharedImport = useMemo(
@@ -60,6 +73,16 @@ function Journeys() {
 
   useEffect(() => {
     void loadStore(true);
+    let cancelled = false;
+    api
+      .topics()
+      .then((d) => {
+        if (!cancelled) setTopics(d.topics);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [loadStore]);
 
   useEffect(() => {
@@ -163,11 +186,83 @@ function Journeys() {
     [removeJourney, t]
   );
 
+  const launchStarter = useCallback(
+    async (topic: Topic) => {
+      if (launchingSlug) return;
+      setLaunchingSlug(topic.slug);
+      setError(null);
+      try {
+        const res = await api.journey(topic.theme, 24);
+        const keys = pickBalancedStarterKeys(res.journey, 6);
+        if (keys.length === 0) {
+          setError(t('starterEmpty'));
+          return;
+        }
+        const label = topicsT(`items.${topic.slug}.label`);
+        const blurb = topicsT(`items.${topic.slug}.blurb`);
+        const finalName = uniqueName(label);
+        const created = await createJourney(finalName, blurb, keys);
+        setAnnouncement(t('created', { name: created.name }));
+        router.push(`/journeys/${created.id}?mode=walk`);
+      } catch (caught) {
+        setError(caught instanceof ApiError ? caught.message : t('createFailed'));
+      } finally {
+        setLaunchingSlug(null);
+      }
+    },
+    [launchingSlug, topicsT, uniqueName, createJourney, router, t]
+  );
+
   const empty = params.get('empty') === '1';
 
   return (
     <>
       <PageHeader title={t('title')} description={t('description')} />
+
+      <JourneyProgressStrip />
+
+      {topics.length > 0 ? (
+        <section aria-labelledby="starter-journeys-heading" className="mb-8">
+          <div className="mb-3">
+            <h2 id="starter-journeys-heading" className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
+              <Compass className="h-4 w-4 text-accent" aria-hidden />
+              {t('starterHeading')}
+            </h2>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('starterBody')}</p>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {topics.slice(0, 6).map((topic) => {
+              const isLaunching = launchingSlug === topic.slug;
+              return (
+                <button
+                  key={topic.slug}
+                  type="button"
+                  disabled={launchingSlug !== null}
+                  onClick={() => void launchStarter(topic)}
+                  className="group flex flex-col items-start rounded-xl border border-line bg-panel/40 p-3.5 text-start transition-all hover:border-accent/60 hover:bg-panel disabled:opacity-60"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-fg group-hover:text-accent">
+                      {topicsT(`items.${topic.slug}.label`)}
+                    </span>
+                    {isLaunching ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5 shrink-0 text-fg-faint group-hover:text-accent" aria-hidden />
+                    )}
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-fg-muted">
+                    {topicsT(`items.${topic.slug}.blurb`)}
+                  </p>
+                  <span className="mt-2 text-[11px] text-fg-faint">
+                    {topicsT('texts', { count: topic.corpora.length })} · {topicsT('passages', { count: topic.passages })}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {sharedImport ? (
         <section
@@ -279,48 +374,76 @@ function Journeys() {
       ) : null}
 
       {!loaded ? (
-        <Loading />
+        <JourneysSkeleton />
       ) : journeys.length === 0 ? (
         <Empty icon={Bookmark} title={t('emptyTitle')}>
           {t('emptyBody')}
         </Empty>
       ) : (
         <ul className="space-y-2">
-          {journeys.map((j) => (
-            <li key={j.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-4">
-              <Link href={`/journeys/${j.id}`} className="min-w-0 flex-1 group">
-                <span className="block font-medium group-hover:text-accent">{j.name}</span>
-                {j.description ? <span className="mt-0.5 block text-sm text-fg-muted">{j.description}</span> : null}
-                <span className="mt-1 block text-xs text-fg-faint">
-                  {t('summary', { count: j.nodeCount })}
-                  {j.corpora.length ? ` · ${j.corpora.map((c) => getTextLabel(c)).join(', ')}` : ''}
-                </span>
-              </Link>
-              <button
-                type="button"
-                disabled={duplicatingId !== null}
-                onClick={() => void duplicate(j)}
-                aria-label={t('duplicateNamed', { name: j.name })}
-                title={t('duplicate')}
-                className="icon-btn"
+          {journeys.map((j) => {
+            const prog = journeyProgress[j.id];
+            const completedCount = prog?.completedKeys.length ?? 0;
+            const totalCount = j.nodeCount;
+            const pct = totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0;
+            const isComplete = totalCount > 0 && completedCount >= totalCount;
+            return (
+              <li
+                key={j.id}
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-4 transition-colors hover:border-accent/40"
               >
-                {duplicatingId === j.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Copy className="h-4 w-4" aria-hidden />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => void remove(j)}
-                aria-label={t('deleteNamed', { name: j.name })}
-                title={t('deleteNamed', { name: j.name })}
-                className="icon-btn"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden />
-              </button>
-            </li>
-          ))}
+                <Link href={`/journeys/${j.id}`} className="min-w-0 flex-1 group">
+                  <span className="flex items-center gap-1.5 font-medium group-hover:text-accent">
+                    {j.name}
+                    {gamifiedMode && isComplete ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    ) : null}
+                  </span>
+                  {j.description ? <span className="mt-0.5 block text-sm text-fg-muted">{j.description}</span> : null}
+                  <span className="mt-1 block text-xs text-fg-faint">
+                    {t('summary', { count: j.nodeCount })}
+                    {j.corpora.length ? ` · ${j.corpora.map((c) => getTextLabel(c)).join(', ')}` : ''}
+                  </span>
+                  {gamifiedMode && totalCount > 0 ? (
+                    <span className="mt-2 flex items-center gap-2">
+                      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line/60">
+                        <span
+                          className="block h-full rounded-full bg-accent transition-[width] duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-fg-faint">
+                        {t('walkProgressShort', { done: Math.min(completedCount, totalCount), total: totalCount })}
+                      </span>
+                    </span>
+                  ) : null}
+                </Link>
+                <button
+                  type="button"
+                  disabled={duplicatingId !== null}
+                  onClick={() => void duplicate(j)}
+                  aria-label={t('duplicateNamed', { name: j.name })}
+                  title={t('duplicate')}
+                  className="icon-btn"
+                >
+                  {duplicatingId === j.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void remove(j)}
+                  aria-label={t('deleteNamed', { name: j.name })}
+                  title={t('deleteNamed', { name: j.name })}
+                  className="icon-btn"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
