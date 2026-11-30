@@ -2,6 +2,7 @@
   "name": "ilm",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Ilm (\u0639\u0644\u0645) \u2014 sacred text comparison and knowledge platform",
   "workspaces": [
     "apps/*",

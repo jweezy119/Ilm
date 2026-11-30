@@ -343,4 +343,4 @@ Scripture texts come from [api.quran.com](https://api.quran.com),
 
 ## License
 
-MIT
+Source code is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE). Underlying scripture texts and translations retain their original respective licenses (Public Domain, Creative Commons, Sefaria, etc.).
