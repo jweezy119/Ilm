@@ -1,19 +1,20 @@
 # Ilm (علم) — Sacred Text Comparison
 
 > **Ilm** (Arabic: علم) means *knowledge, understanding, learning*. Ilm searches,
-> compares, and traces themes across five sacred corpora, and explains every
-> connection it draws as a **weighted score** rather than a generated claim.
+> compares, and traces themes across six sacred corpora, and explains every
+> connection it draws as a **weighted score and primary-source citation** rather
+> than generated commentary.
 
 **Live app:** <https://ilm-web.fly.dev> (custom domain `ilm.pabandi.com` pending
-DNS) · API health: <https://ilm-api.fly.dev/health> · Support the hosting via
-`/en/support`.
+DNS) · API health: <https://ilm-api.fly.dev/health> · License:
+[AGPL-3.0](./LICENSE) · Support the hosting via `/en/support`.
 
 The repository is a small monorepo:
 
 | Package | What it is |
 | --- | --- |
-| `apps/web` | Next.js App Router frontend |
-| `apps/api` | Fastify API: search, comparison, recommendations, theme exploration |
+| `apps/web` | Next.js 16 App Router frontend (English, Arabic RTL, Hebrew RTL) |
+| `apps/api` | Fastify API: search, comparison, journeys, recommendations, theme exploration |
 | `packages/shared` | Zod schemas and types shared by both |
 
 Postgres is the only datastore. Full-text search and retrieval run **in the
@@ -49,14 +50,14 @@ npm run ingest-enoch         # the Book of Enoch
 npm run index-original-text  # Arabic, Hebrew and Greek search vectors
 npm run index
 
-`index-original-text` is not optional. It fills `search_vector_original`, which
-nothing else fills; until it runs that column is NULL on every row and the
-ranking expression sums with a NULL operand, so every relevance score is 0 and
-an ordinary English search returns nothing. See [DEPLOY.md](./DEPLOY.md).
-
 # 5. Run
 npm run dev
 ```
+
+> **Note:** `index-original-text` is not optional. It fills `search_vector_original`,
+> which nothing else fills; until it runs that column is NULL on every row and the
+> ranking expression sums with a NULL operand, so every relevance score is 0 and an
+> ordinary English search returns nothing. See [DEPLOY.md](./DEPLOY.md).
 
 Then open <http://localhost:3000>. The API is on <http://localhost:4000>; check
 <http://localhost:4000/health> for its status.
@@ -109,6 +110,32 @@ textId:book:chapter:verse
 
 For example `quran:2:1:255` (Ayat al-Kursi), `ot:Proverbs:3:19`,
 `torah:Genesis:14:19`, `talmud:Berakhot:1:1`.
+
+---
+
+## Journeys & Gamified Study
+
+Ilm lets readers assemble and walk their own cross-tradition **Journeys** (`/journeys`)
+without ever generating commentary:
+
+- **One-click Concept Starter Journeys**: Pick a curated concept (*Creation*,
+  *Truth*, *Giving*, *Marriage*, *Neighbour*, *Prayer*, *Patience*, *Law*,
+  *Death*, etc.) to launch a balanced multi-tradition walk assembled live from
+  scored passages across corpora (`GET /api/topics` + `GET /api/themes/:theme/journey`).
+- **Guided Walk & Graph Views**: Switch between a focused step-by-step **Walk**
+  mode (with keyboard navigation, inline audio playback, and detected database
+  relations) and the interactive **Graph & Map** view (showing typed edges:
+  `quotation`, `allusion`, `alignment`, and `shared-theme` with `jev` / `derived`
+  provenance).
+- **Fact-Based Discovery Checks & Personal Takeaways**: In **Gamified Mode**
+  (toggleable to quiet **Scholarly Mode** from `/journeys` or `/settings`), each
+  stop offers a deterministic observation check built strictly from database
+  facts and provenance, plus a **Your own understanding** note saved to Postgres
+  so readers form their own conclusions.
+- **Fast Local Progress**: Explorer tiers, XP, daily reading streaks, traditions
+  explored, and milestone badges are stored in `localStorage` for instant `<1ms`
+  feedback and offline support, while journeys and personal notes persist in
+  Postgres.
 
 ---
 
@@ -229,6 +256,10 @@ GET    /api/search/suggest?q=           autocomplete
 POST   /api/search/intent               classify a query's intent
 GET    /api/search/stats                index statistics
 GET    /api/themes                      themes present in the index
+GET    /api/topics                      curated topics with live corpus coverage
+
+GET    /api/journeys                    list / create / manage reader journeys
+GET    /api/journeys/:id                hydrated journey graph, edges, and suggestions
 
 GET    /api/passages/:id
 GET    /api/passages/by-key/:key        e.g. /api/passages/by-key/quran:2:1:255
@@ -263,6 +294,11 @@ The browser calls `/api/*` on its own origin; `apps/web/next.config.js` rewrites
 those to the API, so development needs no CORS preflight and no internal host in
 the client bundle. Set `NEXT_INTERNAL_API_URL` if the API is not on
 `http://localhost:4000`.
+
+Responses >= 1 KB are compressed (`br`/`gzip`) by `@fastify/compress`, read-only
+corpus routes emit `Cache-Control` headers and read through an in-process LRU
+cache (`corpusCache`/`catalogueCache`), and the web client deduplicates
+concurrent GETs and prefetches journeys on hover/focus.
 
 ---
 
