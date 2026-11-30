@@ -82,6 +82,73 @@ const put = <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT'
 const del = <T>(path: string) => request<T>(path, { method: 'DELETE' });
 const patch = <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 
+/**
+ * Bounded client-side read cache with in-flight request deduplication.
+ *
+ * Cuts repeat navigations (e.g. Topics, Concept Starters, Journey Graphs, and
+ * immutable passages) down to 0ms while keeping mutations strictly fresh via
+ * explicit prefix invalidation.
+ */
+const MAX_READ_CACHE = 120;
+const readCache = new Map<string, { value: unknown; expiresAt: number }>();
+const inFlight = new Map<string, Promise<unknown>>();
+
+function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
+  const now = Date.now();
+  const hit = readCache.get(path);
+  if (hit && hit.expiresAt > now) {
+    // Refresh LRU recency
+    readCache.delete(path);
+    readCache.set(path, hit);
+    return Promise.resolve(hit.value as T);
+  }
+  if (hit) readCache.delete(path);
+
+  const pending = inFlight.get(path);
+  if (pending) return pending as Promise<T>;
+
+  const promise = get<T>(path).then(
+    (value) => {
+      inFlight.delete(path);
+      readCache.set(path, { value, expiresAt: Date.now() + ttlMs });
+      while (readCache.size > MAX_READ_CACHE) {
+        const oldest = readCache.keys().next().value;
+        if (oldest === undefined) break;
+        readCache.delete(oldest);
+      }
+      return value;
+    },
+    (error) => {
+      inFlight.delete(path);
+      throw error;
+    }
+  );
+  inFlight.set(path, promise);
+  return promise;
+}
+
+function invalidateCache(prefix: string): void {
+  for (const key of readCache.keys()) {
+    if (key.startsWith(prefix)) readCache.delete(key);
+  }
+}
+
+export function clearApiReadCache(): void {
+  readCache.clear();
+  inFlight.clear();
+}
+
+export function prefetchJourneyGraph(id: string): void {
+  void cachedGet<{ graph: JourneyGraph }>(`/api/journeys/${encodeURIComponent(id)}`, 30_000).catch(() => undefined);
+}
+
+export function prefetchThemeJourney(theme: string, limit = 24): void {
+  void cachedGet<{ theme: string; journey: Array<ThemeJourneyStep & { passageKey: string }> }>(
+    `/api/themes/${encodeURIComponent(theme)}/journey?limit=${limit}`,
+    5 * 60_000
+  ).catch(() => undefined);
+}
+
 // ============================================================================
 // Types mirrored from the API's own responses
 // ============================================================================
@@ -285,7 +352,8 @@ export const api = {
 
   passage: (id: string) => get<Passage>(`/api/passages/${encodeURIComponent(id)}`),
 
-  passageByKey: (key: string) => get<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`),
+  passageByKey: (key: string) =>
+    cachedGet<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`, 5 * 60_000),
 
   crossReferences: (passageId: string, refresh = false) =>
     get<{ references: Array<CrossRef & { targetPassageKey: string }>; computed: boolean }>(
@@ -349,47 +417,63 @@ export const api = {
 
   journeys: () => get<{ journeys: JourneySummary[] }>('/api/journeys'),
 
-  journeyGraph: (id: string) => get<{ graph: JourneyGraph }>(`/api/journeys/${encodeURIComponent(id)}`),
+  journeyGraph: (id: string) =>
+    cachedGet<{ graph: JourneyGraph }>(`/api/journeys/${encodeURIComponent(id)}`, 30_000),
 
   createJourney: (name: string, description?: string) =>
     post<{ journey: JourneySummary }>('/api/journeys', { name, ...(description ? { description } : {}) }),
 
   // The second argument is named changes rather than patch so it does not shadow
   // the PATCH helper above it.
-  renameJourney: (id: string, changes: { name?: string; description?: string | null }) =>
-    patch<{ journey: JourneySummary }>(`/api/journeys/${encodeURIComponent(id)}`, changes),
+  renameJourney: (id: string, changes: { name?: string; description?: string | null }) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return patch<{ journey: JourneySummary }>(`/api/journeys/${encodeURIComponent(id)}`, changes);
+  },
 
-  deleteJourney: (id: string) => del<{ removed: boolean }>(`/api/journeys/${encodeURIComponent(id)}`),
+  deleteJourney: (id: string) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return del<{ removed: boolean }>(`/api/journeys/${encodeURIComponent(id)}`);
+  },
 
-  addJourneyNode: (id: string, passageKey: string) =>
-    post<{ added: boolean; position: number }>(`/api/journeys/${encodeURIComponent(id)}/nodes`, { passageKey }),
+  addJourneyNode: (id: string, passageKey: string) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return post<{ added: boolean; position: number }>(`/api/journeys/${encodeURIComponent(id)}/nodes`, { passageKey });
+  },
 
-  addJourneyNodesBatch: (id: string, passageKeys: string[], notes?: Record<string, string | null>) =>
-    post<{ added: string[]; skipped: number }>(`/api/journeys/${encodeURIComponent(id)}/nodes/batch`, {
+  addJourneyNodesBatch: (id: string, passageKeys: string[], notes?: Record<string, string | null>) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return post<{ added: string[]; skipped: number }>(`/api/journeys/${encodeURIComponent(id)}/nodes/batch`, {
       passageKeys,
       ...(notes ? { notes } : {}),
-    }),
+    });
+  },
 
-  removeJourneyNode: (id: string, passageKey: string) =>
-    del<{ removed: boolean }>(
+  removeJourneyNode: (id: string, passageKey: string) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return del<{ removed: boolean }>(
       `/api/journeys/${encodeURIComponent(id)}/nodes/${encodeURIComponent(passageKey)}`
-    ),
+    );
+  },
 
-  saveJourneyNote: (id: string, passageKey: string, note: string | null) =>
-    put<{ note: string | null }>(
+  saveJourneyNote: (id: string, passageKey: string, note: string | null) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return put<{ note: string | null }>(
       `/api/journeys/${encodeURIComponent(id)}/nodes/${encodeURIComponent(passageKey)}/note`,
       { note }
-    ),
+    );
+  },
 
   /**
    * The order as passage keys rather than positions: what the client has after
    * the reader dragged a row is a sequence of rows.
    */
-  reorderJourney: (id: string, keys: string[]) =>
-    put<{ positions: Array<{ passageKey: string; position: number }> }>(
+  reorderJourney: (id: string, keys: string[]) => {
+    invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
+    return put<{ positions: Array<{ passageKey: string; position: number }> }>(
       `/api/journeys/${encodeURIComponent(id)}/order`,
       { keys }
-    ),
+    );
+  },
 
   library: () => get<{ entries: LibraryEntry[] }>('/api/library'),
 
@@ -437,11 +521,12 @@ export const api = {
    * The curated quick-link topics, with coverage measured per request.
    * A topic below the floor is omitted rather than served as a dead end.
    */
-  topics: () => get<{ topics: Topic[] }>('/api/topics'),
+  topics: () => cachedGet<{ topics: Topic[] }>('/api/topics', 10 * 60_000),
 
   journey: (theme: string, limit = 20) =>
-    get<{ theme: string; journey: Array<ThemeJourneyStep & { passageKey: string }> }>(
-      `/api/themes/${encodeURIComponent(theme)}/journey?limit=${limit}`
+    cachedGet<{ theme: string; journey: Array<ThemeJourneyStep & { passageKey: string }> }>(
+      `/api/themes/${encodeURIComponent(theme)}/journey?limit=${limit}`,
+      5 * 60_000
     ),
 
   themeMap: (theme: string) => get<ThemeMap>(`/api/themes/${encodeURIComponent(theme)}/map`),

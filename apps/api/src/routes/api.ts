@@ -49,7 +49,7 @@ import { getTopics } from '../services/topics';
 import { getCitationsForPassage } from '../services/citations';
 import { getRelatedPassages } from '../services/related';
 import { resolveIdentity, cookieOptions, getLibrary, getSavedKeys, savePassage, removePassage, LIBRARY_COOKIE } from '../services/library';
-import { corpusCache, catalogueCache } from '../lib/corpus-cache';
+import { cached, corpusCache, catalogueCache } from '../lib/corpus-cache';
 import { repairStatus } from '../services/sefaria-repair';
 import {
   listJourneys,
@@ -399,7 +399,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * gains or loses passages should not leave a stale number on a link the reader
    * is about to trust. Topics under the coverage floor are omitted entirely.
    */
-  app.get('/api/topics', async () => ok({ topics: await getTopics() }));
+  app.get('/api/topics', async (_request, reply) => {
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+    return ok({ topics: await getTopics() });
+  });
 
   /**
    * Cross-references, computed on first request and stored after that.
@@ -818,6 +821,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/texts/:textId/books', async (request: FastifyRequest<{ Params: { textId: string } }>, reply: FastifyReply) => {
     const textId = parse(TextIdSchema, request.params.textId);
     const books = await getBooks(textId);
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
     return ok({ textId, books, total: books.length });
   });
 
@@ -847,6 +851,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (!reading) {
       return fail(reply, 404, 'NOT_FOUND', `No book ${bookId} in ${textId}, or it has no English translation`);
     }
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
     return ok(reading);
   });
 
@@ -891,7 +896,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/themes/:theme/journey', async (request: FastifyRequest<{ Params: { theme: string }; Querystring: { texts?: string; limit?: string } }>, reply: FastifyReply) => {
     const texts = request.query.texts?.split(',').filter((t): t is TextId => TextIdSchema.safeParse(t).success);
     const limit = clamp(Number(request.query.limit ?? 20), 1, 100);
-    return ok({ theme: request.params.theme, journey: await getThematicJourney(request.params.theme, texts, limit) });
+    const cacheKey = `theme-journey:${request.params.theme}:${(texts ?? []).slice().sort().join(',')}:${limit}`;
+    const journey = await cached(cacheKey, () => getThematicJourney(request.params.theme, texts, limit));
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+    return ok({ theme: request.params.theme, journey });
   });
 
   app.get('/api/themes/:theme/map', async (request: FastifyRequest<{ Params: { theme: string } }>) => {

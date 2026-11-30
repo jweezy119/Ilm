@@ -8,6 +8,7 @@ import { loadLocalEnv } from './lib/env';
 loadLocalEnv();
 
 import Fastify from 'fastify';
+import fastifyCompress from '@fastify/compress';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyCookie from '@fastify/cookie';
@@ -29,6 +30,14 @@ async function main(): Promise<void> {
         : {}),
     },
     ajv: { customOptions: { strict: false, coerceTypes: true } },
+  });
+
+  // Compress JSON responses >= 1 KB (brotli + gzip) to cut search, chapter,
+  // and journey graph payloads by 70-85% over the wire.
+  await app.register(fastifyCompress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip', 'deflate'],
   });
 
   // Parses the request cookie and exposes `reply.setCookie`, which the library

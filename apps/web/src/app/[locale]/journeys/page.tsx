@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Bookmark, CheckCircle2, Compass, Copy, Download, Loader2, Plus, Share2, Trash2, X } from 'lucide-react';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { JourneyProgressStrip } from '@/components/JourneyProgressStrip';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, prefetchJourneyGraph, prefetchThemeJourney } from '@/lib/api';
 import { useGamificationStore, useJourneysStore } from '@/store';
 import { decodeJourneyShare } from '@/lib/journey-export';
 import { pickBalancedStarterKeys } from '@/lib/journey-gamification';
@@ -238,6 +238,8 @@ function Journeys() {
                   key={topic.slug}
                   type="button"
                   disabled={launchingSlug !== null}
+                  onMouseEnter={() => prefetchThemeJourney(topic.theme, 24)}
+                  onFocus={() => prefetchThemeJourney(topic.theme, 24)}
                   onClick={() => void launchStarter(topic)}
                   className="group flex flex-col items-start rounded-xl border border-line bg-panel/40 p-3.5 text-start transition-all hover:border-accent/60 hover:bg-panel disabled:opacity-60"
                 >
@@ -392,7 +394,12 @@ function Journeys() {
                 key={j.id}
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-4 transition-colors hover:border-accent/40"
               >
-                <Link href={`/journeys/${j.id}`} className="min-w-0 flex-1 group">
+                <Link
+                  href={`/journeys/${j.id}`}
+                  onMouseEnter={() => prefetchJourneyGraph(j.id)}
+                  onFocus={() => prefetchJourneyGraph(j.id)}
+                  className="min-w-0 flex-1 group"
+                >
                   <span className="flex items-center gap-1.5 font-medium group-hover:text-accent">
                     {j.name}
                     {gamifiedMode && isComplete ? (

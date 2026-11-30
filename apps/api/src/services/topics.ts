@@ -21,6 +21,7 @@
  */
 
 import { prisma } from './passage';
+import { cached, catalogueCache } from '../lib/corpus-cache';
 import type { TextId } from '@ilm/shared';
 
 export interface TopicFacet {
@@ -205,40 +206,46 @@ export const TOPICS: TopicDefinition[] = [
  * tier starts refusing connections.
  */
 export async function getTopics(): Promise<Topic[]> {
-  const rows = await prisma.passageTheme.groupBy({
-    by: ['themeId'],
-    where: { themeId: { in: [...new Set(TOPICS.map((t) => t.theme))] } },
-    _count: { _all: true },
-  });
-  if (rows.length === 0) return [];
+  return cached(
+    'topics',
+    async () => {
+      const rows = await prisma.passageTheme.groupBy({
+        by: ['themeId'],
+        where: { themeId: { in: [...new Set(TOPICS.map((t) => t.theme))] } },
+        _count: { _all: true },
+      });
+      if (rows.length === 0) return [];
 
-  const coverage = await prisma.$queryRaw<Array<{ themeId: string; corpora: string[]; books: bigint }>>`
-    SELECT pt.theme_id AS "themeId",
-           array_agg(DISTINCT p.text_id) AS corpora,
-           count(DISTINCT p.text_id || ':' || p.book_slug)::bigint AS books
-    FROM passage_themes pt
-    JOIN passages p ON p.id = pt.passage_id
-    WHERE pt.theme_id = ANY(${[...new Set(TOPICS.map((t) => t.theme))]}::text[])
-    GROUP BY pt.theme_id
-  `;
+      const coverage = await prisma.$queryRaw<Array<{ themeId: string; corpora: string[]; books: bigint }>>`
+        SELECT pt.theme_id AS "themeId",
+               array_agg(DISTINCT p.text_id) AS corpora,
+               count(DISTINCT p.text_id || ':' || p.book_slug)::bigint AS books
+        FROM passage_themes pt
+        JOIN passages p ON p.id = pt.passage_id
+        WHERE pt.theme_id = ANY(${[...new Set(TOPICS.map((t) => t.theme))]}::text[])
+        GROUP BY pt.theme_id
+      `;
 
-  const byTheme = new Map(coverage.map((row) => [row.themeId, row]));
-  const countByTheme = new Map(rows.map((row) => [row.themeId, row._count._all]));
+      const byTheme = new Map(coverage.map((row) => [row.themeId, row]));
+      const countByTheme = new Map(rows.map((row) => [row.themeId, row._count._all]));
 
-  return TOPICS.flatMap((topic) => {
-    const passages = countByTheme.get(topic.theme) ?? 0;
-    const detail = byTheme.get(topic.theme);
-    const corpora = (detail?.corpora ?? []) as TextId[];
+      return TOPICS.flatMap((topic) => {
+        const passages = countByTheme.get(topic.theme) ?? 0;
+        const detail = byTheme.get(topic.theme);
+        const corpora = (detail?.corpora ?? []) as TextId[];
 
-    if (passages < MIN_PASSAGES || corpora.length < MIN_CORPORA) return [];
+        if (passages < MIN_PASSAGES || corpora.length < MIN_CORPORA) return [];
 
-    return [
-      {
-        ...topic,
-        passages,
-        corpora,
-        books: Number(detail?.books ?? 0),
-      },
-    ];
-  });
+        return [
+          {
+            ...topic,
+            passages,
+            corpora,
+            books: Number(detail?.books ?? 0),
+          },
+        ];
+      });
+    },
+    catalogueCache
+  );
 }

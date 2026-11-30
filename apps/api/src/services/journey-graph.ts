@@ -391,14 +391,19 @@ export async function reorderJourney(
    ============================================================================ */
 
 export async function getJourneyGraph(userId: string, journeyId: string): Promise<JourneyGraph> {
-  const journey = await ownedJourney(userId, journeyId);
-  const nodes = await prisma.journeyNode.findMany({
-    where: { journeyId: journey.id },
-    orderBy: { position: 'asc' },
+  // Fetch journey + ordered nodes in one round trip instead of two.
+  const journey = await prisma.journey.findUnique({
+    where: { id: journeyId },
+    include: { nodes: { orderBy: { position: 'asc' } } },
   });
+  if (!journey || journey.userId !== userId) {
+    throw new JourneyError('Journey not found.', 404);
+  }
+  const nodes = journey.nodes;
 
   const keys = nodes.map((n) => n.passageKey);
-  const byKey = new Map(await getPassagesByKeys(keys).then((ps) => ps.map((p) => [p.passageKey, p] as const)));
+  const passages = await getPassagesByKeys(keys);
+  const byKey = new Map(passages.map((p) => [p.passageKey, p] as const));
 
   const graphNodes: JourneyGraphNode[] = nodes.map((n) => {
     const passage = byKey.get(n.passageKey);
@@ -420,14 +425,8 @@ export async function getJourneyGraph(userId: string, journeyId: string): Promis
     };
   });
 
-  const passageIdsFor = new Map(
-    (
-      await prisma.passage.findMany({
-        where: { passageKey: { in: keys } },
-        select: { id: true, passageKey: true },
-      })
-    ).map((p) => [p.id, p.passageKey] as const)
-  );
+  // Passages already carry their database `id`, so no second passage query is needed.
+  const passageIdsFor = new Map(passages.map((p) => [p.id, p.passageKey] as const));
   const { edges, suggestions } = await deriveEdges(keys, passageIdsFor);
   const corpora = [...new Set(graphNodes.filter((n) => !n.missing).map((n) => n.textId))];
 
@@ -506,23 +505,37 @@ if (!keySet.has(from) || !keySet.has(to) || from === to) return;
 
   const idToKey = passageIdsFor;
   const ids = [...idToKey.keys()];
+  // Fetch quotations/allusions, alignments, and themes concurrently in one round trip.
+  const [crossRefs, alignments, themes] = await Promise.all([
+    prisma.crossReference.findMany({
+      where: {
+        OR: [{ sourcePassageId: { in: ids } }, { targetPassageId: { in: ids } }],
+        strength: { gte: MIN_EDGE_STRENGTH },
+      },
+      select: {
+        sourcePassageId: true,
+        targetPassageId: true,
+        type: true,
+        strength: true,
+        detectedBy: true,
+        notes: true,
+      },
+    }),
+    prisma.alignment.findMany({
+      where: {
+        OR: [{ sourcePassageId: { in: ids } }, { targetPassageId: { in: ids } }],
+        type: { not: 'none' },
+      },
+      select: { sourcePassageId: true, targetPassageId: true, type: true, notes: true },
+    }),
+    prisma.passageTheme.findMany({
+      where: { passageId: { in: ids } },
+      select: { passageId: true, themeId: true, score: true },
+    }),
+  ]);
+
   // Quotations and allusions. The strongest edges on the graph, and the only
   // ones where the two texts are known to be talking about each other.
-  const crossRefs = await prisma.crossReference.findMany({
-    where: {
-      OR: [{ sourcePassageId: { in: ids } }, { targetPassageId: { in: ids } }],
-      strength: { gte: MIN_EDGE_STRENGTH },
-    },
-    select: {
-      sourcePassageId: true,
-      targetPassageId: true,
-      type: true,
-      strength: true,
-      detectedBy: true,
-      notes: true,
-    },
-  });
-
   for (const ref of crossRefs) {
     const from = idToKey.get(ref.sourcePassageId);
     const to = idToKey.get(ref.targetPassageId);
@@ -539,14 +552,6 @@ if (!keySet.has(from) || !keySet.has(to) || from === to) return;
   }
 
   // Alignments: two passages standing in relation, of seven kinds.
-  const alignments = await prisma.alignment.findMany({
-    where: {
-      OR: [{ sourcePassageId: { in: ids } }, { targetPassageId: { in: ids } }],
-      type: { not: 'none' },
-    },
-    select: { sourcePassageId: true, targetPassageId: true, type: true, notes: true },
-  });
-
   for (const al of alignments) {
     const from = idToKey.get(al.sourcePassageId);
     const to = idToKey.get(al.targetPassageId);
@@ -559,10 +564,6 @@ if (!keySet.has(from) || !keySet.has(to) || from === to) return;
 
   // Shared themes: the weakest kind, drawn last so a stronger relation between
   // the same pair wins the `seen` check above.
-  const themes = await prisma.passageTheme.findMany({
-    where: { passageId: { in: ids } },
-    select: { passageId: true, themeId: true, score: true },
-  });
 
   const byTheme = new Map<string, Array<{ passageId: string; score: number }>>();
   for (const t of themes) {

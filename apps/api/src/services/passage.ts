@@ -7,7 +7,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/db';
-import { cached, catalogueCache } from '../lib/corpus-cache';
+import { cached, catalogueCache, corpusCache } from '../lib/corpus-cache';
 import { getPackStoreIfEnabled } from '../lib/pack-store';
 import { Passage, TextId, BookMetadata, PassageKey, createPassageKey, TEXT_METADATA } from '@ilm/shared';
 import type { CrossReference } from '@prisma/client';
@@ -62,16 +62,46 @@ export async function getPassagesByIds(ids: string[]): Promise<Passage[]> {
   if (ids.length === 0) return [];
   const pack = getPackStoreIfEnabled();
   if (pack) return pack.getPassagesByKeys(ids);
-  const rows = await prisma.passage.findMany({ where: { id: { in: ids } }, include: passageInclude });
-  return orderByRequested(ids, rows.map(toPassage));
+  const hitById = new Map<string, Passage>();
+  const missing: string[] = [];
+  for (const id of ids) {
+    const hit = corpusCache.get(`passageId:${id}`) as Passage | null | undefined;
+    if (hit) hitById.set(id, hit);
+    else if (hit === undefined && !missing.includes(id)) missing.push(id);
+  }
+  if (missing.length > 0) {
+    const rows = await prisma.passage.findMany({ where: { id: { in: missing } }, include: passageInclude });
+    for (const row of rows) {
+      const passage = toPassage(row);
+      corpusCache.set(`passageId:${passage.id}`, passage);
+      corpusCache.set(`passage:${passage.passageKey}`, passage);
+      hitById.set(passage.id, passage);
+    }
+  }
+  return ids.map((id) => hitById.get(id)).filter((p): p is Passage => Boolean(p));
 }
 
 export async function getPassagesByKeys(keys: string[]): Promise<Passage[]> {
   if (keys.length === 0) return [];
   const pack = getPackStoreIfEnabled();
   if (pack) return pack.getPassagesByKeys(keys);
-  const rows = await prisma.passage.findMany({ where: { passageKey: { in: keys } }, include: passageInclude });
-  return orderByRequested(keys, rows.map(toPassage));
+  const hitByKey = new Map<string, Passage>();
+  const missing: string[] = [];
+  for (const key of keys) {
+    const hit = corpusCache.get(`passage:${key}`) as Passage | null | undefined;
+    if (hit) hitByKey.set(key, hit);
+    else if (hit === undefined && !missing.includes(key)) missing.push(key);
+  }
+  if (missing.length > 0) {
+    const rows = await prisma.passage.findMany({ where: { passageKey: { in: missing } }, include: passageInclude });
+    for (const row of rows) {
+      const passage = toPassage(row);
+      corpusCache.set(`passage:${passage.passageKey}`, passage);
+      corpusCache.set(`passageId:${passage.id}`, passage);
+      hitByKey.set(passage.passageKey, passage);
+    }
+  }
+  return orderByRequested(keys, [...hitByKey.values()]);
 }
 
 /** Resolve a bare passage id, a canonical key, or an id-with-translation suffix. */
