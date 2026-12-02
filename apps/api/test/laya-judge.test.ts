@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { LayaJudge, isUncertainAnswer, toLayaQuestions, fromLayaAnswers } from '../src/services/laya-judge';
-import { HybridEscalationJudge, type JevJudge, type JevQuestion } from '../src/services/typesafe-client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LayaJudge, clearLayaCache, isUncertainAnswer, toLayaQuestions, fromLayaAnswers } from '../src/services/laya-judge';
+import { HybridEscalationJudge, describeJudgeChain, resetJevJudge, type JevJudge, type JevQuestion } from '../src/services/typesafe-client';
+
+beforeEach(() => {
+  clearLayaCache();
+});
 
 describe('LayaJudge', () => {
   it('maps score, choice, and noul questions to Laya native primitives', () => {
@@ -135,5 +139,85 @@ describe('HybridEscalationJudge', () => {
     const verdict = await hybrid.ask({ search: 'peace' }, [{ kind: 'noul', id: 'r_borderline', instructions: 'relevant?' }]);
     expect(verdict.source).toBe('laya');
     expect(verdict.answers.r_borderline.value).toBeCloseTo(0.5);
+  });
+});
+
+describe('LayaJudge safety guards', () => {
+  it('refuses in-process ONNX on <3.5 GiB machines to prevent Fly.io OOMs', () => {
+    const judge = new LayaJudge({
+      enabled: true,
+      totalMemoryBytes: 1024 * 1024 * 1024, // 1 GiB Fly VM
+    });
+    expect(judge.available).toBe(false);
+    expect(judge.reason).toContain('insufficient RAM');
+  });
+
+  it('allows sidecar mode (LAYA_URL) even on 1 GiB machines', () => {
+    const judge = new LayaJudge({
+      enabled: true,
+      url: 'https://laya.example.com',
+      totalMemoryBytes: 1024 * 1024 * 1024,
+    });
+    expect(judge.available).toBe(true);
+    expect(judge.label).toBe('Laya (sidecar)');
+  });
+
+  it('caches identical (state, questions) verdicts in LRU memory', async () => {
+    const runner = vi.fn(async () => ({ r_0: { noul: 0.88 } }));
+    const judge = new LayaJudge({ enabled: true, runner });
+    const q: JevQuestion[] = [{ kind: 'noul', id: 'r_0', instructions: 'relevant?' }];
+
+    const first = await judge.ask({ search: 'mercy' }, q);
+    const second = await judge.ask({ search: 'mercy' }, q);
+
+    expect(first.answers.r_0.value).toBeCloseTo(0.88);
+    expect(second.answers.r_0.value).toBeCloseTo(0.88);
+    expect(runner).toHaveBeenCalledTimes(1);
+  });
+
+  it('trips circuit breaker after consecutive failures and fails fast in 0ms', async () => {
+    const runner = vi.fn(async () => {
+      throw new Error('sidecar sleeping');
+    });
+    const judge = new LayaJudge({
+      enabled: true,
+      runner,
+      failureThreshold: 2,
+      cooldownMs: 60_000,
+      cacheEnabled: false,
+    });
+    const q: JevQuestion[] = [{ kind: 'noul', id: 'r_0', instructions: 'relevant?' }];
+
+    await expect(judge.ask({ search: 'a' }, q)).rejects.toThrow('sidecar sleeping');
+    await expect(judge.ask({ search: 'b' }, q)).rejects.toThrow('sidecar sleeping');
+    expect(judge.circuitOpen).toBe(true);
+
+    // Third call fails immediately without invoking the runner.
+    await expect(judge.ask({ search: 'c' }, q)).rejects.toThrow('circuit breaker open');
+    expect(runner).toHaveBeenCalledTimes(2);
+  });
+
+  it('never registers Jev in JUDGE_MODE=laya-only even when TYPESAFE_API_KEY is set', () => {
+    const prevKey = process.env.TYPESAFE_API_KEY;
+    const prevMode = process.env.JUDGE_MODE;
+    const prevLaya = process.env.LAYA_URL;
+    try {
+      process.env.TYPESAFE_API_KEY = 'ts_live_fake_key_for_test';
+      process.env.JUDGE_MODE = 'laya-only';
+      process.env.LAYA_URL = 'https://laya.example.com';
+      resetJevJudge();
+
+      const chain = describeJudgeChain();
+      expect(chain.some((j) => j.id === 'jev')).toBe(false);
+      expect(chain.some((j) => j.id === 'laya')).toBe(true);
+    } finally {
+      if (prevKey === undefined) delete process.env.TYPESAFE_API_KEY;
+      else process.env.TYPESAFE_API_KEY = prevKey;
+      if (prevMode === undefined) delete process.env.JUDGE_MODE;
+      else process.env.JUDGE_MODE = prevMode;
+      if (prevLaya === undefined) delete process.env.LAYA_URL;
+      else process.env.LAYA_URL = prevLaya;
+      resetJevJudge();
+    }
   });
 });

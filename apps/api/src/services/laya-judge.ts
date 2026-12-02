@@ -5,24 +5,24 @@
  * System-1 decision model running via ONNX Runtime) or a remote Laya HTTP
  * sidecar (`LAYA_URL`).
  *
- * Matches `@receptron/laya@0.2.0`'s exact `systemOne(state, questions)` API,
- * which mirrors TypeSafe Jev's three primitives (`choice`, `score`, `noul`)
- * in a single forward pass (~40–150 ms, $0 token cost, zero generated prose)
- * and returns `{ model, answers, usage }`.
- *
- * Graceful degradation & Fly.io 1 GB VM safety:
- *   - Disabled by default unless `LAYA_ENABLED=1` (in-process ONNX) or
- *     `LAYA_URL` (HTTP sidecar) is configured.
- *   - Dynamic `import('@receptron/laya')` is lazy-loaded on first use so weights
- *     never load on boot.
- *   - Supports confidence-gated escalation: `isUncertainAnswer` checks both
- *     Laya's calibrated probability band AND its native `rl_agent.act_probability`
- *     abstention signal so `HybridEscalationJudge` escalates only uncertain IDs
- *     to Jev.
+ * Zero-cost reliability & safety features:
+ *   1. RAM Safety Guard: refuses in-process ONNX on < 3.5 GiB machines (like
+ *      1 GB Fly.io VMs) unless `LAYA_FORCE_INPROCESS=1`, preventing OOM kills.
+ *   2. Circuit Breaker: opens for 60s after 2 consecutive failures/timeouts so
+ *      an offline or sleeping free sidecar fails fast in 0ms to LocalNeuralJudge
+ *      or deterministic `derived` scoring.
+ *   3. LRU Verdict Cache: caches identical (state, questions) hashes in memory
+ *      so shared links and repeat queries cost 0ms and 0 CPU.
+ *   4. Concurrency Cap: bounds concurrent ONNX passes (`LAYA_MAX_CONCURRENT`,
+ *      default 2) so traffic bursts cannot saturate CPU or RAM.
+ *   5. Bearer Auth (`LAYA_TOKEN`): secures a public free-tunnel / HF Space sidecar.
  */
 
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import type { EntryType, JevAnswer, JevJudge, JevQuestion, JevVerdict } from './typesafe-client';
 import type { ScoreSource } from '@ilm/shared';
+import { LruCache } from '../lib/corpus-cache';
 
 export type LayaQuestionPayload =
   | { type: 'choice'; instructions: string | object; criteria: Record<string, string | null> | string[] }
@@ -53,10 +53,52 @@ export type LayaRunner = (
 export interface LayaJudgeOptions {
   enabled?: boolean;
   url?: string;
+  token?: string;
   modelDir?: string;
   repo?: string;
   timeoutMs?: number;
+  maxConcurrent?: number;
+  failureThreshold?: number;
+  cooldownMs?: number;
+  /** Override detected system RAM (bytes) for testing the RAM safety guard. */
+  totalMemoryBytes?: number;
+  /** Disable LRU caching (e.g. in specific unit tests). */
+  cacheEnabled?: boolean;
   runner?: LayaRunner;
+}
+
+const MIN_INPROCESS_RAM_BYTES = 3.5 * 1024 * 1024 * 1024; // 3.5 GiB
+const DEFAULT_COOLDOWN_MS = 60_000;
+const DEFAULT_FAILURE_THRESHOLD = 2;
+
+const verdictCache = new LruCache<JevVerdict>({ ttlMs: 10 * 60_000, max: 256 });
+
+export function clearLayaCache(): void {
+  verdictCache.clear();
+}
+
+// Track the most recently constructed active judge's telemetry for /health.
+let activeLayaTelemetry: (() => LayaHealthSnapshot) | null = null;
+
+export interface LayaHealthSnapshot {
+  configured: boolean;
+  mode: 'sidecar' | 'in-process' | 'disabled';
+  circuit: 'closed' | 'open';
+  consecutiveFailures: number;
+  inFlight: number;
+  cache: { size: number; hits: number; misses: number; hitRate: number };
+}
+
+export function layaHealth(): LayaHealthSnapshot {
+  if (activeLayaTelemetry) return activeLayaTelemetry();
+  return {
+    configured: false,
+    mode: 'disabled',
+    circuit: 'closed',
+    consecutiveFailures: 0,
+    inFlight: 0,
+    cache: verdictCache.stats,
+  };
 }
 
 function toLayaInstruction(entry: EntryType): string | object {
@@ -131,7 +173,6 @@ export function fromLayaAnswers(
       out[q.id] = {
         value: clamped,
         probabilities: { true: clamped, false: 1 - clamped },
-        // Combine calibrated confidence with Laya's RL abstention probability when present.
         confidence: typeof actProb === 'number' ? Math.min(baseConf, actProb) : baseConf,
       };
       continue;
@@ -156,7 +197,6 @@ export function fromLayaAnswers(
       continue;
     }
 
-    // choice
     const topProb =
       ans.choice && typeof probabilities[ans.choice] === 'number'
         ? probabilities[ans.choice]
@@ -179,8 +219,7 @@ export function fromLayaAnswers(
 
 /**
  * Confidence gate for hybrid Laya-first -> Jev escalation.
- * Returns true when Laya's answer sits in the uncertain/borderline band and
- * warrants escalating just this question ID to Jev.
+ * Returns true when Laya's answer sits in the uncertain/borderline band.
  */
 export function isUncertainAnswer(
   q: JevQuestion,
@@ -208,7 +247,6 @@ export function isUncertainAnswer(
   return answer.confidence > 0 && answer.confidence < scoreMinConfidence;
 }
 
-// Lazy singleton for in-process `@receptron/laya`
 type LoadedLaya = {
   modelDir: string;
   systemOne: (
@@ -249,12 +287,16 @@ async function runLayaHttp(
   url: string,
   state: unknown,
   questions: Record<string, LayaQuestionPayload>,
-  timeoutMs: number
+  timeoutMs: number,
+  token?: string
 ): Promise<LayaRunnerResult> {
   const endpoint = url.replace(/\/+$/, '');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   const res = await fetch(`${endpoint}/system-one`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ state, questions }),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -264,40 +306,84 @@ async function runLayaHttp(
   return (await res.json()) as LayaRunnerResult;
 }
 
+function hashPayload(state: unknown, questions: Record<string, LayaQuestionPayload>): string {
+  return createHash('sha256').update(JSON.stringify({ state, questions })).digest('hex');
+}
+
 export class LayaJudge implements JevJudge {
   readonly id: ScoreSource = 'laya';
   readonly label: string;
   readonly available: boolean;
   readonly reason: string;
   private readonly url?: string;
+  private readonly token?: string;
   private readonly modelDir?: string;
   private readonly repo?: string;
   private readonly timeoutMs: number;
+  private readonly maxConcurrent: number;
+  private readonly failureThreshold: number;
+  private readonly cooldownMs: number;
+  private readonly cacheEnabled: boolean;
   private readonly runner?: LayaRunner;
+
+  private consecutiveFailures = 0;
+  private circuitOpenUntil = 0;
+  private inFlight = 0;
 
   constructor(options: LayaJudgeOptions = {}) {
     this.url = options.url ?? process.env.LAYA_URL?.trim();
+    this.token = options.token ?? process.env.LAYA_TOKEN?.trim();
     this.modelDir = options.modelDir ?? process.env.LAYA_MODEL_DIR?.trim();
     this.repo = options.repo ?? process.env.LAYA_MODEL?.trim();
     this.timeoutMs = options.timeoutMs ?? Number(process.env.LAYA_TIMEOUT_MS ?? 2500);
+    this.maxConcurrent = Math.max(1, options.maxConcurrent ?? Number(process.env.LAYA_MAX_CONCURRENT ?? 2));
+    this.failureThreshold = options.failureThreshold ?? DEFAULT_FAILURE_THRESHOLD;
+    this.cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+    this.cacheEnabled = options.cacheEnabled ?? true;
     this.runner = options.runner;
 
     const envEnabled =
       process.env.LAYA_ENABLED === '1' ||
       process.env.LAYA_ENABLED?.toLowerCase() === 'true';
+    const forceInProcess = process.env.LAYA_FORCE_INPROCESS === '1';
 
-    const enabled = options.enabled ?? (Boolean(this.runner) || Boolean(this.url) || envEnabled);
-    this.available = enabled;
-    this.label = this.url ? 'Laya (sidecar)' : 'Laya (ONNX)';
-    this.reason = !enabled
-      ? 'LAYA_ENABLED is not set and LAYA_URL is unset'
-      : this.url
-        ? `sidecar ${this.url}`
-        : this.modelDir
-          ? `in-process ONNX (${this.modelDir})`
-          : this.repo
-            ? `in-process ONNX (${this.repo})`
-            : 'in-process ONNX (receptron/laya-onnx)';
+    const requested = options.enabled ?? (Boolean(this.runner) || Boolean(this.url) || envEnabled);
+    const totalMem = options.totalMemoryBytes ?? os.totalmem();
+
+    // RAM safety guard: refuse in-process ONNX on < 3.5 GiB machines so a 1 GB
+    // Fly.io API container can never accidentally OOM-kill itself.
+    if (requested && !this.runner && !this.url && !forceInProcess && totalMem < MIN_INPROCESS_RAM_BYTES) {
+      this.available = false;
+      this.label = 'Laya (ONNX)';
+      this.reason = `insufficient RAM for in-process ONNX (${(totalMem / 1024 ** 3).toFixed(1)} GiB < 3.5 GiB; set LAYA_URL for a sidecar)`;
+    } else {
+      this.available = requested;
+      this.label = this.url ? 'Laya (sidecar)' : 'Laya (ONNX)';
+      this.reason = !requested
+        ? 'LAYA_ENABLED is not set and LAYA_URL is unset'
+        : this.url
+          ? `sidecar ${this.url}`
+          : this.modelDir
+            ? `in-process ONNX (${this.modelDir})`
+            : this.repo
+              ? `in-process ONNX (${this.repo})`
+              : 'in-process ONNX (receptron/laya-onnx)';
+    }
+
+    if (!this.runner) {
+      activeLayaTelemetry = () => ({
+        configured: this.available,
+        mode: !this.available ? 'disabled' : this.url ? 'sidecar' : 'in-process',
+        circuit: Date.now() < this.circuitOpenUntil ? 'open' : 'closed',
+        consecutiveFailures: this.consecutiveFailures,
+        inFlight: this.inFlight,
+        cache: verdictCache.stats,
+      });
+    }
+  }
+
+  get circuitOpen(): boolean {
+    return Date.now() < this.circuitOpenUntil;
   }
 
   async ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict> {
@@ -305,26 +391,59 @@ export class LayaJudge implements JevJudge {
     if (questions.length === 0) return { answers: {}, source: this.id };
 
     const layaQuestions = toLayaQuestions(questions);
-
-    let rawResult: LayaRunnerResult;
-    if (this.runner) {
-      rawResult = await this.runner(state, layaQuestions);
-    } else if (this.url) {
-      rawResult = await runLayaHttp(this.url, state, layaQuestions, this.timeoutMs);
-    } else {
-      const instance = await loadInProcessLaya({ modelDir: this.modelDir, repo: this.repo });
-      rawResult = await Promise.race([
-        instance.systemOne(state, layaQuestions),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Laya ONNX timed out after ${this.timeoutMs}ms`)), this.timeoutMs)
-        ),
-      ]);
+    const cacheKey = this.cacheEnabled ? hashPayload(state, layaQuestions) : null;
+    if (cacheKey) {
+      const hit = verdictCache.get(cacheKey);
+      if (hit) return hit;
     }
 
-    return {
-      answers: fromLayaAnswers(questions, extractAnswersMap(rawResult)),
-      source: this.id,
-    };
+    // Fail-fast in 0ms while circuit breaker is open so users never wait on a sleeping sidecar.
+    if (this.circuitOpen) {
+      throw new Error('Laya circuit breaker open (cooling down before retry)');
+    }
+
+    if (this.inFlight >= this.maxConcurrent) {
+      throw new Error(`Laya concurrency limit reached (${this.maxConcurrent})`);
+    }
+
+    this.inFlight += 1;
+    try {
+      let rawResult: LayaRunnerResult;
+      if (this.runner) {
+        rawResult = await this.runner(state, layaQuestions);
+      } else if (this.url) {
+        rawResult = await runLayaHttp(this.url, state, layaQuestions, this.timeoutMs, this.token);
+      } else {
+        const instance = await loadInProcessLaya({ modelDir: this.modelDir, repo: this.repo });
+        rawResult = await Promise.race([
+          instance.systemOne(state, layaQuestions),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`Laya ONNX timed out after ${this.timeoutMs}ms`)), this.timeoutMs)
+          ),
+        ]);
+      }
+
+      // Healthy call resets the breaker.
+      this.consecutiveFailures = 0;
+      this.circuitOpenUntil = 0;
+
+      const verdict: JevVerdict = {
+        answers: fromLayaAnswers(questions, extractAnswersMap(rawResult)),
+        source: this.id,
+      };
+      if (cacheKey && Object.keys(verdict.answers).length > 0) {
+        verdictCache.set(cacheKey, verdict);
+      }
+      return verdict;
+    } catch (error) {
+      this.consecutiveFailures += 1;
+      if (this.consecutiveFailures >= this.failureThreshold) {
+        this.circuitOpenUntil = Date.now() + this.cooldownMs;
+      }
+      throw error;
+    } finally {
+      this.inFlight -= 1;
+    }
   }
 
   async verify(): Promise<{ model: string }> {

@@ -15,10 +15,10 @@ import type { ScoreSource } from '@ilm/shared';
 import { judgeBudget, recordJudgeUsage, reserveJudgeCall } from './judge-budget';
 import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
-import { LayaJudge, isUncertainAnswer } from './laya-judge';
+import { LayaJudge, isUncertainAnswer, layaHealth } from './laya-judge';
 
 export type { ChoiceCriteria, EntryType, Questions, ScoreCriteria };
-export { judgeBudget, judgeLatency };
+export { judgeBudget, judgeLatency, layaHealth };
 
 export interface JevAnswer {
   /** Probability-weighted 0-1 value for score/noul questions. */
@@ -325,6 +325,25 @@ let judge: JevJudge | null = null;
 function buildChain(): JevJudge[] {
   const chain: JevJudge[] = [];
 
+  const layaJudge = new LayaJudge();
+  const localJudge = new LocalNeuralJudge();
+
+  const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
+  const mode =
+    rawMode === 'laya-first' || rawMode === 'jev-first' || rawMode === 'laya-only'
+      ? rawMode
+      : layaJudge.available
+        ? 'laya-first'
+        : 'jev-first';
+
+  // In `laya-only` mode, never instantiate SdkJudge even if TYPESAFE_API_KEY
+  // happens to be set in the environment — guarantees $0.00 hosted spend.
+  if (mode === 'laya-only') {
+    if (layaJudge.available) chain.push(layaJudge);
+    if (localJudge.available) chain.push(localJudge);
+    return chain;
+  }
+
   const apiKey = process.env.TYPESAFE_API_KEY?.trim();
   const jevJudge: JevJudge =
     apiKey && !apiKey.startsWith('your_')
@@ -337,20 +356,7 @@ function buildChain(): JevJudge[] {
         )
       : new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set');
 
-  const layaJudge = new LayaJudge();
-  const localJudge = new LocalNeuralJudge();
-
-  const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
-  const mode =
-    rawMode === 'laya-first' || rawMode === 'jev-first' || rawMode === 'laya-only'
-      ? rawMode
-      : layaJudge.available
-        ? 'laya-first'
-        : 'jev-first';
-
-  if (mode === 'laya-only') {
-    if (layaJudge.available) chain.push(layaJudge);
-  } else if (mode === 'laya-first' && layaJudge.available) {
+  if (mode === 'laya-first' && layaJudge.available) {
     if (jevJudge.available) {
       chain.push(new HybridEscalationJudge(layaJudge, jevJudge));
     } else {

@@ -66,7 +66,7 @@ import {
 } from '../services/journey-graph';
 import { lookupWord } from '../services/lexicon';
 import { classifySearchIntent } from '../services/typesafe';
-import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency } from '../services/typesafe-client';
+import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, layaHealth } from '../services/typesafe-client';
 import { isIndexReady, invalidateOramaIndex, indexedTextIds, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { getEmbeddingConfig } from '../services/embeddings';
@@ -263,6 +263,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       // Every engine in the order it is tried, so a reader can see whether a result
       // was judged by the hosted model, by something running locally, or not at all.
       judges: describeJudgeChain(),
+      laya: layaHealth(),
       // What this process has spent on the hosted judge, and the ceiling it will
       // not pass. Surfaced so a budget stop is visible rather than silent.
       budget: {
