@@ -36,7 +36,8 @@ const FILES = [
   'src/components/PodcastPlayer.tsx',
   'src/app/[locale]/journeys/page.tsx',
   'src/app/[locale]/journeys/[journeyId]/page.tsx',
-  'src/app/[locale]/passage/[...key]/page.tsx',
+  'src/app/[locale]/passage/[...key]/PassageClient.tsx',
+  'src/app/[locale]/ask/AskClient.tsx',
   'src/app/[locale]/explore/page.tsx',
   'src/app/[locale]/settings/page.tsx',
   // The legal pages use getTranslations on the server; this guard only parses

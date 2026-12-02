@@ -34,8 +34,9 @@ describe('first-run entry', () => {
 
     for (const file of [
       'src/components/PassageCard.tsx',
-      'src/app/[locale]/compare/page.tsx',
-      'src/app/[locale]/passage/[...key]/page.tsx',
+      'src/app/[locale]/compare/CompareClient.tsx',
+      'src/app/[locale]/passage/[...key]/PassageClient.tsx',
+      'src/app/[locale]/ask/AskClient.tsx',
       'src/components/GlobalAiSidebar.tsx',
     ]) {
       expect(read(file), `${file} shows a score without an explanation`).toContain('<ScoreExplainer');

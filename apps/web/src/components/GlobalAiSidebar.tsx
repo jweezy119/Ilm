@@ -1,13 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, X, MessageSquare, Loader2, ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, X, MessageSquare, Loader2, ArrowRight, ExternalLink, Scale } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import type { CrossExaminationResponse, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { useComparisonStore } from '@/store';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { usePodcast } from '@/components/PodcastContext';
+import { pickTopCrossExamineKeys } from '@/lib/share-export';
 
 const TEXT_COLORS: Record<TextId, string> = {
   quran: 'text-emerald-500',
@@ -35,6 +37,7 @@ const VERDICT_COLOR: Record<string, string> = {
 
 const SOURCE_KEY: Record<string, string> = {
   jev: 'sourceJev',
+  laya: 'sourceLocal',
   derived: 'sourceDerived',
   local: 'sourceLocal',
 };
@@ -117,6 +120,7 @@ export function GlobalAiSidebar() {
   }
 
   const hasResult = Boolean(result && Object.values(result.resultsByCorpus).some((c) => c.passages.length));
+  const topCompareKeys = useMemo(() => pickTopCrossExamineKeys(result, 8), [result]);
 
   return (
     <>
@@ -176,6 +180,26 @@ export function GlobalAiSidebar() {
                   <span>{t(SOURCE_KEY[result.source] ?? 'sourceUnknown')}</span>
                   <ScoreExplainer source={result.source} />
                 </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href={`/ask?q=${encodeURIComponent(result.query)}`}
+                    onClick={close}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bg px-2.5 py-1 text-xs font-medium text-fg hover:border-accent/50"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                    Full matrix &amp; share
+                  </Link>
+                  {topCompareKeys.length >= 2 ? (
+                    <Link
+                      href={`/compare?keys=${topCompareKeys.map(encodeURIComponent).join(',')}`}
+                      onClick={close}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
+                    >
+                      <Scale className="h-3.5 w-3.5" aria-hidden />
+                      Compare top {topCompareKeys.length}
+                    </Link>
+                  ) : null}
+                </div>
               </div>
 
               {!hasResult ? <p className="text-sm text-fg-muted">{t('noAnswer')}</p> : null}
@@ -201,9 +225,13 @@ export function GlobalAiSidebar() {
                     <div className="space-y-4">
                       {corpusResult.passages.slice(0, 1).map(({ passage, score }) => (
                         <div key={passage.passageKey} className="text-sm">
-                          <div className="mb-1 text-[11px] font-medium text-fg-muted">
+                          <Link
+                            href={`/passage/${passage.passageKey.split(':').map(encodeURIComponent).join('/')}`}
+                            onClick={close}
+                            className="mb-1 inline-block text-[11px] font-medium text-accent hover:underline"
+                          >
                             {passage.book} {passage.chapter}:{passage.verse} · {t('relevance')} {Math.round(score * 100)}%
-                          </div>
+                          </Link>
                           <p className="leading-relaxed text-fg">{passage.translation}</p>
                         </div>
                       ))}

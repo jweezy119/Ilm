@@ -1,0 +1,353 @@
+'use client';
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Copy,
+  FileText,
+  Loader2,
+  Scale,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import type { CrossExaminationResponse, TextId } from '@ilm/shared';
+import { api, ApiError } from '@/lib/api';
+import { Page, PageHeader, Empty } from '@/components/Shell';
+import { ShareButton } from '@/components/ShareButton';
+import { ScoreExplainer } from '@/components/ScoreExplainer';
+import { SourceBadge } from '@/components/SourceBadge';
+import { SaveButton } from '@/components/SaveButton';
+import { AddToJourney } from '@/components/AddToJourney';
+import { useComparisonStore } from '@/store';
+import { crossExamineToMarkdown, pickTopCrossExamineKeys } from '@/lib/share-export';
+import { cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
+
+const STARTER_QUESTIONS = [
+  'forgiveness of enemies',
+  'charity to the poor',
+  'creation of light',
+  'honouring parents',
+  'fasting and restraint',
+  'justice for the orphan',
+];
+
+const VERDICT_BADGE: Record<string, string> = {
+  addressed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
+  partial: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
+  unaddressed: 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20',
+  unknown: 'bg-panel text-fg-muted border-line',
+};
+
+const VERDICT_KEY: Record<string, string> = {
+  addressed: 'verdictAddressed',
+  partial: 'verdictPartial',
+  unaddressed: 'verdictUnaddressed',
+  unknown: 'verdictUnknown',
+};
+
+function AskInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const locale = useLocale();
+  const t = useTranslations('crossExamine');
+  const { toggle, has } = useComparisonStore();
+
+  const urlQuery = (params.get('q') ?? '').trim();
+  const [input, setInput] = useState(urlQuery);
+  const [result, setResult] = useState<CrossExaminationResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedMd, setCopiedMd] = useState(false);
+  const seqRef = useRef(0);
+
+  const run = useCallback(async (q: string) => {
+    const trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setResult(null);
+      return;
+    }
+    const seq = ++seqRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.crossExamine(trimmed);
+      if (seq !== seqRef.current) return;
+      setResult(data);
+    } catch (caught) {
+      if (seq !== seqRef.current) return;
+      setResult(null);
+      setError(caught instanceof ApiError ? caught.message : t('failed'));
+    } finally {
+      if (seq === seqRef.current) setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    setInput(urlQuery);
+    if (urlQuery.length >= 2) {
+      void run(urlQuery);
+    } else {
+      setResult(null);
+    }
+  }, [urlQuery, run]);
+
+  const submitQuery = useCallback(
+    (q: string) => {
+      const trimmed = q.trim();
+      if (trimmed.length < 2) return;
+      router.push(`/ask?q=${encodeURIComponent(trimmed)}`, { scroll: false });
+    },
+    [router]
+  );
+
+  const topKeys = useMemo(() => pickTopCrossExamineKeys(result, 8), [result]);
+  const compareHref = useMemo(
+    () => (topKeys.length >= 2 ? `/compare?keys=${topKeys.map(encodeURIComponent).join(',')}` : null),
+    [topKeys]
+  );
+  const shareUrl = useMemo(() => {
+    if (typeof window === 'undefined' || !urlQuery) return '';
+    return `${window.location.origin}/${locale}/ask?q=${encodeURIComponent(urlQuery)}`;
+  }, [locale, urlQuery]);
+
+  const copyMarkdown = useCallback(async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(crossExamineToMarkdown(result, shareUrl || undefined));
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  }, [result, shareUrl]);
+
+  const corpusEntries = useMemo(() => {
+    if (!result) return [];
+    return Object.entries(result.resultsByCorpus).filter(([, c]) => c && c.passages.length > 0);
+  }, [result]);
+
+  return (
+    <Page wide>
+      <PageHeader
+        title={t('title')}
+        description={t('intro')}
+        action={
+          result && shareUrl ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {compareHref ? (
+                <Link href={compareHref} className="btn btn-primary">
+                  <Scale className="h-4 w-4" aria-hidden />
+                  Compare top {topKeys.length}
+                </Link>
+              ) : null}
+              {topKeys.length > 0 ? (
+                <AddToJourney
+                  passageKeys={topKeys}
+                  defaultNewName={result.query}
+                  align="end"
+                />
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void copyMarkdown()}
+                className="btn btn-secondary"
+              >
+                {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+                {copiedMd ? 'Copied Markdown' : 'Markdown'}
+              </button>
+              <ShareButton url={shareUrl} title={`Cross-examine: ${result.query}`} />
+            </div>
+          ) : undefined
+        }
+      />
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitQuery(input);
+        }}
+        className="mb-6 flex gap-2"
+      >
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute inset-y-0 start-3.5 my-auto h-4 w-4 text-fg-faint" aria-hidden />
+          <input
+            type="search"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={t('placeholder')}
+            aria-label={t('title')}
+            className="h-11 w-full rounded-xl border border-line bg-panel ps-10 pe-4 text-sm text-fg outline-none transition-colors focus:border-accent focus:ring-1 focus:ring-accent"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={loading || input.trim().length < 2}
+          className="btn btn-primary h-11 px-5"
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="h-4 w-4" aria-hidden />}
+          {t('ask')}
+        </button>
+      </form>
+
+      {!urlQuery && !loading ? (
+        <section className="rounded-2xl border border-line bg-panel/40 p-6">
+          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-fg-faint">
+            Starter questions
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {STARTER_QUESTIONS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => submitQuery(q)}
+                className="rounded-full border border-line bg-bg px-3.5 py-1.5 text-sm text-fg transition-colors hover:border-accent/50 hover:bg-panel"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {error ? (
+        <p className="mb-6 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {error}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-16 text-sm text-fg-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+          {t('analyzing')}
+        </div>
+      ) : null}
+
+      {result && !loading ? (
+        <div className="space-y-6">
+          {/* Verdict Summary Strip */}
+          <section className="rounded-2xl border border-line bg-panel/50 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+                <span className="text-sm font-semibold">“{result.query}”</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs text-fg-faint">
+                <SourceBadge source={result.source} />
+                <ScoreExplainer source={result.source} />
+              </div>
+            </div>
+
+            {corpusEntries.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {corpusEntries.map(([textId, corpus]) => (
+                  <a
+                    key={textId}
+                    href={`#corpus-${textId}`}
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:opacity-90',
+                      VERDICT_BADGE[corpus.verdict] ?? VERDICT_BADGE.unknown
+                    )}
+                  >
+                    <span>{getTextLabel(textId as TextId)}</span>
+                    <span className="uppercase tracking-wider opacity-80">
+                      {t(VERDICT_KEY[corpus.verdict] ?? 'verdictUnknown')}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          {corpusEntries.length === 0 ? (
+            <Empty icon={Copy} title={t('noAnswer')}>
+              Try broadening your phrasing or switching to{' '}
+              <Link href={`/?q=${encodeURIComponent(result.query)}`} className="underline">
+                unified search
+              </Link>
+              .
+            </Empty>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {corpusEntries.map(([textId, corpus]) => (
+                <section
+                  id={`corpus-${textId}`}
+                  key={textId}
+                  className="flex flex-col rounded-2xl border border-line bg-bg p-4 shadow-sm"
+                >
+                  <header className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                    <span className={getTextChipClass(textId as TextId)}>
+                      {getTextLabel(textId as TextId)}
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest',
+                        VERDICT_BADGE[corpus.verdict] ?? VERDICT_BADGE.unknown
+                      )}
+                    >
+                      {t(VERDICT_KEY[corpus.verdict] ?? 'verdictUnknown')}
+                    </span>
+                  </header>
+
+                  <ol className="flex-1 space-y-4">
+                    {corpus.passages.slice(0, 3).map(({ passage, score }) => {
+                      const href = `/passage/${passage.passageKey.split(':').map(encodeURIComponent).join('/')}`;
+                      const inTray = has(passage.passageKey);
+                      return (
+                        <li key={passage.passageKey} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <Link href={href} className="font-medium text-accent hover:underline">
+                              {passage.book} {passage.chapter}:{passage.verse}
+                            </Link>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-[11px] text-fg-faint">
+                                {percent(score)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggle(passage)}
+                                aria-pressed={inTray}
+                                title={inTray ? 'Remove from compare' : 'Add to compare'}
+                                className={cn(
+                                  'rounded border px-1.5 py-0.5 text-[11px] transition-colors',
+                                  inTray
+                                    ? 'border-accent bg-accent-soft text-accent'
+                                    : 'border-line text-fg-muted hover:bg-panel'
+                                )}
+                              >
+                                <Scale className="h-3 w-3" aria-hidden />
+                              </button>
+                              <SaveButton passageKey={passage.passageKey} />
+                            </div>
+                          </div>
+                          <p className="text-sm leading-relaxed text-fg">
+                            {passage.translation.length > 260
+                              ? `${passage.translation.slice(0, 260)}…`
+                              : passage.translation}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </Page>
+  );
+}
+
+export function AskClient() {
+  return (
+    <Suspense fallback={null}>
+      <AskInner />
+    </Suspense>
+  );
+}

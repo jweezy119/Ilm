@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isLexiconCandidate, normalizeHebrewWord } from '../src/services/lexicon';
+import {
+  detectLexiconScript,
+  isLexiconCandidate,
+  normalizeArabicWord,
+  normalizeEnglishWord,
+  normalizeGreekWord,
+  normalizeHebrewWord,
+} from '../src/services/lexicon';
+import { lookupArchaicEnglish } from '../src/services/english-archaic';
+import { findSemiticCognates } from '../src/services/cognates';
+import { fold } from '../src/lib/script-normalize';
 
 describe('normalizeHebrewWord', () => {
   it('strips vowel points so one root is one lookup', () => {
@@ -43,5 +53,35 @@ describe('isLexiconCandidate', () => {
     expect(isLexiconCandidate('mercy')).toBe(false);
     expect(isLexiconCandidate('رحمة')).toBe(false);
     expect(isLexiconCandidate('λόγος')).toBe(false);
+  });
+});
+
+describe('multi-script lexicon helpers', () => {
+  it('detects Hebrew, Arabic, Greek, and English scripts', () => {
+    expect(detectLexiconScript('חֶסֶד')).toBe('hebrew');
+    expect(detectLexiconScript('رَحْمَة')).toBe('arabic');
+    expect(detectLexiconScript('λόγος')).toBe('greek');
+    expect(detectLexiconScript('mercy,')).toBe('english');
+    expect(detectLexiconScript('1234')).toBeNull();
+  });
+
+  it('normalizes Arabic, Greek, and English tokens cleanly', () => {
+    expect(normalizeArabicWord('بِسْمِ')).toBe('بسم');
+    expect(normalizeGreekWord('Λόγος,')).toBe('λόγος');
+    expect(normalizeEnglishWord('"Charity\'s."')).toBe('charity');
+  });
+
+  it('resolves bundled archaic KJV senses in 0ms', () => {
+    const entry = lookupArchaicEnglish('suffer');
+    expect(entry).not.toBeNull();
+    expect(entry?.senses[0]?.definition).toContain('allow');
+  });
+
+  it('finds attested Semitic cognates across Arabic and Hebrew', () => {
+    const ar = findSemiticCognates(fold('سَلَامٌ'), 'arabic');
+    expect(ar.some((c) => c.hebrewRoot === 'ש-ל-ם')).toBe(true);
+
+    const he = findSemiticCognates(fold('רַחֲמִים'), 'hebrew');
+    expect(he.some((c) => c.arabicRoot === 'ر-ح-م')).toBe(true);
   });
 });

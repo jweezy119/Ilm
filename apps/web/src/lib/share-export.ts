@@ -1,0 +1,133 @@
+/**
+ * Zero-prose Markdown exporters and handoff helpers for Cross-Examine and Compare.
+ *
+ * Strictly honors Ilm's core claim: only primary-source citations, text, scores,
+ * verdicts, and explicit provenance — never generated commentary.
+ */
+
+import type { CrossExaminationResponse, TextId } from '@ilm/shared';
+import type { ComparisonResult } from '@/lib/api';
+import { getTextLabel, percent } from '@/lib/utils';
+
+const VERDICT_RANK: Record<string, number> = {
+  addressed: 0,
+  partial: 1,
+  unknown: 2,
+  unaddressed: 3,
+};
+
+/**
+ * Pick up to `max` top passage keys across corpora from a Cross-Examine result,
+ * prioritising corpora judged `addressed`, then `partial`, then remaining hits.
+ */
+export function pickTopCrossExamineKeys(
+  result: CrossExaminationResponse | null | undefined,
+  max = 8
+): string[] {
+  if (!result) return [];
+  const entries = Object.entries(result.resultsByCorpus)
+    .filter(([, corpus]) => corpus && corpus.passages.length > 0)
+    .sort(([, a], [, b]) => {
+      const rankDiff = (VERDICT_RANK[a.verdict] ?? 9) - (VERDICT_RANK[b.verdict] ?? 9);
+      if (rankDiff !== 0) return rankDiff;
+      return (b.passages[0]?.score ?? 0) - (a.passages[0]?.score ?? 0);
+    });
+
+  const keys: string[] = [];
+  for (const [, corpus] of entries) {
+    const top = corpus.passages[0]?.passage.passageKey;
+    if (top && !keys.includes(top)) {
+      keys.push(top);
+      if (keys.length >= max) break;
+    }
+  }
+  return keys;
+}
+
+/** Export a Cross-Examine verdict matrix to clean Markdown (primary sources + provenance only). */
+export function crossExamineToMarkdown(
+  result: CrossExaminationResponse,
+  shareUrl?: string
+): string {
+  const lines: string[] = [];
+  lines.push(`# Cross-Examine: "${result.query}"`);
+  lines.push('');
+  lines.push(`- **Source:** \`${result.source}\``);
+  if (shareUrl) lines.push(`- **Link:** ${shareUrl}`);
+  lines.push('');
+  lines.push('| Corpus | Verdict | Top Passage | Relevance |');
+  lines.push('| --- | --- | --- | --- |');
+
+  const populated = Object.entries(result.resultsByCorpus).filter(
+    ([, c]) => c && c.passages.length > 0
+  );
+
+  for (const [textId, corpus] of populated) {
+    const top = corpus.passages[0];
+    const ref = `${top.passage.book} ${top.passage.chapter}:${top.passage.verse}`;
+    lines.push(
+      `| ${getTextLabel(textId as TextId)} | ${corpus.verdict} | ${ref} (\`${top.passage.passageKey}\`) | ${percent(top.score)} |`
+    );
+  }
+
+  lines.push('');
+  for (const [textId, corpus] of populated) {
+    lines.push(`## ${getTextLabel(textId as TextId)} (${corpus.verdict})`);
+    lines.push('');
+    for (const hit of corpus.passages.slice(0, 3)) {
+      const p = hit.passage;
+      lines.push(`### ${p.book} ${p.chapter}:${p.verse} — ${percent(hit.score)}`);
+      if (p.originalText) {
+        lines.push(`> ${p.originalText}`);
+        lines.push('>');
+      }
+      lines.push(`> ${p.translation}`);
+      lines.push('');
+    }
+  }
+
+  return lines.join('\n').trim() + '\n';
+}
+
+/** Export a side-by-side comparison to clean Markdown (passages + alignments + provenance only). */
+export function comparisonToMarkdown(result: ComparisonResult, shareUrl?: string): string {
+  const lines: string[] = [];
+  const refs = result.passages.map((p) => `${p.book} ${p.chapter}:${p.verse}`);
+  lines.push(`# Ilm Comparison: ${refs.join(' · ')}`);
+  lines.push('');
+  lines.push(
+    `- **Scope:** ${result.metadata.textCount} corpora · ${result.metadata.totalVerses} passages · ${result.alignments.length} of ${result.metadata.totalPairs} pairs linked`
+  );
+  if (shareUrl) lines.push(`- **Link:** ${shareUrl}`);
+  lines.push('');
+
+  for (const p of result.passages) {
+    lines.push(`## ${getTextLabel(p.textId)} — ${p.book} ${p.chapter}:${p.verse} (\`${p.passageKey}\`)`);
+    lines.push('');
+    if (p.originalText) {
+      lines.push(`> ${p.originalText}`);
+      lines.push('>');
+    }
+    lines.push(`> ${p.translation}`);
+    lines.push('');
+  }
+
+  if (result.alignments.length > 0) {
+    const byId = new Map(result.passages.map((p) => [p.id, p]));
+    lines.push('## Detected Alignments');
+    lines.push('');
+    lines.push('| Passage A | Passage B | Type | Strength | Source |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const a of result.alignments) {
+      const pa = byId.get(a.passageAId);
+      const pb = byId.get(a.passageBId);
+      const refA = pa ? `${pa.book} ${pa.chapter}:${pa.verse}` : a.passageAId;
+      const refB = pb ? `${pb.book} ${pb.chapter}:${pb.verse}` : a.passageBId;
+      const src = a.source ?? 'derived';
+      lines.push(`| ${refA} | ${refB} | ${a.type.replace(/_/g, ' ')} | ${percent(a.strength)} | \`${src}\` |`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trim() + '\n';
+}

@@ -19,7 +19,7 @@ import { searchPassages, logSearch, listThemes, getIndexStats } from '../service
 import { synthesise } from '../services/tts';
 import { crossExamine } from '../services/cross-examine';
 import { compareTheme, isKnownTheme } from '../services/compare';
-import { getFigure, getFiguresForPassage } from '../services/figures';
+import { getFigure, getFiguresForPassage, listFigures } from '../services/figures';
 import {
   getPassageById,
   getPassageByKey,
@@ -320,6 +320,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/cross-examine', async (request: FastifyRequest<{ Body: { query?: string } }>) => {
     const query = request.body?.query?.trim() ?? '';
     if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
+    return ok(await crossExamine(query));
+  });
+
+  app.get('/api/cross-examine', async (request: FastifyRequest<{ Querystring: { q?: string } }>, reply: FastifyReply) => {
+    const query = (request.query.q ?? '').trim();
+    if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
     return ok(await crossExamine(query));
   });
 
@@ -924,10 +931,21 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * "which figures does this passage name" is a property of the passage and there
    * is exactly one passage.
    */
+  app.get('/api/figures', async (_request, reply: FastifyReply) => {
+    const figures = await cached('figures:list', () => listFigures(), catalogueCache);
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return ok({ figures });
+  });
+
   app.get('/api/figures/:slug', async (request: FastifyRequest<{ Params: { slug: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
     const limit = clamp(Number(request.query.limit ?? 4), 1, 12);
-    const figure = await getFigure(request.params.slug, limit);
+    const figure = await cached(
+      `figure:${request.params.slug}:${limit}`,
+      () => getFigure(request.params.slug, limit),
+      catalogueCache
+    );
     if (!figure) return fail(reply, 404, 'NOT_FOUND', `No figure called "${request.params.slug}"`);
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return ok(figure);
   });
 

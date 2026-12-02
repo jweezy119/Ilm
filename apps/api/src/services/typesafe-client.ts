@@ -15,6 +15,7 @@ import type { ScoreSource } from '@ilm/shared';
 import { judgeBudget, recordJudgeUsage, reserveJudgeCall } from './judge-budget';
 import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
+import { LayaJudge, isUncertainAnswer } from './laya-judge';
 
 export type { ChoiceCriteria, EntryType, Questions, ScoreCriteria };
 export { judgeBudget, judgeLatency };
@@ -232,54 +233,134 @@ class SdkJudge implements JevJudge {
   }
 }
 
+/**
+ * Hybrid Laya-first judge with confidence-gated escalation to Jev.
+ *
+ * Runs Laya in a single fast ($0) forward pass. If every answer is confident,
+ * returns immediately with `source: 'laya'`. Only uncertain/borderline IDs
+ * (e.g. `0.35 <= noul <= 0.65` or narrow `choice` margins) are escalated in a
+ * single batched call to Jev when budget allows.
+ */
+export class HybridEscalationJudge implements JevJudge {
+  readonly id: ScoreSource = 'laya';
+  readonly label: string;
+  private stats = {
+    totalCalls: 0,
+    layaOnlyCalls: 0,
+    escalatedCalls: 0,
+    questionsSaved: 0,
+    questionsEscalated: 0,
+  };
+
+  constructor(
+    private readonly primary: JevJudge,
+    private readonly escalator: JevJudge
+  ) {
+    this.label = `${primary.label} ↗ ${escalator.label}`;
+  }
+
+  get available(): boolean {
+    return this.primary.available || this.escalator.available;
+  }
+
+  get reason(): string {
+    return `hybrid (${this.primary.reason}; escalate to ${this.escalator.reason})`;
+  }
+
+  get telemetry() {
+    return { ...this.stats };
+  }
+
+  async ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict> {
+    if (questions.length === 0) return { answers: {}, source: this.primary.id };
+    this.stats.totalCalls += 1;
+
+    if (!this.primary.available) {
+      return this.escalator.ask(state, questions);
+    }
+
+    const layaVerdict = await this.primary.ask(state, questions);
+    const uncertain = questions.filter((q) => isUncertainAnswer(q, layaVerdict.answers[q.id]));
+
+    if (uncertain.length === 0 || !this.escalator.available) {
+      this.stats.layaOnlyCalls += 1;
+      this.stats.questionsSaved += questions.length;
+      return layaVerdict;
+    }
+
+    try {
+      const escalated = await this.escalator.ask(state, uncertain);
+      this.stats.escalatedCalls += 1;
+      this.stats.questionsEscalated += uncertain.length;
+      this.stats.questionsSaved += questions.length - uncertain.length;
+      return {
+        answers: { ...layaVerdict.answers, ...escalated.answers },
+        // Report 'jev' when the hosted judge resolved the borderline verdict(s).
+        source: Object.keys(escalated.answers).length > 0 ? escalated.source : layaVerdict.source,
+      };
+    } catch {
+      // Escalation is strictly an enhancement: if Jev is over budget or times out,
+      // keep Laya's calibrated answers honestly labelled as `laya`.
+      this.stats.layaOnlyCalls += 1;
+      this.stats.questionsSaved += questions.length;
+      return layaVerdict;
+    }
+  }
+
+  async verify(): Promise<{ model: string }> {
+    return this.primary.available ? this.primary.verify() : this.escalator.verify();
+  }
+}
+
 let judge: JevJudge | null = null;
 
 /**
  * The engines, in the order they are tried.
  *
- * The hosted model comes first because it is the best judge available. Anything
- * after it is a fallback and must earn its place: it should only be reached when
- * the ones before it are unavailable or failed, and whatever it produces is
- * reported as `local` rather than as the hosted model's opinion.
- *
- * Adding an engine here is the whole integration. Nothing else in the app changes,
- * because every caller reads the source off the reply.
+ * Supports `JUDGE_MODE`:
+ *   - `laya-first` (default when Laya is enabled): Laya (+ confidence-gated Jev escalation) -> LocalNeuralJudge
+ *   - `jev-first` (default when Laya is off): Jev -> Laya -> LocalNeuralJudge
+ *   - `laya-only`: Laya -> LocalNeuralJudge
  */
 function buildChain(): JevJudge[] {
   const chain: JevJudge[] = [];
 
   const apiKey = process.env.TYPESAFE_API_KEY?.trim();
-  if (apiKey && !apiKey.startsWith('your_')) {
-    chain.push(
-      new SdkJudge(
-        new TypeSafeClient({
-          apiKey,
-          /*
-           * Four seconds, no retries.
-           *
-           * This was thirty seconds with two retries, per call, and a search makes
-           * up to three calls in sequence — a budget of three minutes for a reader
-           * waiting to type a word. It is also mostly wasted: every caller already
-           * handles a refusal by falling back to local scoring, and every score
-           * that comes back is labelled `derived` rather than `jev`, so a slower
-           * answer would be the reader's, honestly attributed, at their expense.
-           *
-           * A retry here does not rescue a slow judge, it only doubles the wait
-           * for one. Four seconds is long enough for a healthy call and short
-           * enough that a struggling one is abandoned rather than endured.
-           */
-          timeout: Number(process.env.TYPESAFE_TIMEOUT_MS ?? 4000),
-          retry: { maxRetries: Number(process.env.TYPESAFE_MAX_RETRIES ?? 0) },
-        })
-      )
-    );
+  const jevJudge: JevJudge =
+    apiKey && !apiKey.startsWith('your_')
+      ? new SdkJudge(
+          new TypeSafeClient({
+            apiKey,
+            timeout: Number(process.env.TYPESAFE_TIMEOUT_MS ?? 4000),
+            retry: { maxRetries: Number(process.env.TYPESAFE_MAX_RETRIES ?? 0) },
+          })
+        )
+      : new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set');
+
+  const layaJudge = new LayaJudge();
+  const localJudge = new LocalNeuralJudge();
+
+  const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
+  const mode =
+    rawMode === 'laya-first' || rawMode === 'jev-first' || rawMode === 'laya-only'
+      ? rawMode
+      : layaJudge.available
+        ? 'laya-first'
+        : 'jev-first';
+
+  if (mode === 'laya-only') {
+    if (layaJudge.available) chain.push(layaJudge);
+  } else if (mode === 'laya-first' && layaJudge.available) {
+    if (jevJudge.available) {
+      chain.push(new HybridEscalationJudge(layaJudge, jevJudge));
+    } else {
+      chain.push(layaJudge);
+    }
   } else {
-    chain.push(new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set'));
+    chain.push(jevJudge);
+    if (layaJudge.available) chain.push(layaJudge);
   }
 
-  // Local quantized ONNX cross-encoder judge (`source: 'local'`).
-  // Runs offline with zero API keys when LOCAL_JUDGE_ENABLED=1.
-  const localJudge = new LocalNeuralJudge();
   if (localJudge.available) {
     chain.push(localJudge);
   }

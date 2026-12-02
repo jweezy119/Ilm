@@ -22,7 +22,7 @@
  */
 
 import { prisma } from '../lib/db';
-import { TEXT_METADATA, type TextId } from '@ilm/shared';
+import { TEXT_METADATA, type FigureSummary, type TextId } from '@ilm/shared';
 
 /** How many passages to show per corpus. */
 const SAMPLE = 4;
@@ -94,7 +94,7 @@ export async function getFigure(slug: string, limit = SAMPLE): Promise<FigureDet
 
   // Corpus order is the reading order of the product: scripture, then traditions
   // commenting on it, so the columns do not reshuffle between figures.
-  const order: TextId[] = ['torah', 'ot', 'talmud', 'nt', 'quran', 'bukhari', 'muslim'];
+  const order: TextId[] = ['torah', 'ot', 'talmud', 'nt', 'enoch', 'quran', 'bukhari', 'muslim'];
   const corpora: FigureCorpus[] = [];
 
   for (const textId of order) {
@@ -162,4 +162,54 @@ export async function getFiguresForPassage(passageId: string): Promise<
     form: r.form,
     stance: r.stance,
   }));
+}
+
+/**
+ * All recorded figures, with per-corpus mention counts and distinct surface forms.
+ * Powers the `/figures` directory without running N separate queries.
+ */
+export async function listFigures(): Promise<FigureSummary[]> {
+  const figures = await prisma.figure.findMany({
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      mentions: {
+        select: {
+          form: true,
+          passage: { select: { textId: true } },
+        },
+      },
+    },
+  });
+
+  const order: TextId[] = ['torah', 'ot', 'talmud', 'nt', 'enoch', 'quran', 'bukhari', 'muslim'];
+
+  return figures.map((f) => {
+    const counts = new Map<TextId, number>();
+    const forms = new Set<string>();
+    for (const m of f.mentions) {
+      const tid = m.passage.textId as TextId;
+      counts.set(tid, (counts.get(tid) ?? 0) + 1);
+      if (m.form) forms.add(m.form);
+    }
+
+    const corpora = order
+      .filter((tid) => (counts.get(tid) ?? 0) > 0)
+      .map((tid) => ({
+        textId: tid,
+        name: TEXT_METADATA[tid].name,
+        unit: unitFor(tid),
+        mentions: counts.get(tid) ?? 0,
+      }));
+
+    return {
+      slug: f.slug,
+      name: f.name,
+      totalMentions: f.mentions.length,
+      forms: [...forms],
+      corpora,
+    };
+  });
 }

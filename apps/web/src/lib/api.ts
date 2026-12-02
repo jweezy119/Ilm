@@ -14,6 +14,7 @@ import type {
   SearchResponse,
   TextId,
   Figure,
+  FigureSummary,
   ThemeComparison,
   ThemeJourneyStep,
   Topic,
@@ -299,10 +300,11 @@ export const api = {
   health: () => get<Health>('/health'),
 
   /**
-   * Ask the same question of every corpus. Used by the cross-examination drawer;
-   * routed through the client so the proxy-route test can see the path.
+   * Ask the same question of every corpus. Uses GET so identical shared /ask
+   * links benefit from HTTP caching and client-side in-flight deduplication.
    */
-  crossExamine: (query: string) => post<CrossExaminationResponse>('/api/cross-examine', { query }),
+  crossExamine: (query: string) =>
+    get<CrossExaminationResponse>(`/api/cross-examine?q=${encodeURIComponent(query)}`),
 
   search: (body: {
     query: string;
@@ -531,6 +533,7 @@ export const api = {
 
   themeMap: (theme: string) => get<ThemeMap>(`/api/themes/${encodeURIComponent(theme)}/map`),
 
+  figures: () => get<{ figures: FigureSummary[] }>('/api/figures'),
   figure: (slug: string) => get<Figure>(`/api/figures/${encodeURIComponent(slug)}`),
   passageFigures: (passageId: string) =>
     get<{ figures: Array<{ slug: string; name: string; form: string; stance: string }> }>(

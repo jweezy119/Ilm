@@ -1,27 +1,35 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BookOpen, Loader2, X } from 'lucide-react';
+import { BookOpen, Loader2, X, Languages } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
 import type { LexiconLookup } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, getScriptFont } from '@/lib/utils';
 import { useDisclosurePanel } from '@/lib/useDisclosurePanel';
 
 /**
- * Scripts a lexicon in this library covers. The Sefaria dictionaries are Hebrew
- * and Aramaic; there is no Arabic or Greek source wired up, so those passages say
- * so rather than offering a lookup that cannot answer.
+ * Scripts a lexicon in this library covers: Hebrew/Aramaic (Sefaria),
+ * Arabic & Greek (Wiktionary), and English (Wiktionary + KJV classical senses).
  */
-export const LEXICON_LANGUAGES = new Set(['hebrew', 'aramaic']);
+export const LEXICON_LANGUAGES = new Set(['hebrew', 'aramaic', 'arabic', 'greek', 'english']);
 
 /**
- * The original text, with each word tappable.
- *
- * Only offered where a dictionary can answer: the Sefaria lexicons are Hebrew and
- * Aramaic, so a Quranic Arabic word or a Greek one is left as plain text rather
- * than given a button that always comes back empty.
+ * Text with each word tappable for published dictionary entries.
+ * Use `subtle` for long English translations so words highlight on hover
+ * without covering the whole paragraph in dotted underlines.
  */
-export function LookupableText({ text, className, dir }: { text: string; className?: string; dir?: 'rtl' | 'ltr' }) {
+export function LookupableText({
+  text,
+  className,
+  dir,
+  subtle = false,
+}: {
+  text: string;
+  className?: string;
+  dir?: 'rtl' | 'ltr';
+  subtle?: boolean;
+}) {
   // Escape closes and focus returns to the word that opened it, which this
   // never did: a keyboard reader could reach the panel and had no way out of it
   // except the close button, and focus was left stranded in the document.
@@ -44,7 +52,12 @@ export function LookupableText({ text, className, dir }: { text: string; classNa
               onClick={(e) => (isOpen(chunk) ? close() : setWord(chunk, e.currentTarget))}
               aria-expanded={isOpen(chunk)}
               aria-controls={isOpen(chunk) ? panelId : undefined}
-              className="rounded px-0.5 text-left underline decoration-dotted underline-offset-4 hover:bg-ink-100 focus:bg-ink-100 dark:hover:bg-ink-800 dark:focus:bg-ink-800"
+              className={cn(
+                'rounded px-0.5 text-left hover:bg-ink-100 focus:bg-ink-100 dark:hover:bg-ink-800 dark:focus:bg-ink-800',
+                subtle
+                  ? 'hover:underline hover:decoration-dotted hover:underline-offset-4'
+                  : 'underline decoration-dotted underline-offset-4'
+              )}
               title={`Look up ${chunk}`}
             >
               {chunk}
@@ -83,13 +96,17 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
     };
   }, [word]);
 
+  const lang = state.data?.language ?? 'hebrew';
+  const isRtlWord = lang === 'hebrew' || lang === 'aramaic' || lang === 'arabic';
+  const wordFont = lang === 'english' ? '' : getScriptFont(lang);
+
   return (
     <aside id={id} className="mt-4 rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
       <header className="mb-3 flex items-start gap-2">
         <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
-            <span dir="rtl" className="font-[family-name:var(--font-hebrew)] text-lg">
+            <span dir={isRtlWord ? 'rtl' : 'ltr'} className={cn('text-lg', wordFont)}>
               {word}
             </span>
           </h2>
@@ -122,7 +139,10 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
                     <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] text-ink-700 dark:bg-ink-800 dark:text-ink-300">
                       {entry.lexicon}
                     </span>
-                    <span dir="rtl" className="font-[family-name:var(--font-hebrew)] text-sm">
+                    <span
+                      dir={entry.language === 'hebrew' || entry.language === 'aramaic' || entry.language === 'arabic' ? 'rtl' : 'ltr'}
+                      className={cn('text-sm', entry.language !== 'english' && getScriptFont(entry.language))}
+                    >
                       {entry.headword}
                     </span>
                     {entry.transliteration ? <span className="text-xs italic text-ink-500">{entry.transliteration}</span> : null}
@@ -146,8 +166,38 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
                 </li>
               ))}
             </ul>
+            {state.data.cognates && state.data.cognates.length > 0 ? (
+              <div className="mt-3 rounded-lg border border-ink-200 bg-ink-50/60 p-3 dark:border-ink-800 dark:bg-ink-950/50">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-500">
+                  <Languages className="h-3.5 w-3.5" aria-hidden />
+                  Semitic cognate roots
+                </div>
+                <ul className="space-y-1.5 text-xs">
+                  {state.data.cognates.map((c) => (
+                    <li key={`${c.arabicRoot}-${c.hebrewRoot}`} className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/?q=${encodeURIComponent(c.arabicForm)}`}
+                        className="rounded bg-white px-1.5 py-0.5 font-[family-name:var(--font-arabic)] text-sm hover:underline dark:bg-ink-900"
+                        dir="rtl"
+                      >
+                        {c.arabicRoot} ({c.arabicForm})
+                      </Link>
+                      <span className="text-ink-400">↔</span>
+                      <Link
+                        href={`/?q=${encodeURIComponent(c.hebrewForm)}`}
+                        className="rounded bg-white px-1.5 py-0.5 font-[family-name:var(--font-hebrew)] text-sm hover:underline dark:bg-ink-900"
+                        dir="rtl"
+                      >
+                        {c.hebrewRoot} ({c.hebrewForm})
+                      </Link>
+                      <span className="text-ink-500">— {c.gloss}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <p className={cn('mt-3 text-[11px] text-ink-500', state.data.cached && 'opacity-70')}>
-              {state.data.cached ? 'From cache.' : 'Fetched from Sefaria.'} Different dictionaries disagree; that is the
+              {state.data.cached ? 'From cache.' : 'Fetched from published lexicon.'} Different dictionaries disagree; that is the
               point of showing more than one.
             </p>
           </>

@@ -26,11 +26,12 @@ export const LanguageSchema = z.enum(['arabic', 'hebrew', 'aramaic', 'greek', 'e
  * Where a number came from. Reported everywhere a score is, so a reader is never
  * left assuming a model produced something a rule did.
  *
- *   jev      a hosted judgment model
- *   local    a model running on this machine
+ *   jev      a hosted judgment model (TypeSafe)
+ *   laya     Laya open-source System 1 decision model (ONNX / sidecar)
+ *   local    a cross-encoder model running on this machine
  *   derived  a deterministic local rule — lexical overlap, theme intersection
  */
-export const ScoreSourceSchema = z.enum(['jev', 'local', 'derived']);
+export const ScoreSourceSchema = z.enum(['jev', 'laya', 'local', 'derived']);
 export type ScoreSource = z.infer<typeof ScoreSourceSchema>;
 
 export type Language = z.infer<typeof LanguageSchema>;
@@ -168,6 +169,22 @@ export const FigureSchema = z.object({
   totalMentions: z.number().int().nonnegative(),
 });
 export type Figure = z.infer<typeof FigureSchema>;
+
+export const FigureSummarySchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  totalMentions: z.number().int().nonnegative(),
+  forms: z.array(z.string()),
+  corpora: z.array(
+    z.object({
+      textId: TextIdSchema,
+      name: z.string(),
+      unit: z.string(),
+      mentions: z.number().int().nonnegative(),
+    })
+  ),
+});
+export type FigureSummary = z.infer<typeof FigureSummarySchema>;
 
 export const CrossRefTypeSchema = z.enum([
   'quote',
@@ -1135,11 +1152,24 @@ export const LexiconEntrySchema = z.object({
 });
 export type LexiconEntry = z.infer<typeof LexiconEntrySchema>;
 
+export const SemiticCognateSchema = z.object({
+  arabicRoot: z.string(),
+  hebrewRoot: z.string(),
+  gloss: z.string(),
+  arabicForm: z.string(),
+  hebrewForm: z.string(),
+});
+export type SemiticCognate = z.infer<typeof SemiticCognateSchema>;
+
 export const LexiconLookupSchema = z.object({
-  /** The word as looked up, with pointing stripped. */
+  /** The word as looked up, with pointing/diacritics stripped. */
   word: z.string(),
+  /** Detected script / language for the lookup. */
+  language: z.enum(['hebrew', 'aramaic', 'arabic', 'greek', 'english']).optional(),
   entries: z.array(LexiconEntrySchema),
-  /** True when the answer came from the cache rather than Sefaria. */
+  /** Attested Semitic cognate roots when looking up Arabic or Hebrew/Aramaic. */
+  cognates: z.array(SemiticCognateSchema).optional(),
+  /** True when the answer came from the cache rather than an upstream dictionary. */
   cached: z.boolean(),
   /** True when no dictionary carries this word. A real answer, not an error. */
   notFound: z.boolean(),

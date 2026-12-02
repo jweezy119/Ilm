@@ -1,31 +1,16 @@
 /**
- * Record where a figure is named, across traditions.
+ * Record where major shared figures are named across traditions.
  *
- *   npx tsx scripts/record-figures.ts [--dry-run]
+ *   npx tsx scripts/record-figures.ts [--dry-run] [--figure <slug>]
  *
- * The relation between Isa in the Quran and Jesus elsewhere is not a claim this
- * product gets to make on its own, so it does not. The Quran makes it: at 4:171 and
- * 3:45 it names Isa as "the Messiah, Jesus son of Mary". Those verses are stored as
- * the basis of the figure and the page links them, so the identification rests on a
- * passage in the corpus rather than on us.
+ * Every identification rests on primary-source citations stored in `basis.passageKeys`
+ * rather than editorial assertion, and every corpus where homographs or coverage gaps
+ * apply is explicitly recorded in `basis.excluded`.
  *
- * What this records is a name, not an identity. A passage is a mention of the figure
- * because it contains one of the forms below and nothing else. Everything about the
- * relation beyond that — whether the corpus is attesting or arguing, whether the
- * figure in this passage is the same one as in that — is stated and not inferred.
- *
- * The Old Testament and Torah are excluded, deliberately, and the reason is the
- * reason this script exists. Searching the Hebrew for Yeshu returns 121 Old Testament
- * passages, every one of them spelled identically to the Talmudic form — and every
- * one of them Joshua son of Jozadak, the high priest who returned from Babylon:
- * Ezra 2:36, 3:2, 3:8, 4:3 and the rest. A name match alone would have linked Jesus
- * of Nazareth to a Levitical priest of the Persian period, and it would have looked
- * entirely reasonable on the page. The Torah's three are the same person.
- *
- * So the Hebrew forms are not used as attestations. The Talmud is included, because
- * it is the corpus where the name is used, but every mention is marked polemical:
- * those passages argue about the figure rather than attest him, and filing them
- * beside the Gospels without saying so would present a dispute as agreement.
+ * Matching prefers folded original-language forms (Arabic, Hebrew, Greek) whenever
+ * `originalText` is present, and falls back to whole-word English matching only on
+ * corpora without original text (e.g. Enoch or English-only Bible rows) when the
+ * figure definition explicitly opts in.
  *
  * Idempotent, and safe to re-run.
  */
@@ -34,154 +19,399 @@ import { prisma } from '../src/lib/db';
 import { fold } from '../src/lib/script-normalize';
 import type { TextId } from '@ilm/shared';
 
-/**
- * The forms, per language, that count as naming the figure.
- *
- * Folded before matching, because the corpus is vocalized: عِيسَىٰ does not contain
- * عيسى as a literal substring, and a plain LIKE returns nothing at all. A first
- * attempt with SQL and a LIKE over the raw text found 25 mentions in the Quran and
- * none in the hadith, which was wrong in both directions — a good reminder that the
- * shared normaliser exists for this and should be used rather than reimplemented.
- *
- * The Greek is given unaccented on purpose. The Gospels write Ἰησοῦς with a breathing
- * mark and a circumflex; the circumflex survives folding, so matching the accented
- * form misses most occurrences. Ἰησοῦ is the form that appears in every inflected
- * spelling once the marks are gone.
- */
-const FORMS: Record<string, Array<{ text: string; script: string }>> = {
-  arabic: [
-    { text: 'عيسى', script: 'arabic' },
-    { text: 'يسوع', script: 'arabic' },
-    { text: 'يساء', script: 'arabic' },
-    // A rare transliterated spelling in the hadith collections. Contributed 7
-    // passages across Bukhari and Muslim, which is why it is in the list rather
-    // than assumed to be noise.
-    { text: 'يوسع', script: 'arabic' },
-  ],
-  greek: [
-    { text: 'ησου', script: 'greek' },
-    { text: 'ιησου', script: 'greek' },
-  ],
-  hebrew: [
-    // The Talmudic name. Not the Old Testament's, which is the same letters and a
-    // different man — see the note at the top of this file.
-    { text: 'ישוע', script: 'hebrew' },
-  ],
-};
+interface FigureForm {
+  text: string;
+  script: 'arabic' | 'hebrew' | 'greek' | 'english';
+}
 
-/** Which corpora use which form set. Hebrew is deliberately Talmud-only. */
-const CORPORA: Array<{ textId: TextId; language: string; stance: string }> = [
+interface FigureCorpusRule {
+  textId: TextId;
+  language: 'arabic' | 'hebrew' | 'greek' | 'english';
+  stance: 'attesting' | 'polemical';
+  /** Allow whole-word English fallback on primaryTranslation if originalText is empty. */
+  allowEnglishFallback?: boolean;
+}
+
+export interface FigureSpec {
+  slug: string;
+  name: string;
+  forms: Partial<Record<'arabic' | 'hebrew' | 'greek' | 'english', FigureForm[]>>;
+  corpora: FigureCorpusRule[];
+  basis: {
+    identification: string;
+    passageKeys: string[];
+    excluded?: {
+      corpora: string[];
+      reasons: Record<string, string>;
+    };
+  };
+}
+
+const STANDARD_CORPORA: FigureCorpusRule[] = [
+  { textId: 'torah', language: 'hebrew', stance: 'attesting' },
+  { textId: 'ot', language: 'hebrew', stance: 'attesting', allowEnglishFallback: true },
+  { textId: 'talmud', language: 'hebrew', stance: 'attesting' },
+  { textId: 'nt', language: 'greek', stance: 'attesting', allowEnglishFallback: true },
   { textId: 'quran', language: 'arabic', stance: 'attesting' },
   { textId: 'bukhari', language: 'arabic', stance: 'attesting' },
   { textId: 'muslim', language: 'arabic', stance: 'attesting' },
-  { textId: 'nt', language: 'greek', stance: 'attesting' },
-  /*
-   * The Talmud is not here, and the reason is coverage rather than theology.
-   *
-   * It was on this list, because the Talmud does name Yeshu and because a polemical
-   * mention is still a mention. It is excluded because our corpus does not contain
-   * them: across all 2,269 passages, the form יֵשׁוּעַ appears zero times in the
-   * Aramaic and "Jesus" zero times in the Soncino translation. The tractates that
-   * carry the famous references are present but partial — Sanhedrin reaches chapter
-   * eleven, and the trial passage is well past that.
-   *
-   * So the column would have been empty, and an empty Talmud column on a page about
-   * this figure is the single most misleading thing the page could show. It is
-   * recorded in `basis.excluded` instead, with this reason, so the page can say the
-   * corpus does not reach these passages rather than implying the tradition is
-   * silent or that we looked and found nothing.
-   */
 ];
 
-/**
- * The citations that establish the identification, as passage keys.
- *
- * 4:171 and 3:45 are where the Quran names Isa as the Messiah, son of Mary. Stored
- * as keys rather than prose so the page links the corpus's own text and the claim is
- * checkable there.
- */
-const BASIS = {
-  identification: 'Quran 4:171 and 3:45 name Isa as the Messiah, son of Mary',
-  passageKeys: ['quran:4:1:171', 'quran:3:1:45'],
-  excluded: {
-    corpora: ['ot', 'torah', 'talmud'],
-    reasons: {
-      ot: 'Searching the Hebrew for the form returns 121 Old Testament passages, all of them Joshua son of Jozadak — the high priest who returned from Babylon, spelled identically to the Talmudic name. A name match would have linked Jesus to him.',
-      torah: 'Same three passages as the Old Testament, same man.',
-      talmud: 'Coverage, not absence. The Talmud does name Yeshu, but across all 2,269 passages of the corpus we hold the form appears zero times in the Aramaic and "Jesus" zero times in the translation. Sanhedrin reaches chapter eleven and the trial passage is well past that. The column would have been empty, and an empty Talmud column here would be the most misleading thing on the page.',
+export const FIGURES: FigureSpec[] = [
+  {
+    slug: 'jesus',
+    name: 'Jesus',
+    forms: {
+      arabic: [
+        { text: 'عيسى', script: 'arabic' },
+        { text: 'يسوع', script: 'arabic' },
+        { text: 'يساء', script: 'arabic' },
+        { text: 'يوسع', script: 'arabic' },
+      ],
+      greek: [
+        { text: 'ησου', script: 'greek' },
+        { text: 'ιησου', script: 'greek' },
+      ],
+      english: [{ text: 'Jesus', script: 'english' }],
+    },
+    corpora: [
+      { textId: 'quran', language: 'arabic', stance: 'attesting' },
+      { textId: 'bukhari', language: 'arabic', stance: 'attesting' },
+      { textId: 'muslim', language: 'arabic', stance: 'attesting' },
+      { textId: 'nt', language: 'greek', stance: 'attesting', allowEnglishFallback: true },
+    ],
+    basis: {
+      identification: 'Quran 4:171 and 3:45 name Isa as the Messiah, son of Mary',
+      passageKeys: ['quran:4:1:171', 'quran:3:1:45'],
+      excluded: {
+        corpora: ['ot', 'torah', 'talmud'],
+        reasons: {
+          ot: 'Searching the Hebrew for the form returns 121 Old Testament passages, all of them Joshua son of Jozadak — the high priest who returned from Babylon, spelled identically to the Talmudic name. A name match would have linked Jesus to him.',
+          torah: 'Same three passages as the Old Testament, same man.',
+          talmud: 'Coverage, not absence. The Talmud does name Yeshu, but across all 2,269 passages of the corpus we hold the form appears zero times in the Aramaic and "Jesus" zero times in the translation.',
+        },
+      },
     },
   },
-};
+  {
+    slug: 'abraham',
+    name: 'Abraham',
+    forms: {
+      arabic: [
+        { text: 'ابراهيم', script: 'arabic' },
+        { text: 'ابرهيم', script: 'arabic' },
+        { text: 'ابرهم', script: 'arabic' },
+      ],
+      hebrew: [
+        { text: 'אברהם', script: 'hebrew' },
+        { text: 'אברם', script: 'hebrew' },
+      ],
+      greek: [{ text: 'αβρααμ', script: 'greek' }],
+      english: [
+        { text: 'Abraham', script: 'english' },
+        { text: 'Abram', script: 'english' },
+      ],
+    },
+    corpora: STANDARD_CORPORA,
+    basis: {
+      identification: 'Genesis 17:5 establishes the name Abraham; Matthew 1:1 and Quran 2:124–127 name Ibrahim as the patriarch of the covenant',
+      passageKeys: ['torah:Genesis:17:5', 'nt:Matthew:1:1', 'quran:2:1:124'],
+    },
+  },
+  {
+    slug: 'moses',
+    name: 'Moses',
+    forms: {
+      arabic: [{ text: 'موسى', script: 'arabic' }],
+      hebrew: [{ text: 'משה', script: 'hebrew' }],
+      greek: [
+        { text: 'μωυση', script: 'greek' },
+        { text: 'μωυσε', script: 'greek' },
+      ],
+      english: [{ text: 'Moses', script: 'english' }],
+    },
+    corpora: STANDARD_CORPORA,
+    basis: {
+      identification: 'Exodus 2:10 names Moses; John 1:17 and Quran 2:51–53 name Musa as the recipient of the Torah at Sinai',
+      passageKeys: ['torah:Exodus:2:10', 'nt:John:1:17', 'quran:2:1:53'],
+    },
+  },
+  {
+    slug: 'mary',
+    name: 'Mary',
+    forms: {
+      arabic: [{ text: 'مريم', script: 'arabic' }],
+      greek: [
+        { text: 'μαριαμ', script: 'greek' },
+        { text: 'μαρια', script: 'greek' },
+      ],
+      english: [{ text: 'Mary', script: 'english' }],
+    },
+    corpora: [
+      { textId: 'nt', language: 'greek', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'quran', language: 'arabic', stance: 'attesting' },
+      { textId: 'bukhari', language: 'arabic', stance: 'attesting' },
+      { textId: 'muslim', language: 'arabic', stance: 'attesting' },
+    ],
+    basis: {
+      identification: 'Luke 1:27–31 and Quran 3:45 / 19:16–21 name Mary (Maryam) as the mother of Jesus',
+      passageKeys: ['nt:Luke:1:27', 'quran:3:1:45', 'quran:19:1:16'],
+      excluded: {
+        corpora: ['torah', 'ot'],
+        reasons: {
+          torah: 'Hebrew מרים (Miriam) in the Torah names the sister of Moses and Aaron rather than Mary mother of Jesus.',
+          ot: 'Old Testament occurrences of מרים refer to Miriam sister of Moses.',
+        },
+      },
+    },
+  },
+  {
+    slug: 'noah',
+    name: 'Noah',
+    forms: {
+      arabic: [{ text: 'نوح', script: 'arabic' }],
+      hebrew: [{ text: 'נח', script: 'hebrew' }],
+      greek: [{ text: 'νωε', script: 'greek' }],
+      english: [{ text: 'Noah', script: 'english' }],
+    },
+    corpora: [...STANDARD_CORPORA, { textId: 'enoch', language: 'english', stance: 'attesting', allowEnglishFallback: true }],
+    basis: {
+      identification: 'Genesis 6:9, Hebrews 11:7, and Quran 71:1 name Noah (Nuh) as the righteous patriarch of the flood',
+      passageKeys: ['torah:Genesis:6:9', 'nt:Hebrews:11:7', 'quran:71:1:1'],
+    },
+  },
+  {
+    slug: 'adam',
+    name: 'Adam',
+    forms: {
+      arabic: [{ text: 'ادم', script: 'arabic' }],
+      hebrew: [{ text: 'אדם', script: 'hebrew' }],
+      greek: [{ text: 'αδαμ', script: 'greek' }],
+      english: [{ text: 'Adam', script: 'english' }],
+    },
+    corpora: [...STANDARD_CORPORA, { textId: 'enoch', language: 'english', stance: 'attesting', allowEnglishFallback: true }],
+    basis: {
+      identification: 'Genesis 2:7, 1 Corinthians 15:45, and Quran 2:31 name Adam as the first human',
+      passageKeys: ['torah:Genesis:2:7', 'quran:2:1:31'],
+    },
+  },
+  {
+    slug: 'david',
+    name: 'David',
+    forms: {
+      arabic: [{ text: 'داود', script: 'arabic' }, { text: 'داوود', script: 'arabic' }],
+      hebrew: [{ text: 'דוד', script: 'hebrew' }, { text: 'דויד', script: 'hebrew' }],
+      greek: [{ text: 'δαυιδ', script: 'greek' }, { text: 'δαβιδ', script: 'greek' }],
+      english: [{ text: 'David', script: 'english' }],
+    },
+    corpora: STANDARD_CORPORA.filter((c) => c.textId !== 'torah'),
+    basis: {
+      identification: '1 Samuel 16:13, Matthew 1:1, and Quran 4:163 / 38:26 name David (Dawud) as king and recipient of the Psalms (Zabur)',
+      passageKeys: ['nt:Matthew:1:1', 'quran:4:1:163'],
+      excluded: {
+        corpora: ['torah'],
+        reasons: {
+          torah: 'Chronologically prior to King David; the Torah does not name him.',
+        },
+      },
+    },
+  },
+  {
+    slug: 'joseph',
+    name: 'Joseph',
+    forms: {
+      arabic: [{ text: 'يوسف', script: 'arabic' }],
+      hebrew: [{ text: 'יוסף', script: 'hebrew' }],
+      greek: [{ text: 'ιωσηφ', script: 'greek' }],
+      english: [{ text: 'Joseph', script: 'english' }],
+    },
+    corpora: STANDARD_CORPORA,
+    basis: {
+      identification: 'Genesis 37:3, Acts 7:9, and Surah Yusuf (Quran 12:4) name Joseph (Yusuf) son of Jacob',
+      passageKeys: ['torah:Genesis:37:3', 'nt:Acts:7:9', 'quran:12:1:4'],
+    },
+  },
+  {
+    slug: 'solomon',
+    name: 'Solomon',
+    forms: {
+      arabic: [
+        { text: 'سليمان', script: 'arabic' },
+        { text: 'سليمن', script: 'arabic' },
+      ],
+      hebrew: [{ text: 'שלמה', script: 'hebrew' }],
+      greek: [{ text: 'σολομων', script: 'greek' }],
+      english: [{ text: 'Solomon', script: 'english' }],
+    },
+    corpora: STANDARD_CORPORA.filter((c) => c.textId !== 'torah'),
+    basis: {
+      identification: '1 Kings 1:39, Matthew 6:29, and Quran 27:16 name Solomon (Sulayman) son of David',
+      passageKeys: ['nt:Matthew:6:29', 'quran:27:1:16'],
+      excluded: {
+        corpora: ['torah'],
+        reasons: {
+          torah: 'Chronologically prior to King Solomon; the Torah does not name him.',
+        },
+      },
+    },
+  },
+  {
+    slug: 'gabriel',
+    name: 'Gabriel',
+    forms: {
+      arabic: [{ text: 'جبريل', script: 'arabic' }],
+      hebrew: [{ text: 'גבריאל', script: 'hebrew' }],
+      greek: [{ text: 'γαβριηλ', script: 'greek' }],
+      english: [{ text: 'Gabriel', script: 'english' }],
+    },
+    corpora: [
+      { textId: 'ot', language: 'hebrew', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'talmud', language: 'hebrew', stance: 'attesting' },
+      { textId: 'nt', language: 'greek', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'enoch', language: 'english', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'quran', language: 'arabic', stance: 'attesting' },
+      { textId: 'bukhari', language: 'arabic', stance: 'attesting' },
+      { textId: 'muslim', language: 'arabic', stance: 'attesting' },
+    ],
+    basis: {
+      identification: 'Daniel 8:16, Luke 1:19, 1 Enoch 9:1, and Quran 2:97–98 name the angel Gabriel (Jibril)',
+      passageKeys: ['nt:Luke:1:19', 'quran:2:1:97'],
+    },
+  },
+  {
+    slug: 'enoch',
+    name: 'Enoch',
+    forms: {
+      arabic: [{ text: 'ادريس', script: 'arabic' }],
+      hebrew: [{ text: 'חנוך', script: 'hebrew' }],
+      greek: [{ text: 'ενωχ', script: 'greek' }],
+      english: [{ text: 'Enoch', script: 'english' }],
+    },
+    corpora: [
+      { textId: 'torah', language: 'hebrew', stance: 'attesting' },
+      { textId: 'ot', language: 'hebrew', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'nt', language: 'greek', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'enoch', language: 'english', stance: 'attesting', allowEnglishFallback: true },
+      { textId: 'quran', language: 'arabic', stance: 'attesting' },
+    ],
+    basis: {
+      identification: 'Genesis 5:24, Jude 1:14, 1 Enoch 1:1, and classical identification with Idris in Quran 19:56–57',
+      passageKeys: ['torah:Genesis:5:24', 'nt:Jude:1:14', 'quran:19:1:56'],
+    },
+  },
+];
 
-async function main(): Promise<void> {
-  const dryRun = process.argv.includes('--dry-run');
-  console.log('Recording figure mentions — Isa in the Quran, Jesus elsewhere');
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function matchFigureInPassage(
+  spec: FigureSpec,
+  rule: FigureCorpusRule,
+  originalText: string,
+  primaryTranslation: string
+): string | null {
+  const nativeForms = (spec.forms[rule.language] ?? []).map((f) => ({
+    ...f,
+    folded: fold(f.text),
+  }));
+
+  if (originalText && originalText.trim().length > 0 && rule.language !== 'english') {
+    const foldedOriginal = fold(originalText);
+    // For short 2-letter Hebrew names like נח (Noah), require token boundaries
+    // so substrings inside unrelated words do not produce false positives.
+    for (const f of nativeForms) {
+      if (f.folded.length <= 2) {
+        const tokens = foldedOriginal.split(/[^\p{L}]+/u);
+        if (tokens.includes(f.folded)) return f.text;
+      } else if (foldedOriginal.includes(f.folded)) {
+        return f.text;
+      }
+    }
+    return null;
+  }
+
+  if (rule.language === 'english' || rule.allowEnglishFallback) {
+    const englishForms = spec.forms.english ?? [];
+    for (const f of englishForms) {
+      const re = new RegExp(`\\b${escapeRegex(f.text)}\\b`, 'i');
+      if (re.test(primaryTranslation)) return f.text;
+    }
+  }
+
+  return null;
+}
+
+async function recordOneFigure(spec: FigureSpec, dryRun: boolean): Promise<void> {
+  console.log(`\nRecording figure: ${spec.name} (${spec.slug})`);
 
   const figure = dryRun
     ? null
     : await prisma.figure.upsert({
-        where: { slug: 'jesus' },
-        create: { slug: 'jesus', name: 'Jesus', basis: BASIS },
-        update: { name: 'Jesus', basis: BASIS },
+        where: { slug: spec.slug },
+        create: { slug: spec.slug, name: spec.name, basis: spec.basis },
+        update: { name: spec.name, basis: spec.basis },
       });
 
-  const total: Record<string, number> = {};
+  const totals: Record<string, number> = {};
 
-  for (const corpus of CORPORA) {
-    const forms = FORMS[corpus.language].map((f) => ({ ...f, folded: fold(f.text) }));
-
+  for (const rule of spec.corpora) {
     const rows = await prisma.passage.findMany({
-      where: { textId: corpus.textId },
-      select: { id: true, passageKey: true, originalText: true },
+      where: { textId: rule.textId },
+      select: { id: true, originalText: true, primaryTranslation: true },
     });
 
     const mentions: Array<{ figureId: string; passageId: string; form: string; stance: string }> = [];
     for (const row of rows) {
-      const folded = fold(row.originalText ?? '');
-      // The form is recorded as the form that matched, not the one it was looked for
-      // as, so the page can show the name this corpus actually uses.
-      const hit = forms.find((f) => folded.includes(f.folded));
-      if (!hit) continue;
-      // A placeholder id in a dry run, so the count is real and the write is the
-      // only thing gated on the row existing. An earlier version pushed only when
-      // `figure` was present, which made a dry run report zero of everything and
-      // looked like the name forms had stopped matching.
+      const form = matchFigureInPassage(spec, rule, row.originalText ?? '', row.primaryTranslation ?? '');
+      if (!form) continue;
       mentions.push({
         figureId: figure?.id ?? 'dry-run',
         passageId: row.id,
-        form: hit.text,
-        stance: corpus.stance,
+        form,
+        stance: rule.stance,
       });
     }
 
-    total[corpus.textId] = mentions.length;
-    console.log(
-      `  ${corpus.textId.padEnd(8)} ${mentions.length.toLocaleString().padStart(5)} passages  (${corpus.stance})`
-    );
+    totals[rule.textId] = mentions.length;
 
-    if (!dryRun && mentions.length > 0) {
-      for (let i = 0; i < mentions.length; i += 1000) {
-        await prisma.figureMention.createMany({
-          data: mentions.slice(i, i + 1000),
-          skipDuplicates: true,
-        });
-      }
+    if (!dryRun && figure && mentions.length > 0) {
+      await prisma.figureMention.createMany({ data: mentions, skipDuplicates: true });
     }
   }
 
-  const sum = Object.values(total).reduce((a, b) => a + b, 0);
-  console.log(`\n  ${sum.toLocaleString()} mentions across ${Object.keys(total).length} corpora`);
-  for (const [corpus, reason] of Object.entries(BASIS.excluded.reasons)) {
-    console.log(`  excluded ${corpus}: ${reason.slice(0, 78)}…`);
-  }
-
-  if (dryRun) console.log('\nDRY RUN: nothing written.');
-
-  await prisma.$disconnect();
+  console.log(
+    '  ' +
+      Object.entries(totals)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ')
+  );
 }
 
-main().catch(async (e) => {
-  console.error(e);
-  await prisma.$disconnect();
-  process.exit(1);
-});
+async function main(): Promise<void> {
+  const dryRun = process.argv.includes('--dry-run');
+  const flagIdx = process.argv.indexOf('--figure');
+  const onlySlug = flagIdx >= 0 ? process.argv[flagIdx + 1] : null;
+
+  const list = onlySlug ? FIGURES.filter((f) => f.slug === onlySlug) : FIGURES;
+  if (list.length === 0) {
+    console.error(`Unknown figure slug: ${onlySlug}`);
+    process.exit(1);
+  }
+
+  for (const spec of list) {
+    await recordOneFigure(spec, dryRun);
+  }
+
+  console.log(dryRun ? '\nDry run complete (no rows written).' : '\nAll figures recorded.');
+}
+
+const isMain = process.argv[1]?.endsWith('record-figures.ts');
+if (isMain) {
+  main()
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}

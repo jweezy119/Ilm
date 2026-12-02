@@ -10,11 +10,60 @@ import { runFullText } from './search';
 import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
+import { LruCache } from '../lib/corpus-cache';
 
 const TEXT_IDS = TextIdSchema.options;
 const RERANK_LIMIT = 5;
 
+const FIFTEEN_MINUTES = 15 * 60_000;
+const crossExamineCache = new LruCache<CrossExaminationResponse>({
+  ttlMs: Number(process.env.CROSS_EXAMINE_CACHE_TTL_MS ?? FIFTEEN_MINUTES),
+  max: 256,
+});
+const inFlightCrossExamine = new Map<string, Promise<CrossExaminationResponse>>();
+
+export function clearCrossExamineCache(): void {
+  crossExamineCache.clear();
+  inFlightCrossExamine.clear();
+}
+
+function normalizeCrossExamineKey(query: string): string {
+  return query.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export async function crossExamine(query: string): Promise<CrossExaminationResponse> {
+  const normalized = normalizeCrossExamineKey(query);
+  if (!normalized) {
+    return { query: query.trim(), resultsByCorpus: {}, source: 'derived' };
+  }
+
+  const cachedHit = crossExamineCache.get(normalized);
+  if (cachedHit) {
+    return { ...cachedHit, query: query.trim() };
+  }
+
+  const pending = inFlightCrossExamine.get(normalized);
+  if (pending) {
+    const res = await pending;
+    return { ...res, query: query.trim() };
+  }
+
+  const work = runCrossExamine(query.trim()).then((res) => {
+    if (Object.keys(res.resultsByCorpus).length > 0) {
+      crossExamineCache.set(normalized, res);
+    }
+    return res;
+  });
+
+  inFlightCrossExamine.set(normalized, work);
+  try {
+    return await work;
+  } finally {
+    inFlightCrossExamine.delete(normalized);
+  }
+}
+
+async function runCrossExamine(query: string): Promise<CrossExaminationResponse> {
   const candidatesByCorpus: Partial<Record<TextId, Passage[]>> = {};
   const orderByCorpus: Partial<Record<TextId, string[]>> = {};
 
