@@ -94,6 +94,8 @@ import {
   exportWorkspace,
   importWorkspace,
 } from '../services/licenses';
+import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
+import { handleMcpRequest, type JsonRpcRequest } from '../services/mcp';
 
 import { HttpError } from '../lib/errors';
 
@@ -722,6 +724,31 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     }
     const revoked = await revokeLicense(request.params.id);
     return ok({ revoked });
+  });
+
+  /* ==========================================================================
+     Agent-Native Discovery (/llms.txt, /openapi.json) & Hosted MCP (POST /mcp)
+     ========================================================================== */
+
+  app.get('/llms.txt', async (_request, reply: FastifyReply) => {
+    reply
+      .header('Content-Type', 'text/plain; charset=utf-8')
+      .header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return LLMS_TXT;
+  });
+
+  app.get('/openapi.json', async (_request, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return buildOpenApiSpec();
+  });
+
+  app.post('/mcp', async (request: FastifyRequest<{ Body: JsonRpcRequest }>, reply: FastifyReply) => {
+    const body = (request.body ?? {}) as JsonRpcRequest;
+    const response = await handleMcpRequest(body);
+    if (response === null) {
+      return reply.status(202).send();
+    }
+    return reply.status(200).send(response);
   });
 
   /* ==========================================================================

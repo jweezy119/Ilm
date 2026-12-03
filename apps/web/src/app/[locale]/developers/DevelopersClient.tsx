@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Link } from '@/i18n/navigation';
-import { CheckCircle2, Code2, KeyRound, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, Code2, KeyRound, AlertTriangle, Bot, ExternalLink } from 'lucide-react';
 import type { LicenseInfo } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
@@ -62,6 +62,44 @@ export function DevelopersClient() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          <section className="rounded-2xl border-2 border-accent/40 bg-panel/40 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-semibold">
+                <Bot className="h-4 w-4 text-accent" aria-hidden />
+                AI Agents &amp; Hosted MCP Server
+              </h2>
+              <div className="flex items-center gap-3 text-xs">
+                <a href="/llms.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                  llms.txt <ExternalLink className="h-3 w-3" aria-hidden />
+                </a>
+                <a href="/openapi.json" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                  openapi.json <ExternalLink className="h-3 w-3" aria-hidden />
+                </a>
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
+              Connect Claude, Cursor, Windsurf, OpenAI Agents, or any MCP client directly to Ilm&rsquo;s Streamable HTTP MCP server for grounded, zero-hallucination citations across 6 corpora. Exposes 6 tools:{' '}
+              <code className="font-mono">ilm_search_passages</code>,{' '}
+              <code className="font-mono">ilm_cross_examine_corpora</code>,{' '}
+              <code className="font-mono">ilm_compare_passages</code>,{' '}
+              <code className="font-mono">ilm_get_passage</code>,{' '}
+              <code className="font-mono">ilm_lookup_lexicon</code>, and{' '}
+              <code className="font-mono">ilm_get_figure</code>.
+            </p>
+            <pre className="mt-3 overflow-x-auto rounded-xl bg-bg p-3.5 font-mono text-xs leading-relaxed text-fg">
+              <code>{`{
+  "mcpServers": {
+    "ilm": {
+      "url": "https://ilm-api.fly.dev/mcp",
+      "headers": {
+        "X-API-Key": "ilm_dev_your_key"
+      }
+    }
+  }
+}`}</code>
+            </pre>
+          </section>
+
           {EXAMPLES.map((ex) => (
             <section key={ex.title} className="rounded-2xl border border-line bg-bg p-4">
               <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">

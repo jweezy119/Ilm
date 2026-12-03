@@ -1,0 +1,36 @@
+# Ilm (علم) — Sacred Text Comparison Engine
+
+> Primary-source retrieval, cross-corpus silence verdicts, side-by-side alignment,
+> shared figures, and published multi-script lexicons across 46,464 passages from
+> six sacred corpora (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament,
+> and Book of Enoch). Zero generated prose — every score carries explicit provenance
+> (jev | laya | local | derived | ngram).
+
+## Machine-Readable Endpoints
+- Hosted MCP Server (Streamable HTTP JSON-RPC 2.0): https://ilm-api.fly.dev/mcp (also https://ilm-web.fly.dev/mcp)
+- OpenAPI 3.1 Spec: https://ilm-api.fly.dev/openapi.json (also https://ilm-web.fly.dev/openapi.json)
+- Health & Judge Telemetry: https://ilm-api.fly.dev/health
+- Developer Docs & Key Tester: https://ilm-web.fly.dev/en/developers
+- Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
+
+## Canonical Passage Key Grammar
+Every passage is addressed as `textId:book:chapter:verse`:
+- Quran: `quran:2:1:255` (surah:chapter:verse — chapter is always 1)
+- Torah: `torah:Genesis:1:1`
+- Old Testament: `ot:Proverbs:3:19`
+- New Testament: `nt:John:1:1`
+- Talmud (Mishnah): `talmud:Berakhot:1:1`
+- Book of Enoch: `enoch:1:1:1`
+
+## Authentication & Rate Limits
+- Anonymous: 600 req/min (shared IP)
+- Developer API Key ($29/mo): pass `X-API-Key: ilm_dev_...` or `Authorization: Bearer ilm_dev_...` for 1,200 req/min
+- Institutional API Key: 2,400 req/min
+
+## MCP Tools (`POST /mcp`)
+- `ilm_search_passages` — unified search across 6 corpora with silence verdict & provenance
+- `ilm_cross_examine_corpora` — per-corpus verdict matrix (addressed | partial | unaddressed | unknown)
+- `ilm_compare_passages` — align 2–8 passages side by side in one batched pass
+- `ilm_get_passage` — exact primary-source text, original script & translations by passageKey
+- `ilm_lookup_lexicon` — published Hebrew/Aramaic, Arabic, Greek & English definitions + Semitic cognates
+- `ilm_get_figure` — 11 shared figures across Arabic, Hebrew & Greek (or list all)
