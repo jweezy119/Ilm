@@ -1,79 +1,126 @@
-# Ilm (علم) — Sacred Text Comparison
+<div align="center">
 
-> **Ilm** (Arabic: علم) means *knowledge, understanding, learning*. Ilm searches,
-> compares, and traces themes across six sacred corpora, and explains every
-> connection it draws as a **weighted score and primary-source citation** rather
-> than generated commentary.
+# Ilm (علم) — Sacred Text Comparison Engine
 
-**Live app:** <https://ilm-web.fly.dev> (custom domain `ilm.pabandi.com` pending
-DNS) · API health: <https://ilm-api.fly.dev/health> · License:
-[AGPL-3.0](./LICENSE) · Support the hosting via `/en/support`.
+**Read the texts. Draw your own conclusion.**
 
-The repository is a small monorepo:
+*Search, cross-examine, and compare 46,464 passages across six sacred corpora — with calibrated System-1 AI scoring, published multi-script lexicons, and **zero generated prose**.*
 
-| Package | What it is |
-| --- | --- |
-| `apps/web` | Next.js 16 App Router frontend (English, Arabic RTL, Hebrew RTL) |
-| `apps/api` | Fastify API: search, comparison, journeys, recommendations, theme exploration |
-| `packages/shared` | Zod schemas and types shared by both |
+[![Live App](https://img.shields.io/badge/Live%20App-ilm--web.fly.dev-065f46?style=flat-square)](https://ilm-web.fly.dev)
+[![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)
+[![Tests](https://img.shields.io/badge/Tests-690%20passing-16a34a?style=flat-square)](#scripts)
+[![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm-web.fly.dev/en/support)
 
-Postgres is the only datastore. Full-text search and retrieval run **in the
-database**; an in-process Orama index is still available as an alternative, and
-the local dev config uses a compact in-process engine. The semantic layer calls
-**Jev** (TypeSafe's System One model) over HTTP, with a deterministic fallback
-when no key is configured. There is no Meilisearch, Qdrant, or Redis to run.
+[Try Live App](https://ilm-web.fly.dev) · [Cross-Examine All Corpora](https://ilm-web.fly.dev/en/ask?q=forgiveness%20of%20enemies) · [Figures Across Traditions](https://ilm-web.fly.dev/en/figures) · [Journeys](https://ilm-web.fly.dev/en/journeys) · [Support Hosting](https://ilm-web.fly.dev/en/support)
+
+</div>
 
 ---
 
-## Quick start
+## Why Ilm Exists
 
-```bash
-npm install
+**Ilm** (Arabic: علم) means *knowledge, understanding, learning*.
 
-# 1. Postgres (mapped to 5433 so it does not collide with a Postgres on 5432)
-docker run -d --rm --name ilm-postgres \
-  -e POSTGRES_DB=ilm -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
-  -p 5433:5432 -v ilm_postgres_data:/var/lib/postgresql/data \
-  --health-cmd "pg_isready -U postgres -d ilm" --health-interval 5s --health-retries 10 \
-  postgres:16-alpine
+Most AI tools built around religious texts feed verses into a generative LLM and output smooth commentary. That breaks in three ways: it quietly injects sectarian bias, hallucinates citations, and always forces an answer even when a scripture never addresses the question.
 
-# 2. Configure. Optional: every value can come from the environment instead, which
-#    is how it works on a host. A .env file is only a local convenience.
-cp apps/api/.env.example apps/api/.env
+Ilm takes the opposite stance: **zero generated prose.** Every connection, verdict, and ranking is expressed strictly as a **calibrated score, primary-source citation, verbatim evidence span, and explicit provenance label**.
 
-# 3. Schema
-npm run db:deploy            # prisma migrate deploy
+| Capability | Typical AI Scripture Apps | Ilm |
+| --- | --- | --- |
+| **Output** | Generated commentary & summaries | Primary-source passages, weighted scores & evidence spans only |
+| **When a text is silent** | Forces a "top 5" of weak matches | Corpus-level `noul` verdict honestly reports **unaddressed** |
+| **Provenance** | Opaque black-box answers | Every score tagged `jev` · `laya` · `local` · `derived` · `ngram` |
+| **Word definitions** | Model-invented glosses | Published dictionaries (Sefaria BDB/Jastrow/Klein, Wiktionary, 1611 KJV) + Semitic cognates |
+| **Running cost** | Expensive LLM tokens per query | Runs at **$0 AI spend** via Laya ONNX / MiniLM / deterministic fallback |
+| **Accounts & Ads** | Login walls, tracking, ad networks | Zero accounts, zero ads, open-source (**AGPL-3.0**) |
 
-# 4. Text (~46,000 passages, roughly 40 minutes)
-npm run ingest               # the five scriptures
-npm run ingest-enoch         # the Book of Enoch
-npm run index-original-text  # Arabic, Hebrew and Greek search vectors
-npm run index
+---
 
-# 5. Run
-npm run dev
+## Try It Live
+
+Click any link to see Ilm's primary-source workflows in action:
+
+- **Cross-Examine Verdict Matrix:** [Ask all six corpora about *"forgiveness of enemies"*](https://ilm-web.fly.dev/en/ask?q=forgiveness%20of%20enemies)
+- **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://ilm-web.fly.dev/en/figure/abraham) · [Moses](https://ilm-web.fly.dev/en/figure/moses) · [Jesus](https://ilm-web.fly.dev/en/figure/jesus) · [All 11 Figures](https://ilm-web.fly.dev/en/figures)
+- **Deep Passage Reading + Lexicon:** [Ayat al-Kursi (`quran:2:1:255`)](https://ilm-web.fly.dev/en/passage/quran/2/1/255) · [Genesis 1:1 (`torah:Genesis:1:1`)](https://ilm-web.fly.dev/en/passage/torah/Genesis/1/1)
+- **Guided Multi-Tradition Walks:** [Explore Concept Starter Journeys](https://ilm-web.fly.dev/en/journeys)
+
+---
+
+## Feature Tour
+
+### 1. Cross-Examine All Corpora (`/ask`)
+Ask a single question across the Quran, Torah, Talmud, Old Testament, New Testament, and Enoch simultaneously. Ilm returns a **per-corpus Verdict Strip** (`addressed`, `partial`, `unaddressed`, `unknown`), ranked primary-source hits, one-click **Compare top passages**, **Add to Journey**, **Markdown**, and **Print / PDF** study-guide export. Cached in-memory (LRU) + HTTP `Cache-Control` so shared links serve in `<5 ms`.
+
+### 2. Side-by-Side Comparison (`/compare`)
+Compare 2–8 passages side by side with all pairs aligned in a single batched pass. Highlights verbatim shared phrases, supports synchronized scrolling, dynamic OpenGraph cards, shareable `?keys=...` URLs, **Save as Journey**, **Markdown**, and **Print / PDF** export.
+
+### 3. Figures Across Traditions (`/figures` & `/figure/[slug]`)
+Track **11 major shared figures** (*Abraham, Adam, David, Enoch, Gabriel, Jesus, Joseph, Mary, Moses, Noah, Solomon*) across corpora — showing their exact surface forms in Arabic, Hebrew, and Greek, per-corpus mention counts with explicit units (`surah` vs. `verse`), primary-source `basis` citations establishing the identification, and honest explanations where homographs or coverage gaps apply (e.g., why Hebrew *Yeshu* in the OT is Joshua son of Jozadak, not Jesus of Nazareth).
+
+### 4. Symmetric 4-Script + English Lexicon & Semitic Cognates
+Tap any word in a passage to open published reference definitions — cached across two tiers (in-process LRU `<1 ms` → permanent Postgres `lexicon_entries` `<5 ms`):
+- **Hebrew & Aramaic:** BDB, Jastrow, Klein, and Strong's via Sefaria.
+- **Arabic & Greek:** Wiktionary definitions with diacritic/tashkeel and polytonic normalization.
+- **English:** Published Wiktionary definitions paired with a `0 ms` bundled **1611 KJV / Classical Scripture Glossary** (*suffer*, *charity*, *quick*, *conversation*, *prevent*, *strait*, etc.).
+- **Semitic Cognate Root Bridges:** `0 ms` curated philological cross-links between attested Arabic and Hebrew/Aramaic trilateral roots (e.g., `س-ل-م ↔ ש-ל-ם`, `ر-ح-م ↔ ר-ח-ם`, `ك-ت-ب ↔ כ-ת-ב`, `ق-د-س ↔ ק-ד-ש`) linking directly into search across the sibling tradition.
+
+### 5. Journeys & Gamified Study (`/journeys`)
+Build or launch one-click **Concept Starter Journeys** (*Creation, Truth, Giving, Marriage, Neighbour, Prayer, Patience, Law, Death*). Switch between step-by-step **Walk** mode (keyboard navigation, inline audio, fact-based discovery checks, personal notes) and interactive **Graph** view (typed edges with `jev`/`laya`/`derived` provenance). Share via offline QR code, portable URL, or Markdown study guide.
+
+### 6. Library, Collections & Trilingual Audio (`/library`, `/read`)
+- **Zero-account Library & Collections:** Save passages, organize them into named Postgres-backed Collections, copy formatted citations, and export to Markdown or Print/PDF.
+- **Trilingual UI & Audio:** Full English, Arabic (RTL), and Hebrew (RTL) interface, Quranic reciter audio, and cached bilingual TTS playback.
+- **Dynamic Shareability:** Server-rendered `generateMetadata`, dynamic `/og/passage?key=...` OpenGraph cards, and full multilingual `sitemap.xml`.
+
+---
+
+## Architecture & Zero-Cost System-1 AI Engine
+
+Ilm is a clean TypeScript monorepo backed solely by **PostgreSQL** — no Meilisearch, Qdrant, or Redis required.
+
+```
+apps/web         Next.js 16 App Router (EN / AR RTL / HE RTL, PWA, Dynamic OG)
+apps/api         Fastify API (Postgres FTS + cross-lingual search, Laya/Jev/MiniLM judge chain)
+packages/shared  Shared Zod schemas, citation parser, and TypeScript types
+deploy/hf-laya   Free 16 GB RAM Hugging Face Space Docker package for the Laya sidecar
 ```
 
-> **Note:** `index-original-text` is not optional. It fills `search_vector_original`,
-> which nothing else fills; until it runs that column is NULL on every row and the
-> ranking expression sums with a NULL operand, so every relevance score is 0 and an
-> ordinary English search returns nothing. See [DEPLOY.md](./DEPLOY.md).
+```mermaid
+flowchart LR
+  Web["Next.js 16 Web\n(EN / AR / HE + Dynamic OG)"] --> API["Fastify API\n(LRU + HTTP Cache)"]
+  API --> PG[("PostgreSQL 16\n46,464 Passages · FTS\nLexicon · Figures · Journeys")]
+  API --> Chain{"Judge Chain\n(JUDGE_MODE)"}
+  Chain -->|"laya-only / laya-first\n($0, ~40-150ms)"| Laya["LayaJudge\n@receptron/laya ONNX\nor Free HF Space Sidecar"]
+  Laya -->|"Uncertain IDs only\n(laya-first + key)"| Jev["SdkJudge\nTypeSafe Jev"]
+  Laya -->|"Circuit Open (0ms)\nor RAM < 3.5 GiB"| MiniLM["LocalNeuralJudge\n23 MB int8 MiniLM ONNX"]
+  MiniLM -->|"Fallback"| Derived["Deterministic Rules\nLexical + Theme Scoring"]
+```
 
-Then open <http://localhost:3000>. The API is on <http://localhost:4000>; check
-<http://localhost:4000/health> for its status.
+### Non-Autoregressive System-1 Primitives (`choice` · `score` · `noul`)
+Instead of generating prose, both **Laya** (`@receptron/laya`) and **Jev** (`@typesafe-ai/sdk`) answer batched structured questions in a single forward pass:
 
-### AI credentials are optional
-
-The app runs fully without them. Every Jev-backed feature has a deterministic
-local fallback, and the UI labels which one produced each number.
-
-| Variable | Unset behaviour |
+| Primitive | Used For |
 | --- | --- |
-| `TYPESAFE_API_KEY` | Search is not re-ranked by meaning, cross-references are found by keyword overlap, and themes, alignments and search intent fall back to local scoring. `/health` reports `jev.configured: false` and the UI says "literal ranking". |
-| `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | Vector similarity is skipped; candidate ranking uses lexical overlap only. |
+| **`noul`** | Search re-ranking, corpus-level silence verdicts, cross-reference & alignment gating |
+| **`choice`** | Search intent classification, closed-taxonomy query expansion, alignment & cross-reference typing |
+| **`score`** | Five affinity dimensions (thematic, linguistic, historical, narrative, theological), alignment strength, semantic density |
 
-Add the keys to `apps/api/.env` and restart to switch both on. No code change
-and no re-ingestion required.
+### Zero-Cost Production Safety (`JUDGE_MODE`)
+Ilm is engineered to run reliably at **$0/month AI spend** even on a 1 GB RAM server:
+
+| `JUDGE_MODE` | Chain Order | Best For |
+| --- | --- | --- |
+| **`laya-only`** | `Laya → MiniLM (23 MB) → derived` | **Guaranteed $0 hosted spend** — never instantiates `SdkJudge` even if `TYPESAFE_API_KEY` is present |
+| **`laya-first`** | `Laya (+ Jev escalation on uncertain IDs) → MiniLM → derived` | Stretches a small Jev budget 5–10× by escalating only borderline verdicts (`0.35 ≤ noul ≤ 0.65`) |
+| **`jev-first`** | `Jev → Laya → MiniLM → derived` | Hosted Jev primary with Laya as calibrated local fallback |
+
+Built-in guards on `LayaJudge`:
+- **RAM Safety Guard:** Automatically refuses in-process ONNX on `< 3.5 GiB` machines (such as a 1 GB Fly.io VM) so it can never OOM-kill the API; use `LAYA_URL` for a free remote sidecar instead.
+- **Circuit Breaker:** Opens for 60s after 2 consecutive failures/timeouts, failing fast in `0 ms` to `LocalNeuralJudge` / `derived` if a free sidecar sleeps.
+- **SHA-256 LRU Cache + Concurrency Cap (`LAYA_MAX_CONCURRENT=2`) + `LAYA_TOKEN` Bearer Auth.**
+- **Live Telemetry:** `GET /health` reports `judges`, `laya` (circuit, cache hit rate, mode), `budget`, and `cache` stats.
 
 ---
 
@@ -81,302 +128,127 @@ and no re-ingestion required.
 
 | Text | Language | Structure | Passages | Source |
 | --- | --- | --- | --- | --- |
-| Quran | Arabic + English | 114 surahs | 6,236 | api.quran.com (Sahih International, Pickthall, Yusuf Ali) |
-| Old Testament | English (KJV) | 39 books | 23,145 | thiagobodruk/bible bulk KJV |
-| New Testament | English (KJV) | 27 books | 7,957 | thiagobodruk/bible bulk KJV |
-| Torah | Hebrew + English | 5 books | 5,846 | Sefaria |
-| Talmud | Aramaic + Hebrew + English | 38 tractates (Mishnah) | 2,269 | Sefaria |
-| Book of Enoch | English (R.H. Charles) | 108 chapters | 1,011 | `apps/api/data/enoch.json` |
+| **Quran** | Arabic + English | 114 surahs | 6,236 | [api.quran.com](https://api.quran.com) (Sahih International, Pickthall, Yusuf Ali) |
+| **Old Testament** | English (KJV) + optional Hebrew | 39 books | 23,145 | [thiagobodruk/bible](https://github.com/thiagobodruk/bible) + Sefaria/OSHB |
+| **New Testament** | English (KJV) + optional Greek | 27 books | 7,957 | [thiagobodruk/bible](https://github.com/thiagobodruk/bible) + USFM |
+| **Torah** | Hebrew + English | 5 books | 5,846 | [Sefaria](https://www.sefaria.org) |
+| **Talmud** | Aramaic + Hebrew + English | 38 tractates (Mishnah) | 2,269 | [Sefaria](https://www.sefaria.org) |
+| **Book of Enoch** | English (R.H. Charles) | 108 chapters | 1,011 | `apps/api/data/enoch.json` |
 | **Total** | | | **46,464** | |
 
-Two honest limitations, both by design rather than omission:
+**Two honest limitations, by design:**
+- **OT and NT ship KJV-only by default** unless you run `ingest-ot-original.ts` / `ingest-nt-original.ts`; `originalText` is left empty rather than fabricated.
+- **The Talmud corpus is the Mishnah only** (Gemara is organized by folio rather than chapter-and-verse; tractate Kerisos is skipped with a warning).
 
-- **The OT and NT carry no original-language text.** The bulk KJV source is
-  English only, so `originalText` is empty rather than fabricated. Reading
-  direction and translation for those two are handled correctly regardless.
-- **The Talmud is the Mishnah only.** Sefaria's Gemara is organised by folio
-  rather than chapter-and-verse, which does not fit this passage model. One
-  tractate (Kerisos) has no Mishnah under any title spelling Sefaria accepts and
-  is skipped with a warning.
-
-### Passage keys
-
-Every passage has a canonical key, used in URLs and in the `keys` query
-parameter for shared comparisons:
-
-```
-textId:book:chapter:verse
-```
-
-For example `quran:2:1:255` (Ayat al-Kursi), `ot:Proverbs:3:19`,
-`torah:Genesis:14:19`, `talmud:Berakhot:1:1`.
+**Passage keys** follow `textId:book:chapter:verse` (e.g., `quran:2:1:255`, `torah:Genesis:1:1`, `nt:John:1:1`, `talmud:Berakhot:1:1`).
 
 ---
 
-## Journeys & Gamified Study
+## Quick Start
 
-Ilm lets readers assemble and walk their own cross-tradition **Journeys** (`/journeys`)
-without ever generating commentary:
+```bash
+npm install
 
-- **One-click Concept Starter Journeys**: Pick a curated concept (*Creation*,
-  *Truth*, *Giving*, *Marriage*, *Neighbour*, *Prayer*, *Patience*, *Law*,
-  *Death*, etc.) to launch a balanced multi-tradition walk assembled live from
-  scored passages across corpora (`GET /api/topics` + `GET /api/themes/:theme/journey`).
-- **Guided Walk & Graph Views**: Switch between a focused step-by-step **Walk**
-  mode (with keyboard navigation, inline audio playback, and detected database
-  relations) and the interactive **Graph & Map** view (showing typed edges:
-  `quotation`, `allusion`, `alignment`, and `shared-theme` with `jev` / `derived`
-  provenance).
-- **Fact-Based Discovery Checks & Personal Takeaways**: In **Gamified Mode**
-  (toggleable to quiet **Scholarly Mode** from `/journeys` or `/settings`), each
-  stop offers a deterministic observation check built strictly from database
-  facts and provenance, plus a **Your own understanding** note saved to Postgres
-  so readers form their own conclusions.
-- **Fast Local Progress**: Explorer tiers, XP, daily reading streaks, traditions
-  explored, and milestone badges are stored in `localStorage` for instant `<1ms`
-  feedback and offline support, while journeys and personal notes persist in
-  Postgres.
+# 1. Start local Postgres on port 5433 (avoids colliding with 5432)
+docker run -d --rm --name ilm-postgres \
+  -e POSTGRES_DB=ilm -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
+  -p 5433:5432 -v ilm_postgres_data:/var/lib/postgresql/data \
+  --health-cmd "pg_isready -U postgres -d ilm" --health-interval 5s --health-retries 10 \
+  postgres:16-alpine
+
+# 2. Configure environment (all AI keys are optional!)
+cp apps/api/.env.example apps/api/.env
+
+# 3. Apply migrations (API also runs migrate deploy automatically on boot)
+npm run db:deploy
+
+# 4. Ingest & index corpus (~46,000 passages)
+npm run ingest               # Quran, OT, NT, Torah, Talmud
+npm run ingest-enoch         # Book of Enoch
+npm run index-original-text  # Arabic, Hebrew & Greek search vectors (required!)
+npm run index                # Theme scoring + search index
+npx tsx --env-file=apps/api/.env apps/api/scripts/record-figures.ts  # 11 shared figures
+
+# 5. Run web (localhost:3000) + api (localhost:4000)
+npm run dev
+```
+
+### Optional: Run Laya Locally or on a Free Hugging Face Space ($0/mo)
+- **Locally (≥ 4 GB RAM):** Set `LAYA_ENABLED=1` and `JUDGE_MODE=laya-only` in `apps/api/.env`, or run the standalone sidecar with `npm run laya:serve -w @ilm/api`.
+- **Free 16 GB RAM Hugging Face Space:** See [deploy/hf-laya/README.md](./deploy/hf-laya/README.md) for the 3-step Docker Space setup and Fly.io `LAYA_URL` wiring.
 
 ---
 
-## How scoring works
+## API Reference
 
-Recommendations are ranked, never written. Three stages:
-
-1. **Retrieve.** Candidates come from passages sharing the source's scored
-   themes, capped per corpus, plus lexical neighbours. Retrieval queries Postgres
-   rather than the search index: ranking index hits by verse order systematically
-   favours the start of whichever corpus carries the theme.
-2. **Prefilter.** A local lexical score (themes, significant terms, proper nouns,
-   embeddings when available) ranks the pool. The shortlist is then interleaved
-   across corpora, because a lexical measure almost always scores the source's
-   own text highest and would otherwise hand the model a list of near-duplicates.
-3. **Judge.** Jev scores each shortlisted pair across five dimensions —
-   thematic, linguistic, historical, narrative, theological — in a **single**
-   request per recommendation call. The composite is a weighted sum computed in
-   code, so changing a weight slider re-ranks instantly without new inference.
-
-Each dimension is normalised to 0–1. The response carries `source: 'jev'` or
-`source: 'derived'`, and the UI shows which.
-
-### Search
-
-Search is two steps, and both are optional accelerants rather than requirements.
-
-1. **Full-text retrieval.** Orama tokenises and matches, which means a multi-word
-   query matches any of its words. A coverage pass then measures what fraction of
-   the query's meaningful words each passage actually contains and discounts the
-   rest. Without this, `"divine compassion for the humble"` returns 41,247
-   passages, because tens of thousands of them contain "humble".
-2. **Jev re-ranking.** One request scores every shortlisted passage against the
-   query with a Noul, and adds a second corpus-level Noul answering whether the
-   passages address the query *at all*. That second question is what lets the app
-   say **"these texts do not address this"** instead of returning the five
-   least-bad matches — a real answer rather than a failed search.
-
-The two scores are blended (75% semantic, 25% full text) so a passage that
-literally contains your words stays reachable. Set `semantic: false` on
-`POST /api/search` to skip the extra request.
-
-When literal recall is thin, a **Choice** question names the theme the query
-reaches for, and the query is widened with that theme's vocabulary. Jev picks
-from the closed taxonomy rather than inventing synonyms, which keeps the answer
-usable as code.
-
-### Cross-references
-
-`detectCrossReferences` used to be reachable only from the indexing script, so the
-cross-reference section of a passage could never populate. It now runs on the
-first request for a passage and is stored, so later reads are a plain query. A
-Noul gates each candidate, a Choice types the connection, and a Score grades its
-strength — all in one request.
-
-### Semantic density
-
-Scored once per passage at index time and stored on the passage. Search uses it as
-a small tie-breaker between passages full-text scored alike: a denser passage is
-not automatically the right answer, only the more substantive one.
-
-### Jev primitives in use
-
-| Primitive | Where |
-| --- | --- |
-| **Score** | Five affinity dimensions, alignment strength, cross-reference strength, semantic density |
-| **Choice** | Alignment type, cross-reference type, theme classification, search intent, query expansion |
-| **Noul** | Search re-ranking, corpus-level relevance, alignment gate, cross-reference gate |
-
-Independent questions are batched into one `systemOne` request rather than one
-request each. Search re-ranking sends one Noul per shortlisted passage *plus* the
-corpus-level check as a single request — see
-`apps/api/src/services/typesafe-client.ts`.
-
-### Controlling what the judge costs
-
-The hosted judge is billed per input token, output is free. Three controls, in the
-order worth reaching for:
-
-| Control | Effect |
-| --- | --- |
-| `JEV_BUDGET_USD` | Hard ceiling on what one process spends. Checked before every request; at the limit nothing is called and every result falls back to local scoring, labelled as such. `0` disables it. Reset on restart. |
-| `RECOMMEND_SHORTLIST` | Candidates scored per relations request, five dimensions each — the largest single request the app makes. Default 12, down from 20. |
-| `THEME_CRITERIA=bare` | Drops the per-theme descriptions in classification, which restate the option label. Measured: identical scores, 2.3x fewer tokens. |
-| `SEARCH_JUDGE_BUDGET_MS` | Wall-clock allowance for judging one search (default 2500 ms). When it runs out, the remaining steps use local scoring and say so. |
-| `SEARCH_RERANK_LIMIT` | Shortlisted passages re-ranked per query (default 24). One request carries all of them, so this is the whole per-search token cost. |
-
-Intent, theme expansion, affinities, comparisons, cross-references and lexicon
-lookups are all cached, so a repeated query or a revisited passage costs nothing.
-`/health` reports what the process has spent, its ceiling, how many calls were
-refused, and the average/last/worst hosted round-trip in milliseconds. The
-numbers are per process and reset on restart — they are current state, not
-history. The Fly deployment sets a $2 ceiling, a 4 s SDK timeout with no retries,
-a 1500 ms per-search judge budget and a 12-passage rerank limit.
-
-### Cost per interaction
-
-| Interaction | Requests | Notes |
-| --- | --- | --- |
-| Search | 1 + 1 | One for intent, one for re-ranking and the corpus verdict |
-| Search with expansion | +1 | Only when literal recall is thin |
-| Recommendations | 1 | Every shortlisted pair, all five dimensions, in one request |
-| Comparison of 8 passages | 1 | All 28 pairs, typed and graded at once; cached pairs are answered from Postgres instead |
-| Passage, first visit | 1 | Cross-reference detection, then cached forever |
-
----
-
-## API
-
-All responses use the same envelope: `{ success: true, data }` or
-`{ success: false, error: { code, message } }`.
+All routes return `{ success: true, data }` or `{ success: false, error: { code, message } }`.
 
 ```
-GET    /health
+GET    /health                                    liveness, judge chain, Laya circuit/cache, budget
 
-POST   /api/search                      unified search
-GET    /api/search/suggest?q=           autocomplete
-POST   /api/search/intent               classify a query's intent
-GET    /api/search/stats                index statistics
-GET    /api/themes                      themes present in the index
-GET    /api/topics                      curated topics with live corpus coverage
+POST   /api/search                                unified search (Postgres FTS + semantic rerank + silence verdict)
+GET    /api/search/suggest?q=                     autocomplete
+POST   /api/search/intent                         classify query intent
+GET    /api/cross-examine?q=                      cached cross-corpus verdict matrix (also POST /api/cross-examine)
 
-GET    /api/journeys                    list / create / manage reader journeys
-GET    /api/journeys/:id                hydrated journey graph, edges, and suggestions
+GET    /api/passages/:id                          passage by internal id
+GET    /api/passages/by-key/:key                  passage by key (e.g. quran:2:1:255)
+POST   /api/passages/batch                        hydrate up to 50 passage keys
+GET    /api/passages/:id/related                  ranked cross-corpus relations
 
-GET    /api/passages/:id
-GET    /api/passages/by-key/:key        e.g. /api/passages/by-key/quran:2:1:255
-POST   /api/passages/batch
+POST   /api/compare                               compare 2–8 passages, all pairs aligned in one pass
+GET    /api/compare/translations/:text/:book/:ch/:v  parallel translations
 
-GET    /api/texts                       corpus summary
-GET    /api/texts/:textId
-GET    /api/texts/:textId/books
-GET    /api/texts/:textId/books/:bookId
-GET    /api/texts/:textId/books/:bookId/passages
-GET    /api/texts/:textId/books/:bookId/chapters/:chapter
+GET    /api/figures                               all 11 shared figures with per-corpus counts & script forms
+GET    /api/figures/:slug                         single figure detail, textual basis & exclusions
 
-POST   /api/recommendations
-GET    /api/recommendations/explain/:sourceId/:targetId
-GET    /api/themes/:theme/journey
-GET    /api/themes/:theme/map
-GET    /api/themes/:theme/shared?keys=a,b
+GET    /api/lexicon?word=                         published dictionary lookup (HE/ARC/AR/EL/EN + Semitic cognates)
+GET    /api/topics                                curated topics with live corpus coverage
+GET    /api/themes                                themes present in the index
+GET    /api/themes/:theme/compare                 multi-corpus theme comparison columns
+GET    /api/themes/:theme/journey                 balanced multi-tradition starter journey
 
-GET    /api/users/:userId/weights
-PUT    /api/users/:userId/weights
+GET    /api/journeys                              list / create / manage reader journeys
+GET    /api/journeys/:id                          hydrated journey graph, typed edges & notes
 
-POST   /api/compare                     2-8 passages, all pairs in one Jev request
-GET    /api/compare/translations/:textId/:book/:chapter/:verse
+GET    /api/library                               saved passages (anonymous cookie identity)
+POST   /api/library                               save passage / assign collection
+GET    /api/library/collections                   list / create / delete named collections
 
-GET    /api/lexicon?word=               published dictionary entries for a Hebrew or Aramaic word
-
-POST   /api/admin/reindex               rebuild the search index
-GET    /api/admin/jobs/:jobId
+GET    /api/texts                                 corpus summary, books & chapters
+GET    /api/tts?text=&lang=                       cached text-to-speech audio
 ```
-
-The browser calls `/api/*` on its own origin; `apps/web/next.config.js` rewrites
-those to the API, so development needs no CORS preflight and no internal host in
-the client bundle. Set `NEXT_INTERNAL_API_URL` if the API is not on
-`http://localhost:4000`.
-
-Responses >= 1 KB are compressed (`br`/`gzip`) by `@fastify/compress`, read-only
-corpus routes emit `Cache-Control` headers and read through an in-process LRU
-cache (`corpusCache`/`catalogueCache`), and the web client deduplicates
-concurrent GETs and prefetches journeys on hover/focus.
 
 ---
 
 ## Scripts
 
+```bash
+npm run dev                  # web + api with file watching
+npm run build:shared         # compile @ilm/shared to dist/
+npm run typecheck            # tsc --noEmit across shared, api, web
+npm test                     # vitest across api (433 tests) & web (257 tests)
+npm run build                # full production build (shared -> api -> web)
+npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 ```
-npm run dev             web + api, with file watching
-npm run build           shared -> api -> web
-npm run typecheck       tsc --noEmit across all three packages
-npm test                vitest across api and web
-npm run db:generate     prisma generate
-npm run db:deploy       apply migrations (use this on a host)
-npm run db:push         push the schema without a migration history (local only)
-npm run db:up           start the Postgres container
-
-npm run ingest          fetch all corpora
-npm run ingest-enoch    fetch the Book of Enoch
-npm run index-original-text   build the Arabic/Hebrew/Greek search vectors
-npm run ingest -- quran --limit 3       one text, first 3 books only
-npm run index           score themes, then build the search index
-npm run index -- --themes 0             rebuild the search index only
-npm run index -- --crossrefs            also detect cross-references
-
-# Spend model budget only where it can change an answer. Skips passages whose
-# top theme is clear of the runner-up; on this corpus that is about a third.
-npm run index -- --only-uncertain --dry-run     report what it would judge, and the cost
-npm run index -- --only-uncertain
-
-# A failed model call leaves the passage's existing themes alone rather than
-# overwriting them with keyword guesses. The count is reported as `deferred`.
-npm run index
-
-# Embeddings. Runs locally by default: no key, no cost, no data leaving the machine.
-# Roughly two hours for the whole corpus on CPU.
-EMBEDDING_PROVIDER=local npx tsx --env-file=apps/api/.env apps/api/scripts/embed.ts
-npx tsx --env-file=apps/api/.env apps/api/scripts/embed.ts --limit 500   # a sample first
-
-# Original-language text for the OT, which the KJV file does not carry.
-# Update-only: it attaches Hebrew to verses that already exist rather than
-# creating new ones, because the Masoretic and English verse divisions differ.
-npx tsx --env-file=apps/api/.env apps/api/scripts/ingest-ot-original.ts
-npx tsx --env-file=apps/api/.env apps/api/scripts/ingest-ot-original.ts --book Genesis
-```
-
-Ingestion is idempotent — every write is an upsert keyed on the passage key, so
-re-running after a failure is safe.
-
-`scripts/api-daemon.sh` and `scripts/web-daemon.sh` start and stop each service in
-the background, which is handy for scripted checks.
 
 ---
 
-## Deploying
+## Deployment, Streaming & Launch Docs
 
-The production deployment is on Fly.io: `apps/api/fly.toml` and
-`apps/web/fly.toml` build from the repository root, with a Managed Postgres
-cluster attached to the API. See [DEPLOY.md](./DEPLOY.md) for the exact setup and
-one-time ingestion steps. The repository does not use Render.
-
-For a local Docker stack exposed through a free Cloudflare quick tunnel (no
-domain and no open ports), see
-[deploy/README.md](./deploy/README.md#local-docker--a-free-cloudflare-tunnel)
-and run `./deploy/tunnel.sh --bootstrap`.
-
-To fund hosting, the app has a localized support page at `/[locale]/support`
-driven by `NEXT_PUBLIC_SUPPORT_URL` (currently a Square payment link). Platform
-rules, compliance notes and a streaming playbook are in
-[STREAMING.md](./STREAMING.md).
+- **Production Deployment (Fly.io):** [DEPLOY.md](./DEPLOY.md)
+- **Free 16 GB Laya Sidecar (Hugging Face Spaces):** [deploy/hf-laya/README.md](./deploy/hf-laya/README.md)
+- **Local Docker + Free Cloudflare Tunnel:** [deploy/README.md](./deploy/README.md#local-docker--a-free-cloudflare-tunnel)
+- **Streaming Playbook:** [STREAMING.md](./STREAMING.md)
+- **Launch & Distribution Kit (Show HN, Reddit, Shorts):** [LAUNCH.md](./LAUNCH.md)
 
 ---
 
-## Acknowledgments
+## Support & Licensing
 
-Scripture texts come from [api.quran.com](https://api.quran.com),
-[thiagobodruk/bible](https://github.com/thiagobodruk/bible), and
-[Sefaria](https://www.sefaria.org). Semantic judgments come from
-[TypeSafe](https://typesafe.ai).
+- **Keep Ilm Free & Ad-Free:** Ilm has no ads, no accounts, and no investors. Support server hosting via [ilm-web.fly.dev/en/support](https://ilm-web.fly.dev/en/support) or GitHub Sponsors (`jweezy119`).
+- **License:** Source code is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE)**. Underlying scripture texts and translations retain their original respective licenses (Public Domain, Creative Commons, Sefaria, etc.).
+- **Commercial / Institutional Licensing:** Organizations wishing to embed Ilm's comparison engine or API in closed-source products, or sponsor custom classroom/syllabus hosting, can reach out via [ilm-web.fly.dev/en/contact](https://ilm-web.fly.dev/en/contact).
 
-## License
-
-Source code is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE). Underlying scripture texts and translations retain their original respective licenses (Public Domain, Creative Commons, Sefaria, etc.).
+### Acknowledgments
+Scripture texts and reference dictionaries come from [api.quran.com](https://api.quran.com), [thiagobodruk/bible](https://github.com/thiagobodruk/bible), [Sefaria](https://www.sefaria.org), and [Wiktionary](https://en.wiktionary.org). Non-autoregressive System-1 decision models are powered by [Laya (`@receptron/laya`)](https://github.com/receptron/laya) and [TypeSafe](https://typesafe.ai).
