@@ -91,6 +91,7 @@ const nextConfig = {
       // Figures. Added with the figure feature and missing from the first attempt, so
       // the page fetched a 404 from Next rather than from the API. The test in
       // src/lib/proxy-routes.test.ts now fails if a new route family is not listed.
+      { source: '/api/figures', destination: `${API_ORIGIN}/api/figures` },
       { source: '/api/figures/:path*', destination: `${API_ORIGIN}/api/figures/:path*` },
       // The library. Listed explicitly because it is a bare path with a DELETE
       // child: without this the browser gets a Next HTML error page from
@@ -98,6 +99,8 @@ const nextConfig = {
       // what happened the first time this was wired.
       { source: '/api/library', destination: `${API_ORIGIN}/api/library` },
       { source: '/api/library/:path*', destination: `${API_ORIGIN}/api/library/:path*` },
+      { source: '/api/license/:path*', destination: `${API_ORIGIN}/api/license/:path*` },
+      { source: '/api/workspace/:path*', destination: `${API_ORIGIN}/api/workspace/:path*` },
       { source: '/api/recommendations/:path*', destination: `${API_ORIGIN}/api/recommendations/:path*` },
       { source: '/api/compare/:path*', destination: `${API_ORIGIN}/api/compare/:path*` },
       { source: '/api/lexicon', destination: `${API_ORIGIN}/api/lexicon` },

@@ -22,12 +22,20 @@ export function SupportBanner({ className = '' }: { className?: string }) {
           Ilm is free, open-source (AGPL-3.0), and ad-free — no generated commentary, only primary sources.
         </span>
       </p>
-      <Link
-        href="/support"
-        className="font-medium text-accent underline-offset-4 hover:underline"
-      >
-        Support hosting →
-      </Link>
+      <div className="flex items-center gap-4">
+        <Link
+          href="/pricing"
+          className="font-medium text-fg hover:text-accent hover:underline underline-offset-4"
+        >
+          Scholar &amp; API
+        </Link>
+        <Link
+          href="/support"
+          className="font-medium text-accent underline-offset-4 hover:underline"
+        >
+          Support hosting →
+        </Link>
+      </div>
     </aside>
   );
 }

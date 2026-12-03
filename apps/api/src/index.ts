@@ -20,6 +20,7 @@ import { initializeOramaIndex } from './search/engine';
 import { prisma } from './services/passage';
 import { getJevJudge } from './services/typesafe-client';
 import { isPackStorageEnabled, loadPackStore } from './lib/pack-store';
+import { verifyLicenseKey, recordApiKeyUsage } from './services/licenses';
 
 async function main(): Promise<void> {
   const app = Fastify({
@@ -54,7 +55,19 @@ async function main(): Promise<void> {
   });
 
   await app.register(fastifyRateLimit, {
-    max: Number(process.env.RATE_LIMIT_MAX ?? 600),
+    max: async (request) => {
+      const headerKey = String(request.headers['x-api-key'] ?? '').trim();
+      const auth = request.headers.authorization ?? '';
+      const rawKey = headerKey.startsWith('ilm_') ? headerKey : auth.startsWith('Bearer ilm_') ? auth.slice(7).trim() : '';
+      if (rawKey) {
+        const lic = await verifyLicenseKey(rawKey);
+        if (lic && lic.status === 'active') {
+          recordApiKeyUsage(lic.id);
+          return lic.rateLimitPerMin;
+        }
+      }
+      return Number(process.env.RATE_LIMIT_MAX ?? 600);
+    },
     timeWindow: Number(process.env.RATE_LIMIT_WINDOW ?? 60000),
   });
 

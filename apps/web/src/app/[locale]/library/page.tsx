@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { Bookmark, Trash2, ExternalLink, FolderPlus, FileText, Check, Printer, X } from 'lucide-react';
+import { Bookmark, Trash2, ExternalLink, FolderPlus, FileText, Check, Printer, X, Download, Upload, KeyRound } from 'lucide-react';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { CopyCitation } from '@/components/CopyCitation';
 import { AddToJourney } from '@/components/AddToJourney';
@@ -11,7 +11,8 @@ import { SupportBanner } from '@/components/SupportBanner';
 import { api } from '@/lib/api';
 import { useLibraryStore } from '@/store';
 import { getTextLabel } from '@/lib/utils';
-import type { LibraryEntry } from '@ilm/shared';
+import { passagesToBibtex } from '@/lib/share-export';
+import type { LibraryEntry, WorkspaceBundle } from '@ilm/shared';
 
 interface CollectionItem {
   id: string;
@@ -28,6 +29,8 @@ function LibraryView() {
   const [newCollectionName, setNewCollectionName] = useState('');
   const [creatingCol, setCreatingCol] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [copiedBib, setCopiedBib] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useLibraryStore((s) => s.load);
   const keys = useLibraryStore((s) => s.keys);
@@ -132,6 +135,50 @@ function LibraryView() {
     }
   };
 
+  const exportBibtex = async () => {
+    const passages = visibleEntries.map((e) => e.passage).filter((p): p is NonNullable<typeof p> => Boolean(p));
+    if (passages.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(passagesToBibtex(passages));
+      setCopiedBib(true);
+      setTimeout(() => setCopiedBib(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const downloadWorkspaceJson = async () => {
+    try {
+      const bundle = await api.exportWorkspace();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ilm-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSyncNotice('Downloaded portable workspace backup.');
+    } catch {
+      setError('Could not export workspace.');
+    }
+  };
+
+  const handleImportWorkspace = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as WorkspaceBundle;
+      const res = await api.importWorkspace(parsed);
+      await fetchAll();
+      setSyncNotice(
+        `Restored ${res.passagesImported} passages, ${res.collectionsImported} collections, and ${res.journeysImported} journeys.`
+      );
+    } catch {
+      setError('Invalid workspace backup file.');
+    }
+  };
+
   return (
     <Page wide>
       <PageHeader
@@ -147,6 +194,14 @@ function LibraryView() {
               >
                 {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
                 {copiedMd ? 'Copied MD' : 'Markdown'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportBibtex()}
+                className="btn btn-secondary"
+              >
+                {copiedBib ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+                {copiedBib ? 'Copied .bib' : 'BibTeX'}
               </button>
               <button
                 type="button"
@@ -168,7 +223,35 @@ function LibraryView() {
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel/40 px-3 py-2 print:hidden">
         <p className="text-xs leading-relaxed text-fg-muted">{t('noAccount')}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => void downloadWorkspaceJson()}
+            className="inline-flex items-center gap-1 rounded-md border border-line bg-bg px-2.5 py-1 text-fg-muted hover:text-fg"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden />
+            Backup JSON
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-bg px-2.5 py-1 text-fg-muted hover:text-fg">
+            <Upload className="h-3.5 w-3.5" aria-hidden />
+            Restore
+            <input type="file" accept="application/json" onChange={(e) => void handleImportWorkspace(e)} className="sr-only" />
+          </label>
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            Sync devices →
+          </Link>
+        </div>
       </div>
+
+      {syncNotice ? (
+        <p className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 print:hidden">
+          {syncNotice}
+        </p>
+      ) : null}
 
       {/* Collections bar */}
       <section className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">

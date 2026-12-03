@@ -1187,3 +1187,57 @@ export const CrossExaminationResponseSchema = z.object({
   source: ScoreSourceSchema,
 });
 export type CrossExaminationResponse = z.infer<typeof CrossExaminationResponseSchema>;
+
+// ============================================================================
+// Monetization: Scholar Sync & Developer API Licenses
+// ============================================================================
+
+export const LicenseTierSchema = z.enum(['scholar', 'developer', 'institution']);
+export type LicenseTier = z.infer<typeof LicenseTierSchema>;
+
+export const LicenseStatusSchema = z.enum(['active', 'revoked', 'expired']);
+export type LicenseStatus = z.infer<typeof LicenseStatusSchema>;
+
+export const LicenseInfoSchema = z.object({
+  id: z.string(),
+  keyPrefix: z.string(),
+  tier: LicenseTierSchema,
+  email: z.string().nullable(),
+  workspaceUserId: z.string(),
+  status: LicenseStatusSchema,
+  rateLimitPerMin: z.number().int().positive(),
+  requestsUsed: z.number().int().nonnegative(),
+  expiresAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type LicenseInfo = z.infer<typeof LicenseInfoSchema>;
+
+export const WorkspaceBundleSchema = z.object({
+  version: z.literal(1),
+  exportedAt: z.string(),
+  collections: z.array(z.object({ name: z.string().min(1).max(60) })).default([]),
+  savedPassages: z
+    .array(
+      z.object({
+        passageKey: PassageKeySchema,
+        collectionName: z.string().nullable().optional(),
+      })
+    )
+    .default([]),
+  journeys: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80),
+        description: z.string().nullable().optional(),
+        nodes: z.array(
+          z.object({
+            passageKey: PassageKeySchema,
+            position: z.number().int().nonnegative(),
+            note: z.string().nullable().optional(),
+          })
+        ),
+      })
+    )
+    .default([]),
+});
+export type WorkspaceBundle = z.infer<typeof WorkspaceBundleSchema>;

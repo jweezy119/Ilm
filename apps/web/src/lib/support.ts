@@ -1,12 +1,25 @@
 /**
- * A configured donation/checkout URL, or an empty string.
- *
- * Only HTTPS is accepted: a payment link sent over plain HTTP is worse than no
- * link at all. The value is read from a NEXT_PUBLIC_ variable because it is
- * inlined into the bundle at build time, so it must be present when the web
- * image is built, not only when it starts.
+ * Configured Square / Stripe checkout URLs, accepting HTTPS only.
+ * Tier-specific links fall back to `NEXT_PUBLIC_SUPPORT_URL` when unset so
+ * every checkout CTA works immediately out of the box.
  */
-export function supportUrl(): string {
-  const value = (process.env.NEXT_PUBLIC_SUPPORT_URL ?? '').trim();
+function httpsOrEmpty(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
   return value.startsWith('https://') ? value : '';
+}
+
+export function supportUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_SUPPORT_URL);
+}
+
+export function scholarUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_SCHOLAR_URL) || supportUrl();
+}
+
+export function apiTierUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_API_TIER_URL) || supportUrl();
+}
+
+export function studyPackUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_STUDY_PACK_URL) || supportUrl();
 }

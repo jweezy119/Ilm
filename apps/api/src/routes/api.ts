@@ -7,12 +7,15 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { timingSafeEqual } from 'node:crypto';
 import {
   TextIdSchema,
   TextId,
   RecommendationWeightsInputSchema,
   PassageKeySchema as SharedPassageKeySchema,
   ComparisonRequestSchema,
+  LicenseTierSchema,
+  WorkspaceBundleSchema,
   parseCitation,
 } from '@ilm/shared';
 import { searchPassages, logSearch, listThemes, getIndexStats } from '../services/search';
@@ -81,11 +84,39 @@ import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, layaHealth 
 import { isIndexReady, invalidateOramaIndex, indexedTextIds, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { getEmbeddingConfig } from '../services/embeddings';
+import {
+  mintLicense,
+  verifyLicenseKey,
+  getActiveLicenseForWorkspace,
+  activateLicenseForWorkspace,
+  listLicenses,
+  revokeLicense,
+  exportWorkspace,
+  importWorkspace,
+} from '../services/licenses';
+
 import { HttpError } from '../lib/errors';
 
-// ============================================================================
-// REQUEST SCHEMAS
-// ============================================================================
+function isAdminAuthorized(request: FastifyRequest): boolean {
+  const expected = process.env.ADMIN_TOKEN?.trim();
+  if (!expected) return false;
+  const auth = request.headers.authorization ?? '';
+  const raw = auth.startsWith('Bearer ')
+    ? auth.slice(7).trim()
+    : String(request.headers['x-admin-token'] ?? '').trim();
+  if (!raw) return false;
+  const a = Buffer.from(raw);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function extractApiKey(request: FastifyRequest): string | null {
+  const headerKey = String(request.headers['x-api-key'] ?? '').trim();
+  if (headerKey.startsWith('ilm_')) return headerKey;
+  const auth = request.headers.authorization ?? '';
+  if (auth.startsWith('Bearer ilm_')) return auth.slice(7).trim();
+  return null;
+}
 
 const SearchBodySchema = z.object({
   query: z.string().min(1).max(500),
@@ -625,6 +656,72 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const userId = identityOf(request, reply);
     const removed = await deleteCollection(userId, request.params.id);
     return ok({ removed });
+  });
+
+  /* ==========================================================================
+     Scholar Sync, Developer API Licenses & Portable Workspace Backup
+     ========================================================================== */
+
+  app.get('/api/license/me', async (request: FastifyRequest, reply: FastifyReply) => {
+    const apiKey = extractApiKey(request);
+    if (apiKey) {
+      const info = await verifyLicenseKey(apiKey);
+      return ok({ license: info, authenticatedVia: info ? 'api_key' : 'none' });
+    }
+    const userId = identityOf(request, reply);
+    const info = await getActiveLicenseForWorkspace(userId);
+    return ok({ license: info, authenticatedVia: info ? 'workspace' : 'none' });
+  });
+
+  app.post('/api/license/activate', async (request: FastifyRequest<{ Body: { key?: string } }>, reply: FastifyReply) => {
+    const key = (request.body?.key ?? '').trim();
+    if (!key) return fail(reply, 400, 'INVALID_INPUT', 'License key is required');
+
+    const currentUserId = identityOf(request, reply);
+    const activated = await activateLicenseForWorkspace(key, currentUserId);
+    if (!activated) {
+      return fail(reply, 401, 'INVALID_LICENSE', 'License key is invalid, expired, or revoked');
+    }
+
+    reply.setCookie(LIBRARY_COOKIE, activated.workspaceUserId, cookieOptions());
+    return ok({ license: activated.license, synced: true });
+  });
+
+  app.get('/api/workspace/export', async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    return ok(await exportWorkspace(userId));
+  });
+
+  app.post('/api/workspace/import', async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    const bundle = parse(WorkspaceBundleSchema, request.body);
+    return ok(await importWorkspace(userId, bundle));
+  });
+
+  app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number } }>, reply: FastifyReply) => {
+    if (!isAdminAuthorized(request)) {
+      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
+    }
+    const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
+    const days = Number(request.body?.expiresInDays);
+    const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
+    const minted = await mintLicense({ tier, email: request.body?.email ?? null, expiresAt });
+    return ok(minted);
+  });
+
+  app.get('/api/admin/licenses', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isAdminAuthorized(request)) {
+      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
+    }
+    return ok({ licenses: await listLicenses() });
+  });
+
+  app.delete('/api/admin/licenses/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    if (!isAdminAuthorized(request)) {
+      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
+    }
+    const revoked = await revokeLicense(request.params.id);
+    return ok({ revoked });
   });
 
   /* ==========================================================================

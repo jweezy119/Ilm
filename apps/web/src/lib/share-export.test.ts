@@ -5,6 +5,7 @@ import {
   pickTopCrossExamineKeys,
   crossExamineToMarkdown,
   comparisonToMarkdown,
+  passagesToBibtex,
 } from './share-export';
 
 function mockPassage(overrides: Partial<Passage> & { passageKey: string; textId: Passage['textId'] }): Passage {
@@ -147,5 +148,20 @@ describe('share-export', () => {
     expect(md).toContain('Genesis 1:3 · John 1:4');
     expect(md).toContain('thematic parallel');
     expect(md).toContain('85%');
+  });
+
+  it('exports passages to valid BibTeX entries', () => {
+    const p1 = mockPassage({
+      passageKey: 'quran:2:1:255',
+      textId: 'quran',
+      book: 'Al-Baqarah',
+      chapter: 2,
+      verse: 255,
+      translation: 'Allah — there is no deity except Him, the Ever-Living.',
+    });
+    const bib = passagesToBibtex([p1]);
+    expect(bib).toContain('@misc{ilm_quran_2_1_255,');
+    expect(bib).toContain('title = {Quran: Al-Baqarah 2:255}');
+    expect(bib).toContain('https://ilm.pabandi.com/en/passage/quran/2/1/255');
   });
 });

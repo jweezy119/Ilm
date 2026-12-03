@@ -46,6 +46,8 @@ const PAGES = [
   { path: '/journeys', priority: 0.7, changeFrequency: 'monthly' as const },
   { path: '/library', priority: 0.7, changeFrequency: 'monthly' as const },
   { path: '/compare', priority: 0.7, changeFrequency: 'monthly' as const },
+  { path: '/pricing', priority: 0.8, changeFrequency: 'monthly' as const },
+  { path: '/developers', priority: 0.8, changeFrequency: 'monthly' as const },
   ...TOPIC_SLUGS.map(({ slug }) => ({
     path: `/topics/${slug}`,
     priority: 0.75,

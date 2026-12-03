@@ -5,7 +5,7 @@
  * verdicts, and explicit provenance — never generated commentary.
  */
 
-import type { CrossExaminationResponse, TextId } from '@ilm/shared';
+import type { CrossExaminationResponse, Passage, TextId } from '@ilm/shared';
 import type { ComparisonResult } from '@/lib/api';
 import { getTextLabel, percent } from '@/lib/utils';
 
@@ -130,4 +130,23 @@ export function comparisonToMarkdown(result: ComparisonResult, shareUrl?: string
   }
 
   return lines.join('\n').trim() + '\n';
+}
+
+/** Export passages as clean BibTeX entries for academic papers, LaTeX, Zotero, and Obsidian. */
+export function passagesToBibtex(passages: Passage[], origin = 'https://ilm.pabandi.com'): string {
+  const entries = passages.map((p) => {
+    const citeKey = p.passageKey.replace(/[^a-zA-Z0-9]+/g, '_');
+    const corpus = getTextLabel(p.textId);
+    const ref = `${p.book} ${p.chapter}:${p.verse}`;
+    const url = `${origin.replace(/\/+$/, '')}/en/passage/${p.passageKey.split(':').map(encodeURIComponent).join('/')}`;
+    const note = p.translation.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    return [
+      `@misc{ilm_${citeKey},`,
+      `  title = {${corpus}: ${ref}},`,
+      `  howpublished = {\\url{${url}}},`,
+      `  note = {${note}},`,
+      `}`,
+    ].join('\n');
+  });
+  return entries.join('\n\n') + (entries.length > 0 ? '\n' : '');
 }

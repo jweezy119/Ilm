@@ -6,6 +6,8 @@ import type {
   CrossRef,
   CrossExaminationResponse,
   LexiconLookup,
+  LicenseInfo,
+  WorkspaceBundle,
   Passage,
   PassageJourney,
   Recommendation,
@@ -507,6 +509,35 @@ export const api = {
     invalidateCache('/api/library/collections');
     invalidateCache('/api/library');
     return del<{ removed: boolean }>(`/api/library/collections/${encodeURIComponent(id)}`);
+  },
+
+  licenseMe: (apiKey?: string) =>
+    apiKey
+      ? fetch(`/api/license/me`, { headers: { 'X-API-Key': apiKey } })
+          .then((r) => r.json())
+          .then((env) => {
+            if (!env?.success) throw new ApiError(400, 'LICENSE_ERROR', env?.error?.message ?? 'Failed to check key');
+            return env.data as { license: LicenseInfo | null; authenticatedVia: string };
+          })
+      : get<{ license: LicenseInfo | null; authenticatedVia: string }>('/api/license/me'),
+
+  activateLicense: (key: string) => {
+    invalidateCache('/api/library');
+    invalidateCache('/api/library/collections');
+    invalidateCache('/api/journeys');
+    return post<{ license: LicenseInfo; synced: boolean }>('/api/license/activate', { key });
+  },
+
+  exportWorkspace: () => get<WorkspaceBundle>('/api/workspace/export'),
+
+  importWorkspace: (bundle: WorkspaceBundle) => {
+    invalidateCache('/api/library');
+    invalidateCache('/api/library/collections');
+    invalidateCache('/api/journeys');
+    return post<{ collectionsImported: number; passagesImported: number; journeysImported: number }>(
+      '/api/workspace/import',
+      bundle
+    );
   },
 
   /**

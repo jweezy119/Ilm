@@ -523,3 +523,29 @@ model IndexingJob {
   @@index([type, status])
   @@map("indexing_jobs")
 }
+
+// ============================================================================
+// Monetization: Scholar Sync & Developer API Licenses
+// ============================================================================
+
+model License {
+  id              String    @id @default(cuid())
+  /// SHA-256 hex digest of the raw key (`ilm_sch_...` / `ilm_dev_...` / `ilm_inst_...`).
+  /// Raw keys are returned once at mint time and never stored in plaintext.
+  keyHash         String    @unique @map("key_hash")
+  keyPrefix       String    @map("key_prefix")
+  tier            String    @default("scholar") // scholar | developer | institution
+  email           String?
+  /// Canonical anonymous `ilm_uid` bound to this license for cross-device sync.
+  workspaceUserId String    @map("workspace_user_id")
+  status          String    @default("active") // active | revoked
+  rateLimitPerMin Int       @default(600) @map("rate_limit_per_min")
+  requestsUsed    Int       @default(0) @map("requests_used")
+  expiresAt       DateTime? @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([workspaceUserId])
+  @@index([status, tier])
+  @@map("licenses")
+}
