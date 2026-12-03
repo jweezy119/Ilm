@@ -14,6 +14,7 @@ import type { WidenedTerm, WidenedLabel } from './xlingual';
 import { classifySearchIntent, localIntent, expandQueryTheme, rerankForQuery, blendSearchScore, themeSearchTerms, significantTerms, type QueryExpansion, type ScoreSource } from './typesafe';
 import { matchesAnyReading } from '../lib/script-normalize';
 import { isPackStorageEnabled } from '../lib/pack-store';
+import { applyBrainBoost, getSignalBoosts, rememberQueryJudgments } from './brain';
 
 export { initializeOramaIndex };
 
@@ -177,11 +178,23 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
       })
     : candidates;
 
+  const verdict: CorpusVerdict = reranked?.verdict ?? 'unknown';
+  const rerankSource: ScoreSource = reranked?.source ?? 'derived';
+
+  // Fetch bounded, anonymized aggregate study-signal boosts for these candidates.
+  // Never overrides an `unaddressed` verdict and never saturates scores to 1.00.
+  const signalBoosts = await getSignalBoosts(
+    query.query,
+    ordered.map((c) => c.passage.passageKey)
+  );
+
   const results: SearchResult[] = ordered.map(({ passage, textScore }) => {
     const semanticScore = reranked?.relevance[passage.passageKey];
+    const baseScore = semanticScore === undefined ? textScore : blendSearchScore(semanticScore, textScore);
+    const boost = signalBoosts.get(passage.passageKey) ?? 0;
     return {
       passage,
-      score: semanticScore === undefined ? textScore : blendSearchScore(semanticScore, textScore),
+      score: applyBrainBoost(baseScore, boost, verdict),
       matchedFields: matchedFields(passage, query.query),
       highlights: buildHighlights(passage, query.query),
       intentConfidence: intent.confidence || undefined,
@@ -194,6 +207,20 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     };
   });
 
+  // Persist neural reranking judgments asynchronously into Central Brain memory.
+  if (reranked && (rerankSource === 'jev' || rerankSource === 'laya' || rerankSource === 'local')) {
+    void rememberQueryJudgments({
+      query: query.query,
+      verdict,
+      source: rerankSource,
+      passages: ordered.slice(0, 20).map(({ passage }) => ({
+        passageKey: passage.passageKey,
+        textId: passage.textId,
+        score: reranked.relevance[passage.passageKey] ?? 0,
+      })),
+    });
+  }
+
   return {
     results: results.slice(query.offset, query.offset + query.limit),
     total,
@@ -202,9 +229,9 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     suggestions: buildSuggestions(query.query, intent.intent),
     intent: intent.intent,
     intentSource: intent.source,
-    verdict: reranked?.verdict ?? 'unknown',
+    verdict,
     // Off the reply, so a fallback engine is reported as itself.
-    rerankSource: reranked?.source ?? 'derived',
+    rerankSource,
     expandedTheme: expansion.theme,
     widenedTerms: indexResult.widenedTerms ?? [],
     // Carried through from the retrieval layer so the UI can say when the

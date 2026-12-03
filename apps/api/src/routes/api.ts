@@ -96,6 +96,7 @@ import {
 } from '../services/licenses';
 import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
 import { handleMcpRequest, type JsonRpcRequest } from '../services/mcp';
+import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
 
 import { HttpError } from '../lib/errors';
 
@@ -374,6 +375,49 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
     return ok(await crossExamine(query));
   });
+
+  // ---------------------------------------------------------------- central brain
+  app.get('/api/brain/stats', async () => ok(await getBrainStats()));
+
+  app.post(
+    '/api/signals/interaction',
+    async (
+      request: FastifyRequest<{ Body: { query?: string; passageKey?: string; action?: string } }>,
+      reply: FastifyReply
+    ) => {
+      const query = (request.body?.query ?? '').trim();
+      const passageKey = (request.body?.passageKey ?? '').trim();
+      const action = request.body?.action;
+      if (query.length < 2 || !passageKey) {
+        return fail(reply, 400, 'INVALID_INPUT', 'query and passageKey are required');
+      }
+      if (action !== 'click' && action !== 'save' && action !== 'compare') {
+        return fail(reply, 400, 'INVALID_INPUT', 'action must be click, save, or compare');
+      }
+      await recordQuerySignal({ query, passageKey, action });
+      return ok({ recorded: true });
+    }
+  );
+
+  app.post(
+    '/api/signals/pair',
+    async (
+      request: FastifyRequest<{ Body: { sourceKey?: string; targetKey?: string; kind?: string } }>,
+      reply: FastifyReply
+    ) => {
+      const sourceKey = (request.body?.sourceKey ?? '').trim();
+      const targetKey = (request.body?.targetKey ?? '').trim();
+      const kind = request.body?.kind ?? 'compare';
+      if (!sourceKey || !targetKey || sourceKey === targetKey) {
+        return fail(reply, 400, 'INVALID_INPUT', 'Two distinct passage keys are required');
+      }
+      if (kind !== 'compare' && kind !== 'journey' && kind !== 'save') {
+        return fail(reply, 400, 'INVALID_INPUT', 'kind must be compare, journey, or save');
+      }
+      await recordCoStudyPair(sourceKey, targetKey, kind);
+      return ok({ recorded: true });
+    }
+  );
 
   app.get('/api/themes', async () => ok({ themes: await listThemes() }));
 
@@ -1143,7 +1187,17 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/compare', async (request: FastifyRequest, reply: FastifyReply) => {
     const body = parse(ComparisonRequestSchema, request.body);
     const result = await comparePassages(body);
-    return ok({ ...result, shareUrl: generateComparisonUrl(result.passages.map((p) => p.passageKey)) });
+    // Anonymously record co-studied pairs so the Central Brain learns which
+    // cross-corpus passages readers actually study side-by-side.
+    const keys = result.passages.map((p) => p.passageKey);
+    if (keys.length >= 2) {
+      for (let i = 0; i < keys.length; i += 1) {
+        for (let j = i + 1; j < keys.length; j += 1) {
+          void recordCoStudyPair(keys[i], keys[j], 'compare');
+        }
+      }
+    }
+    return ok({ ...result, shareUrl: generateComparisonUrl(keys) });
   });
 
   app.get(

@@ -11,6 +11,7 @@ import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } 
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
 import { LruCache } from '../lib/corpus-cache';
+import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
 const TEXT_IDS = TextIdSchema.options;
 const RERANK_LIMIT = 5;
@@ -48,9 +49,75 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
     return { ...res, query: query.trim() };
   }
 
+  // Check persistent Central Brain memory in Postgres so restarts never wipe
+  // previously judged cross-examinations.
+  const remembered = await recallQueryMemory(normalized, { requireNeural: true });
+  if (remembered && remembered.passages.length > 0) {
+    const hydrated = await getPassagesByKeys(remembered.passages.map((p) => p.passageKey));
+    const byKey = new Map(hydrated.map((p) => [p.passageKey, p]));
+    const rememberedByCorpus: Partial<CrossExaminationResponse['resultsByCorpus']> = {};
+
+    for (const textId of TEXT_IDS) {
+      const entries = remembered.passages
+        .filter((p) => p.textId === textId && byKey.has(p.passageKey))
+        .slice(0, RERANK_LIMIT);
+      if (entries.length === 0) continue;
+      rememberedByCorpus[textId] = {
+        verdict: remembered.corpusVerdicts[textId] ?? remembered.verdict ?? 'unknown',
+        passages: entries.map((e) => ({
+          passage: byKey.get(e.passageKey)!,
+          score: e.score,
+          matchedFields: [],
+          highlights: {},
+          widenedVia: undefined,
+          matchMode: 'exact' as const,
+        })),
+      };
+    }
+
+    if (Object.keys(rememberedByCorpus).length > 0) {
+      const response: CrossExaminationResponse = {
+        query: query.trim(),
+        resultsByCorpus: rememberedByCorpus as CrossExaminationResponse['resultsByCorpus'],
+        source: remembered.source,
+      };
+      crossExamineCache.set(normalized, response);
+      return response;
+    }
+  }
+
   const work = runCrossExamine(query.trim()).then((res) => {
     if (Object.keys(res.resultsByCorpus).length > 0) {
       crossExamineCache.set(normalized, res);
+
+      // Persist neural judgments asynchronously into the Central Brain.
+      const corpusVerdicts: Partial<Record<TextId, CorpusVerdict>> = {};
+      const allPassages: Array<{ passageKey: string; textId: string; score: number }> = [];
+      let overallVerdict: CorpusVerdict = 'unknown';
+
+      for (const textId of TEXT_IDS) {
+        const entry = res.resultsByCorpus[textId];
+        if (!entry) continue;
+        corpusVerdicts[textId] = entry.verdict;
+        if (entry.verdict === 'addressed') overallVerdict = 'addressed';
+        else if (entry.verdict === 'partial' && overallVerdict !== 'addressed') overallVerdict = 'partial';
+        else if (entry.verdict === 'unaddressed' && overallVerdict === 'unknown') overallVerdict = 'unaddressed';
+        for (const item of entry.passages) {
+          allPassages.push({
+            passageKey: item.passage.passageKey,
+            textId,
+            score: item.score,
+          });
+        }
+      }
+
+      void rememberQueryJudgments({
+        query: query.trim(),
+        verdict: overallVerdict,
+        corpusVerdicts,
+        source: res.source,
+        passages: allPassages,
+      });
     }
     return res;
   });

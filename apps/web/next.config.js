@@ -101,6 +101,8 @@ const nextConfig = {
       { source: '/api/library/:path*', destination: `${API_ORIGIN}/api/library/:path*` },
       { source: '/api/license/:path*', destination: `${API_ORIGIN}/api/license/:path*` },
       { source: '/api/workspace/:path*', destination: `${API_ORIGIN}/api/workspace/:path*` },
+      { source: '/api/brain/:path*', destination: `${API_ORIGIN}/api/brain/:path*` },
+      { source: '/api/signals/:path*', destination: `${API_ORIGIN}/api/signals/:path*` },
       { source: '/api/recommendations/:path*', destination: `${API_ORIGIN}/api/recommendations/:path*` },
       { source: '/api/compare/:path*', destination: `${API_ORIGIN}/api/compare/:path*` },
       { source: '/api/lexicon', destination: `${API_ORIGIN}/api/lexicon` },

@@ -9,6 +9,7 @@
     "start": "NODE_OPTIONS=--max-old-space-size=${API_HEAP_MB:-320} tsx src/index.ts",
     "start:local": "ILM_STORAGE=pack SEARCH_ENGINE=compact LOCAL_JUDGE_ENABLED=1 NODE_OPTIONS=--max-old-space-size=${API_HEAP_MB:-320} tsx src/index.ts",
     "laya:serve": "tsx scripts/laya-server.ts",
+    "brain:learn": "tsx scripts/run-brain-learner.ts",
     "pack": "tsx scripts/pack-corpus.ts",
     "hydrate": "tsx scripts/unpack-corpus.ts",
     "embed:quantized": "EMBEDDING_PROVIDER=local tsx scripts/embed.ts --export-quantized",

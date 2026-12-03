@@ -549,3 +549,82 @@ model License {
   @@index([status, tier])
   @@map("licenses")
 }
+
+// ============================================================================
+// Central Brain: Zero-Prose Persistent Semantic Memory & Study Signals
+// ============================================================================
+
+/// Permanently remembered natural-language query judgments (zero generated prose).
+/// Stores only normalized query text, corpus verdict, provenance source, and links
+/// to verbatim passages with calibrated numeric scores.
+model QueryMemory {
+  id              String   @id @default(cuid())
+  normalizedQuery String   @unique @map("normalized_query")
+  displayQuery    String   @map("display_query")
+  verdict         String   @default("unknown") // addressed | partial | unaddressed | unknown
+  source          String   @default("local") // jev | laya | local | derived
+  hitCount        Int      @default(1) @map("hit_count")
+  corpusVerdicts  Json     @default("{}") @map("corpus_verdicts") // { quran?: verdict, nt?: verdict, ... }
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  passages QueryPassageMemory[]
+
+  @@index([hitCount(sort: Desc)])
+  @@index([updatedAt(sort: Desc)])
+  @@map("query_memories")
+}
+
+/// Calibrated relevance score between a remembered query and a verbatim passage.
+model QueryPassageMemory {
+  id            String      @id @default(cuid())
+  queryMemoryId String      @map("query_memory_id")
+  queryMemory   QueryMemory @relation(fields: [queryMemoryId], references: [id], onDelete: Cascade)
+  passageKey    String      @map("passage_key")
+  textId        String      @map("text_id")
+  score         Float       @default(0)
+  source        String      @default("local")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  @@unique([queryMemoryId, passageKey])
+  @@index([queryMemoryId, score(sort: Desc)])
+  @@index([passageKey])
+  @@map("query_passage_memories")
+}
+
+/// Anonymized, aggregate reader interaction counters per (query, passage).
+/// Zero PII: no user IDs, no IPs, no session IDs. Used only as a bounded
+/// tie-breaker boost (<= 0.12) that never overrides an unaddressed verdict.
+model QueryPassageSignal {
+  id              String   @id @default(cuid())
+  normalizedQuery String   @map("normalized_query")
+  passageKey      String   @map("passage_key")
+  clickCount      Int      @default(0) @map("click_count")
+  saveCount       Int      @default(0) @map("save_count")
+  compareCount    Int      @default(0) @map("compare_count")
+  lastSignalAt    DateTime @default(now()) @map("last_signal_at")
+
+  @@unique([normalizedQuery, passageKey])
+  @@index([normalizedQuery])
+  @@index([passageKey])
+  @@map("query_passage_signals")
+}
+
+/// Anonymized, aggregate co-study counters between two canonicalized passage keys
+/// (sourcePassageKey < targetPassageKey). Feeds the background learner to evaluate
+/// cross-corpus PassageAffinity pairs without treating user co-study as a quotation.
+model PassagePairSignal {
+  id               String   @id @default(cuid())
+  sourcePassageKey String   @map("source_passage_key")
+  targetPassageKey String   @map("target_passage_key")
+  coCompareCount   Int      @default(0) @map("co_compare_count")
+  coJourneyCount   Int      @default(0) @map("co_journey_count")
+  coSaveCount      Int      @default(0) @map("co_save_count")
+  lastSignalAt     DateTime @default(now()) @map("last_signal_at")
+
+  @@unique([sourcePassageKey, targetPassageKey])
+  @@index([coCompareCount(sort: Desc)])
+  @@index([sourcePassageKey])
+  @@index([targetPassageKey])
+  @@map("passage_pair_signals")
+}
