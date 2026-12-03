@@ -157,3 +157,52 @@ export async function getSavedKeys(userId: string): Promise<string[]> {
   });
   return rows.map((r) => r.passageKey);
 }
+
+export interface LibraryCollection {
+  id: string;
+  name: string;
+  passageCount: number;
+  createdAt: string;
+}
+
+const MAX_COLLECTIONS = 50;
+
+export async function listCollections(userId: string): Promise<LibraryCollection[]> {
+  const rows = await prisma.collection.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'asc' },
+    take: MAX_COLLECTIONS,
+    include: { _count: { select: { passages: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    passageCount: r._count.passages,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function createCollection(userId: string, rawName: string): Promise<LibraryCollection> {
+  const name = rawName.trim().slice(0, 60);
+  if (!name) throw new Error('Collection name is required');
+  const existingCount = await prisma.collection.count({ where: { userId } });
+  if (existingCount >= MAX_COLLECTIONS) throw new Error('Maximum collections reached');
+
+  const row = await prisma.collection.upsert({
+    where: { userId_name: { userId, name } },
+    create: { userId, name },
+    update: {},
+    include: { _count: { select: { passages: true } } },
+  });
+  return {
+    id: row.id,
+    name: row.name,
+    passageCount: row._count.passages,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
+  const result = await prisma.collection.deleteMany({ where: { id: collectionId, userId } });
+  return result.count > 0;
+}

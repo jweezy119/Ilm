@@ -48,7 +48,18 @@ import { getPassageJourney, DEFAULT_PER_GROUP } from '../services/journey';
 import { getTopics } from '../services/topics';
 import { getCitationsForPassage } from '../services/citations';
 import { getRelatedPassages } from '../services/related';
-import { resolveIdentity, cookieOptions, getLibrary, getSavedKeys, savePassage, removePassage, LIBRARY_COOKIE } from '../services/library';
+import {
+  resolveIdentity,
+  cookieOptions,
+  getLibrary,
+  getSavedKeys,
+  savePassage,
+  removePassage,
+  listCollections,
+  createCollection,
+  deleteCollection,
+  LIBRARY_COOKIE,
+} from '../services/library';
 import { cached, corpusCache, catalogueCache } from '../lib/corpus-cache';
 import { repairStatus } from '../services/sefaria-repair';
 import {
@@ -591,6 +602,28 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const removed = await removePassage(userId, decodeURIComponent(request.params.passageKey));
     // Deleting something that is not there is the state the caller wanted, so
     // this is a success rather than a 404.
+    return ok({ removed });
+  });
+
+  app.get('/api/library/collections', async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    return ok({ collections: await listCollections(userId) });
+  });
+
+  app.post('/api/library/collections', async (request: FastifyRequest<{ Body: { name?: string } }>, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    const name = (request.body?.name ?? '').trim();
+    if (!name) return fail(reply, 400, 'INVALID_INPUT', 'Collection name is required');
+    try {
+      return ok({ collection: await createCollection(userId, name) });
+    } catch (error) {
+      return fail(reply, 400, 'INVALID_INPUT', error instanceof Error ? error.message : 'Could not create collection');
+    }
+  });
+
+  app.delete('/api/library/collections/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    const removed = await deleteCollection(userId, request.params.id);
     return ok({ removed });
   });
 

@@ -7,6 +7,7 @@ import type { FigureSummary } from '@ilm/shared';
 import { api } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { getTextChipClass } from '@/lib/utils';
+import { SupportBanner } from '@/components/SupportBanner';
 
 export function FiguresClient() {
   const [figures, setFigures] = useState<FigureSummary[] | null>(null);
@@ -84,6 +85,7 @@ export function FiguresClient() {
           ))}
         </div>
       ) : null}
+      <SupportBanner />
     </Page>
   );
 }

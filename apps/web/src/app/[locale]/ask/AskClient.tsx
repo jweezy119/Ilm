@@ -11,6 +11,7 @@ import {
   Copy,
   FileText,
   Loader2,
+  Printer,
   Scale,
   Search,
   Sparkles,
@@ -19,6 +20,7 @@ import type { CrossExaminationResponse, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareButton } from '@/components/ShareButton';
+import { SupportBanner } from '@/components/SupportBanner';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SaveButton } from '@/components/SaveButton';
@@ -159,6 +161,14 @@ function AskInner() {
               >
                 {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
                 {copiedMd ? 'Copied Markdown' : 'Markdown'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn btn-secondary print:hidden"
+              >
+                <Printer className="h-4 w-4" aria-hidden />
+                Print / PDF
               </button>
               <ShareButton url={shareUrl} title={`Cross-examine: ${result.query}`} />
             </div>
@@ -338,6 +348,7 @@ function AskInner() {
               ))}
             </div>
           )}
+          <SupportBanner />
         </div>
       ) : null}
     </Page>

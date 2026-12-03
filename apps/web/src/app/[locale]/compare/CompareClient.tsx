@@ -4,13 +4,14 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
-import { Scale, X, Loader2, AlertTriangle, Copy, Check as CheckIcon, Link2, FileText } from 'lucide-react';
+import { Scale, X, Loader2, AlertTriangle, Copy, Check as CheckIcon, Link2, FileText, Printer } from 'lucide-react';
 import type { Alignment, Passage } from '@ilm/shared';
 import { api, ApiError, type ComparisonResult } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareButton } from '@/components/ShareButton';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { AddToJourney } from '@/components/AddToJourney';
+import { SupportBanner } from '@/components/SupportBanner';
 import { comparisonToMarkdown } from '@/lib/share-export';
 import { useComparisonStore } from '@/store';
 import { segmentByPhrases } from '@/lib/highlighter';
@@ -105,6 +106,14 @@ function CompareInner() {
                   >
                     {copiedMd ? <CheckIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
                     {copiedMd ? 'Copied MD' : 'Markdown'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 px-3 py-1.5 text-sm hover:border-ink-500 dark:border-ink-700 print:hidden"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print / PDF
                   </button>
                 </>
               ) : null}

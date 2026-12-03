@@ -482,11 +482,32 @@ export const api = {
   /** Just the keys, for the save buttons. Much smaller than the hydrated list. */
   libraryKeys: () => get<{ keys: string[] }>('/api/library/keys'),
 
-  savePassage: (passageKey: string) =>
-    post<{ passageKey: string; saved: boolean }>('/api/library', { passageKey }),
+  savePassage: (passageKey: string, collectionId?: string | null) => {
+    invalidateCache('/api/library');
+    return post<{ passageKey: string; saved: boolean }>('/api/library', {
+      passageKey,
+      ...(collectionId !== undefined ? { collectionId } : {}),
+    });
+  },
 
-  unsavePassage: (passageKey: string) =>
-    del<{ removed: boolean }>(`/api/library/${encodeURIComponent(passageKey)}`),
+  unsavePassage: (passageKey: string) => {
+    invalidateCache('/api/library');
+    return del<{ removed: boolean }>(`/api/library/${encodeURIComponent(passageKey)}`);
+  },
+
+  collections: () =>
+    get<{ collections: Array<{ id: string; name: string; passageCount: number; createdAt: string }> }>('/api/library/collections'),
+
+  createCollection: (name: string) => {
+    invalidateCache('/api/library/collections');
+    return post<{ collection: { id: string; name: string; passageCount: number; createdAt: string } }>('/api/library/collections', { name });
+  },
+
+  deleteCollection: (id: string) => {
+    invalidateCache('/api/library/collections');
+    invalidateCache('/api/library');
+    return del<{ removed: boolean }>(`/api/library/collections/${encodeURIComponent(id)}`);
+  },
 
   /**
    * Everything on the site that relates to a passage, in one ranked list.
