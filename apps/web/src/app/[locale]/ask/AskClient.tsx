@@ -27,6 +27,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { AddToJourney } from '@/components/AddToJourney';
 import { useComparisonStore } from '@/store';
 import { crossExamineToMarkdown, pickTopCrossExamineKeys } from '@/lib/share-export';
+import { sendQuerySignal } from '@/lib/signals';
 import { cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
 const STARTER_QUESTIONS = [
@@ -311,7 +312,11 @@ function AskInner() {
                       return (
                         <li key={passage.passageKey} className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <Link href={href} className="font-medium text-accent hover:underline">
+                            <Link
+                              href={href}
+                              onClick={() => sendQuerySignal(result.query, passage.passageKey, 'click')}
+                              className="font-medium text-accent hover:underline"
+                            >
                               {passage.book} {passage.chapter}:{passage.verse}
                             </Link>
                             <div className="flex items-center gap-1.5">
@@ -320,7 +325,10 @@ function AskInner() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => toggle(passage)}
+                                onClick={() => {
+                                  if (!inTray) sendQuerySignal(result.query, passage.passageKey, 'compare');
+                                  toggle(passage);
+                                }}
                                 aria-pressed={inTray}
                                 title={inTray ? 'Remove from compare' : 'Add to compare'}
                                 className={cn(

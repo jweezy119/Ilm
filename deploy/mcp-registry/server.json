@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "name": "io.github.jweezy119/ilm-mcp",
+  "description": "Zero-prose sacred text grounding MCP server across 46,464 passages (Quran, Torah, Talmud, OT, NT, Enoch) with anti-hallucination citation verification, silence verdicts, chapter context windows, 11 shared figures, and 4-script lexicons.",
+  "status": "active",
+  "repository": {
+    "url": "https://github.com/jweezy119/Ilm",
+    "source": "github"
+  },
+  "version_detail": {
+    "version": "2.0.0"
+  },
+  "remotes": [
+    {
+      "transport_type": "streamable-http",
+      "url": "https://ilm-api.fly.dev/mcp"
+    }
+  ],
+  "packages": [
+    {
+      "registry_name": "npm",
+      "name": "ilm-mcp",
+      "version": "2.0.0",
+      "runtime_hint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environment_variables": [
+        {
+          "name": "ILM_API_KEY",
+          "description": "Optional Developer/Institutional API key for 1,200+ req/min (free tier works with 600 req/min and no key)",
+          "is_required": false,
+          "is_secret": true
+        }
+      ]
+    }
+  ]
+}

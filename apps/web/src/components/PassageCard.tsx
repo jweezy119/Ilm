@@ -11,6 +11,7 @@ import { highlightTerm } from '@/lib/highlight';
 import { useMediaQuery, FINE_POINTER_QUERY } from '@/lib/useMediaQuery';
 import { PASSAGE_DRAG_TYPE } from '@/components/CompareTray';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
+import { sendQuerySignal } from '@/lib/signals';
 
 export function PassageCard({
   passage,
@@ -63,7 +64,11 @@ export function PassageCard({
           score rendered underneath the button and was never seen. */}
       <header className="mb-1.5 flex items-baseline gap-2 ps-9">
         <span className={getTextChipClass(passage.textId)}>{getTextLabel(passage.textId, true)}</span>
-        <Link href={href} className="ref truncate transition-colors hover:text-accent hover:underline">
+        <Link
+          href={href}
+          onClick={() => sendQuerySignal(query, passage.passageKey, 'click')}
+          className="ref truncate transition-colors hover:text-accent hover:underline"
+        >
           {passage.book} {passage.chapter}:{passage.verse}
         </Link>
         {/* No percentage when the model decided the order.
@@ -184,7 +189,10 @@ export function SearchResultCard({
       score={result.score}
       query={query}
       inComparison={inComparison}
-      onToggleCompare={onToggleCompare}
+      onToggleCompare={(p) => {
+        if (!inComparison) sendQuerySignal(query, p.passageKey, 'compare');
+        onToggleCompare(p);
+      }}
       matchedIn={result.matchedFields}
       // Forwarded so the card can tell whether the number it is about to show is
       // the one that ordered the list. Dropping these made every row look like a

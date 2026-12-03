@@ -1,0 +1,22 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      ilmApiKey:
+        type: string
+        title: Ilm API Key (Optional)
+        description: Optional Developer/Institutional API key (600 req/min free without a key)
+      ilmMcpUrl:
+        type: string
+        title: Ilm MCP Endpoint
+        default: https://ilm-api.fly.dev/mcp
+  commandFunction: |-
+    (config) => ({
+      command: 'node',
+      args: ['packages/ilm-mcp/bin/ilm-mcp.mjs'],
+      env: {
+        ILM_MCP_URL: config.ilmMcpUrl || 'https://ilm-api.fly.dev/mcp',
+        ...(config.ilmApiKey ? { ILM_API_KEY: config.ilmApiKey } : {})
+      }
+    })

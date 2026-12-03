@@ -1,0 +1,35 @@
+{
+  "name": "ilm-mcp",
+  "version": "2.0.0",
+  "description": "Zero-prose sacred text grounding MCP server (Quran, Torah, Talmud, OT, NT, Enoch) — 9 tools including anti-hallucination citation verification, ilm:// resources, and 4 scholarly prompts.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "ilm-mcp": "./bin/ilm-mcp.mjs"
+  },
+  "files": [
+    "bin/ilm-mcp.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "scripture",
+    "quran",
+    "bible",
+    "torah",
+    "talmud",
+    "citation-verification",
+    "fact-checking",
+    "ai-agents"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jweezy119/Ilm.git",
+    "directory": "packages/ilm-mcp"
+  },
+  "homepage": "https://ilm-web.fly.dev/en/developers"
+}
