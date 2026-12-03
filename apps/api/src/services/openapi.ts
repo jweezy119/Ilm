@@ -12,11 +12,18 @@ export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 > (jev | laya | local | derived | ngram).
 
 ## Machine-Readable Endpoints
-- Hosted MCP Server (Streamable HTTP JSON-RPC 2.0): https://ilm-api.fly.dev/mcp (also https://ilm-web.fly.dev/mcp)
+- Hosted MCP Server (Streamable HTTP JSON-RPC 2.0 + Batching): https://ilm-api.fly.dev/mcp (also https://ilm-web.fly.dev/mcp)
+- MCP Server Card: https://ilm-api.fly.dev/.well-known/mcp.json (also https://ilm-web.fly.dev/.well-known/mcp.json)
 - OpenAPI 3.1 Spec: https://ilm-api.fly.dev/openapi.json (also https://ilm-web.fly.dev/openapi.json)
+- Central Brain Telemetry (zero-prose memory stats): https://ilm-api.fly.dev/api/brain/stats
 - Health & Judge Telemetry: https://ilm-api.fly.dev/health
 - Developer Docs & Key Tester: https://ilm-web.fly.dev/en/developers
 - Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
+
+## MCP Capabilities (v2.0.0)
+- 9 Read-Only Annotated Tools: ilm_search_passages, ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)
+- Direct Resources & Templates: ilm://corpora, ilm://brain/stats, ilm://figures, ilm://passage/{passageKey}, ilm://figure/{slug}, ilm://lexicon/{word}
+- 4 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, trace_semitic_root, compare_shared_figure
 
 ## Canonical Passage Key Grammar
 Every passage is addressed as \`textId:book:chapter:verse\`:

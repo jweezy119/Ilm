@@ -78,13 +78,17 @@ export function DevelopersClient() {
               </div>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-              Connect Claude, Cursor, Windsurf, OpenAI Agents, or any MCP client directly to Ilm&rsquo;s Streamable HTTP MCP server for grounded, zero-hallucination citations across 6 corpora. Exposes 6 tools:{' '}
+              Connect Claude, Cursor, Windsurf, OpenAI Agents, or any MCP client directly to Ilm&rsquo;s Streamable HTTP MCP v2 server (<code className="font-mono">/.well-known/mcp.json</code>) for grounded, zero-hallucination citations across 6 corpora. Exposes 9 read-only annotated tools:{' '}
               <code className="font-mono">ilm_search_passages</code>,{' '}
               <code className="font-mono">ilm_cross_examine_corpora</code>,{' '}
               <code className="font-mono">ilm_compare_passages</code>,{' '}
               <code className="font-mono">ilm_get_passage</code>,{' '}
-              <code className="font-mono">ilm_lookup_lexicon</code>, and{' '}
-              <code className="font-mono">ilm_get_figure</code>.
+              <code className="font-mono">ilm_lookup_lexicon</code>,{' '}
+              <code className="font-mono">ilm_get_figure</code>,{' '}
+              <code className="font-mono">ilm_verify_citation</code> (anti-hallucination fact-checker),{' '}
+              <code className="font-mono">ilm_get_chapter_context</code> (±N verse window), and{' '}
+              <code className="font-mono">ilm_find_related_passages</code> — plus{' '}
+              <code className="font-mono">ilm://</code> Resources and 4 scholarly Prompts.
             </p>
             <pre className="mt-3 overflow-x-auto rounded-xl bg-bg p-3.5 font-mono text-xs leading-relaxed text-fg">
               <code>{`{

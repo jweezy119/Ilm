@@ -1,17 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { handleMcpRequest, MCP_PROTOCOL_VERSION, MCP_TOOLS } from '../src/services/mcp';
+import {
+  buildMcpServerCard,
+  compareClaimedQuote,
+  handleMcpPayload,
+  handleMcpRequest,
+  MCP_PROMPTS,
+  MCP_PROTOCOL_VERSION,
+  MCP_RESOURCES,
+  MCP_RESOURCE_TEMPLATES,
+  MCP_TOOLS,
+  normalizeQuoteText,
+} from '../src/services/mcp';
 import { buildOpenApiSpec, LLMS_TXT } from '../src/services/openapi';
 
-describe('MCP JSON-RPC 2.0 handler', () => {
-  it('responds to initialize with protocol version and tool capability', async () => {
+describe('MCP v2 JSON-RPC 2.0 handler', () => {
+  it('responds to initialize with tools, resources, prompts capabilities and instructions', async () => {
     const res = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     expect(res?.jsonrpc).toBe('2.0');
     expect(res?.id).toBe(1);
     expect(res?.result).toMatchObject({
       protocolVersion: MCP_PROTOCOL_VERSION,
-      capabilities: { tools: {} },
-      serverInfo: { name: 'ilm-mcp' },
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { subscribe: false, listChanged: false },
+        prompts: { listChanged: false },
+      },
+      serverInfo: { name: 'ilm-mcp', version: '2.0.0' },
     });
+    expect((res?.result as { instructions?: string }).instructions).toContain('ilm_verify_citation');
   });
 
   it('responds to ping and ignores notifications', async () => {
@@ -22,7 +38,7 @@ describe('MCP JSON-RPC 2.0 handler', () => {
     expect(notif).toBeNull();
   });
 
-  it('lists all 6 grounded primary-source tools', async () => {
+  it('lists all 9 grounded primary-source tools with readOnly annotations', async () => {
     const res = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (res?.result as { tools: typeof MCP_TOOLS }).tools;
     expect(tools.map((t) => t.name)).toEqual([
@@ -32,7 +48,69 @@ describe('MCP JSON-RPC 2.0 handler', () => {
       'ilm_get_passage',
       'ilm_lookup_lexicon',
       'ilm_get_figure',
+      'ilm_verify_citation',
+      'ilm_get_chapter_context',
+      'ilm_find_related_passages',
     ]);
+    for (const tool of tools) {
+      expect(tool.annotations.readOnlyHint).toBe(true);
+      expect(tool.annotations.destructiveHint).toBe(false);
+      expect(tool.annotations.idempotentHint).toBe(true);
+      expect(tool.annotations.openWorldHint).toBe(false);
+    }
+  });
+
+  it('lists static ilm:// resources and URI templates', async () => {
+    const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
+    const resources = (listRes?.result as { resources: typeof MCP_RESOURCES }).resources;
+    expect(resources.map((r) => r.uri)).toEqual(['ilm://corpora', 'ilm://brain/stats', 'ilm://figures']);
+
+    const tmplRes = await handleMcpRequest({ jsonrpc: '2.0', id: 11, method: 'resources/templates/list' });
+    const templates = (tmplRes?.result as { resourceTemplates: typeof MCP_RESOURCE_TEMPLATES }).resourceTemplates;
+    expect(templates.map((t) => t.uriTemplate)).toEqual([
+      'ilm://passage/{passageKey}',
+      'ilm://figure/{slug}',
+      'ilm://lexicon/{word}',
+    ]);
+  });
+
+  it('lists and renders all 4 scholarly prompts', async () => {
+    const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 20, method: 'prompts/list' });
+    const prompts = (listRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
+    expect(prompts.map((p) => p.name)).toEqual([
+      'cross_examine_topic',
+      'verify_scripture_claims',
+      'trace_semitic_root',
+      'compare_shared_figure',
+    ]);
+
+    const rendered = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 21,
+      method: 'prompts/get',
+      params: { name: 'cross_examine_topic', arguments: { topic: 'forgiveness of enemies' } },
+    });
+    const text = (rendered?.result as { messages: Array<{ content: { text: string } }> }).messages[0].content.text;
+    expect(text).toContain('ilm_cross_examine_corpora');
+    expect(text).toContain('unaddressed');
+
+    const missingArg = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'prompts/get',
+      params: { name: 'cross_examine_topic', arguments: {} },
+    });
+    expect(missingArg?.error?.code).toBe(-32602);
+  });
+
+  it('supports JSON-RPC 2.0 batch arrays and omits notifications from batch responses', async () => {
+    const batch = await handleMcpPayload([
+      { jsonrpc: '2.0', id: 'b1', method: 'ping' },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 'b2', method: 'prompts/list' },
+    ]);
+    expect(Array.isArray(batch)).toBe(true);
+    expect((batch as Array<{ id: string }>).map((r) => r.id)).toEqual(['b1', 'b2']);
   });
 
   it('returns clean JSON-RPC errors for unknown methods and unknown tools', async () => {
@@ -46,6 +124,41 @@ describe('MCP JSON-RPC 2.0 handler', () => {
       params: { name: 'nonexistent_tool', arguments: {} },
     });
     expect(badTool?.error?.code).toBe(-32602);
+  });
+
+  it('emits a valid /.well-known/mcp.json Server Card', () => {
+    const card = buildMcpServerCard('https://ilm-api.fly.dev');
+    expect(card.name).toBe('ilm-mcp');
+    expect(card.version).toBe('2.0.0');
+    expect(card.zeroProse).toBe(true);
+    expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
+    expect(card.capabilities.tools).toHaveLength(9);
+    expect(card.capabilities.prompts).toHaveLength(4);
+  });
+});
+
+describe('Anti-hallucination quote verification', () => {
+  const candidates = [
+    {
+      name: 'Sahih International',
+      text: 'Allah - there is no deity except Him, the Ever-Living, the Sustainer of all existence.',
+    },
+  ];
+
+  it('verifies exact verbatim quotes despite punctuation or casing differences', () => {
+    expect(normalizeQuoteText('Ever-Living, the Sustainer!')).toBe('ever living the sustainer');
+    const res = compareClaimedQuote('there is no deity except Him, the Ever-Living', candidates);
+    expect(res.verdict).toBe('verified_exact');
+    expect(res.substringMatch).toBe(true);
+  });
+
+  it('classifies partial semantic paraphrases and flags hallucinated mismatches', () => {
+    const paraphrase = compareClaimedQuote('no deity except Him ever living sustainer', candidates);
+    expect(paraphrase.verdict).toBe('verified_exact');
+
+    const mismatch = compareClaimedQuote('blessed are the peacemakers for they shall inherit the earth', candidates);
+    expect(mismatch.verdict).toBe('mismatch');
+    expect(mismatch.tokenOverlap).toBeLessThan(0.2);
   });
 });
 
@@ -70,8 +183,10 @@ describe('OpenAPI 3.1 & llms.txt', () => {
     );
   });
 
-  it('documents MCP, OpenAPI, and passageKey grammar in llms.txt', () => {
+  it('documents MCP v2, Server Card, OpenAPI, and passageKey grammar in llms.txt', () => {
     expect(LLMS_TXT).toContain('/mcp');
+    expect(LLMS_TXT).toContain('/.well-known/mcp.json');
+    expect(LLMS_TXT).toContain('ilm_verify_citation');
     expect(LLMS_TXT).toContain('/openapi.json');
     expect(LLMS_TXT).toContain('quran:2:1:255');
   });

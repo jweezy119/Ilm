@@ -109,6 +109,7 @@ const nextConfig = {
       { source: '/api/tts', destination: `${API_ORIGIN}/api/tts` },
       { source: '/api/users/:path*', destination: `${API_ORIGIN}/api/users/:path*` },
       { source: '/mcp', destination: `${API_ORIGIN}/mcp` },
+      { source: '/.well-known/mcp.json', destination: `${API_ORIGIN}/.well-known/mcp.json` },
       { source: '/openapi.json', destination: `${API_ORIGIN}/openapi.json` },
       { source: '/health', destination: `${API_ORIGIN}/health` },
     ];

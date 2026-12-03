@@ -95,7 +95,7 @@ import {
   importWorkspace,
 } from '../services/licenses';
 import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
-import { handleMcpRequest, type JsonRpcRequest } from '../services/mcp';
+import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
 
 import { HttpError } from '../lib/errors';
@@ -786,9 +786,22 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return buildOpenApiSpec();
   });
 
-  app.post('/mcp', async (request: FastifyRequest<{ Body: JsonRpcRequest }>, reply: FastifyReply) => {
-    const body = (request.body ?? {}) as JsonRpcRequest;
-    const response = await handleMcpRequest(body);
+  app.get('/.well-known/mcp.json', async (_request, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return buildMcpServerCard();
+  });
+
+  app.get('/mcp', async (_request, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return buildMcpServerCard();
+  });
+
+  app.delete('/mcp', async (_request, reply: FastifyReply) => {
+    return reply.status(204).send();
+  });
+
+  app.post('/mcp', async (request: FastifyRequest, reply: FastifyReply) => {
+    const response = await handleMcpPayload(request.body ?? {});
     if (response === null) {
       return reply.status(202).send();
     }

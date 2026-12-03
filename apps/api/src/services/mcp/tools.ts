@@ -1,0 +1,399 @@
+/**
+ * MCP Tools Registry & Executor (9 Grounded, Zero-Prose Primary-Source Tools)
+ *
+ * Every tool carries MCP safety annotations (`readOnlyHint: true`,
+ * `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`)
+ * so IDEs and desktop clients can auto-approve read-only lookups safely, and
+ * emits both `content` (text) and `structuredContent` (typed JSON).
+ */
+
+import { TextIdSchema, type TextId } from '@ilm/shared';
+import { searchPassages } from '../search';
+import { crossExamine } from '../cross-examine';
+import { comparePassages } from '../comparison';
+import {
+  getCrossReferences,
+  getPassageByKey,
+  getPassagesByChapter,
+  resolvePassage,
+} from '../passage';
+import { lookupWord } from '../lexicon';
+import { getFigure, listFigures } from '../figures';
+import { recordCoStudyPair } from '../brain';
+import { verifyCitation } from './verify-citation';
+
+export interface McpToolAnnotations {
+  title?: string;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+export interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: McpToolAnnotations;
+}
+
+const READ_ONLY_ANNOTATIONS = (title: string): McpToolAnnotations => ({
+  title,
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+});
+
+export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'ilm_search_passages',
+    description:
+      'Search 46,464 primary-source passages across Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, and Enoch. Returns ranked passages, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Zero generated commentary.',
+    annotations: READ_ONLY_ANNOTATIONS('Search Sacred Passages'),
+    inputSchema: {
+      type: 'object',
+      required: ['query'],
+      properties: {
+        query: { type: 'string', description: 'Search phrase or concept (English, Arabic, Hebrew, or Greek)' },
+        texts: {
+          type: 'array',
+          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'] },
+          description: 'Optional list of corpora to filter by',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
+        semantic: { type: 'boolean', default: true },
+      },
+    },
+  },
+  {
+    name: 'ilm_cross_examine_corpora',
+    description:
+      'Ask a single question across all six sacred corpora simultaneously and receive a per-corpus verdict matrix (addressed | partial | unaddressed | unknown) with top primary-source passages and explicit provenance.',
+    annotations: READ_ONLY_ANNOTATIONS('Cross-Examine Six Corpora'),
+    inputSchema: {
+      type: 'object',
+      required: ['query'],
+      properties: {
+        query: { type: 'string', description: 'Question or topic to cross-examine across corpora' },
+      },
+    },
+  },
+  {
+    name: 'ilm_compare_passages',
+    description:
+      'Compare 2–8 sacred passages side by side using canonical passageKeys (e.g. ["torah:Genesis:1:3", "nt:John:1:4", "quran:24:1:35"]). Returns full primary texts, pairwise alignments, verbatim shared phrases, and provenance.',
+    annotations: READ_ONLY_ANNOTATIONS('Compare Passages Side-by-Side'),
+    inputSchema: {
+      type: 'object',
+      required: ['passageKeys'],
+      properties: {
+        passageKeys: {
+          type: 'array',
+          minItems: 2,
+          maxItems: 8,
+          items: { type: 'string' },
+          description: 'Canonical keys in textId:book:chapter:verse format',
+        },
+      },
+    },
+  },
+  {
+    name: 'ilm_get_passage',
+    description:
+      'Fetch an exact primary-source passage by canonical passageKey (e.g. "quran:2:1:255", "torah:Genesis:1:1", "nt:John:1:1") or human citation (e.g. "Quran 2:255", "John 3:16") with original script, translations, and scored themes.',
+    annotations: READ_ONLY_ANNOTATIONS('Get Verbatim Passage'),
+    inputSchema: {
+      type: 'object',
+      required: ['passageKey'],
+      properties: {
+        passageKey: {
+          type: 'string',
+          description: 'Canonical passageKey (textId:book:chapter:verse) or human citation (e.g. "Quran 2:255")',
+        },
+      },
+    },
+  },
+  {
+    name: 'ilm_lookup_lexicon',
+    description:
+      'Look up published reference dictionary definitions for a word in Hebrew, Aramaic (Sefaria BDB/Jastrow/Klein/Strong), Arabic (Wiktionary), Greek (Wiktionary), or English (Wiktionary + 1611 KJV classical senses), plus attested Semitic trilateral root cognates.',
+    annotations: READ_ONLY_ANNOTATIONS('Lookup Multi-Script Lexicon'),
+    inputSchema: {
+      type: 'object',
+      required: ['word'],
+      properties: {
+        word: { type: 'string', description: 'Single word in Hebrew, Aramaic, Arabic, Greek, or English' },
+      },
+    },
+  },
+  {
+    name: 'ilm_get_figure',
+    description:
+      'Retrieve cross-tradition mentions, original script surface forms, textual basis citations, and homograph exclusion notes for one of the 11 tracked shared figures (abraham, adam, david, enoch, gabriel, jesus, joseph, mary, moses, noah, solomon). Omit slug to list all figures.',
+    annotations: READ_ONLY_ANNOTATIONS('Get Shared Figure Across Traditions'),
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'Optional figure slug (e.g. "abraham", "moses", "jesus")' },
+        limit: { type: 'integer', minimum: 1, maximum: 10, default: 4 },
+      },
+    },
+  },
+  {
+    name: 'ilm_verify_citation',
+    description:
+      'Anti-hallucination scripture fact-checker. Resolves a canonical passageKey or human citation (e.g. "Quran 2:255", "Matthew 5:44", "Genesis 1:1") and verifies an optional claimedQuote against the real verbatim primary text, returning verified_exact | verified_paraphrase | mismatch | citation_verified_no_quote | citation_not_found with token overlap ratio.',
+    annotations: READ_ONLY_ANNOTATIONS('Verify Scripture Citation & Quote'),
+    inputSchema: {
+      type: 'object',
+      required: ['citation'],
+      properties: {
+        citation: {
+          type: 'string',
+          description: 'Human citation (e.g. "Quran 2:255", "John 3:16") or canonical passageKey',
+        },
+        claimedQuote: {
+          type: 'string',
+          description: 'Optional quoted or paraphrased text to verify against the primary-source passage',
+        },
+      },
+    },
+  },
+  {
+    name: 'ilm_get_chapter_context',
+    description:
+      'Anti-cherry-picking context window. Fetches ±N surrounding verses (default 2, max 5) around any passage so agents never quote a verse out of its immediate literary context.',
+    annotations: READ_ONLY_ANNOTATIONS('Get Surrounding Verse Context'),
+    inputSchema: {
+      type: 'object',
+      required: ['passageKey'],
+      properties: {
+        passageKey: {
+          type: 'string',
+          description: 'Canonical passageKey or human citation for the focal verse',
+        },
+        window: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 5,
+          default: 2,
+          description: 'Number of verses before and after the focal verse to include (1–5)',
+        },
+      },
+    },
+  },
+  {
+    name: 'ilm_find_related_passages',
+    description:
+      'Traverse Ilm’s cross-corpus relation graph from any passage to retrieve its strongest stored cross-references (quotations, allusions, thematic/linguistic/narrative parallels) with edge strength and provenance.',
+    annotations: READ_ONLY_ANNOTATIONS('Find Related Cross-Corpus Passages'),
+    inputSchema: {
+      type: 'object',
+      required: ['passageKey'],
+      properties: {
+        passageKey: {
+          type: 'string',
+          description: 'Canonical passageKey or human citation of the source passage',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
+      },
+    },
+  },
+];
+
+function toolResult(data: Record<string, unknown>, isError = false) {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+    structuredContent: data,
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+export async function executeTool(name: string, args: Record<string, unknown>) {
+  switch (name) {
+    case 'ilm_search_passages': {
+      const query = String(args.query ?? '').trim();
+      if (!query) return toolResult({ error: 'query is required' }, true);
+      const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8) || 8));
+      const semantic = args.semantic !== false;
+      const texts = Array.isArray(args.texts)
+        ? args.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success)
+        : undefined;
+      const res = await searchPassages({
+        query,
+        limit,
+        offset: 0,
+        includeScores: true,
+        semantic,
+        expand: true,
+        ...(texts && texts.length > 0 ? { filters: { texts } } : {}),
+      });
+      return toolResult({
+        query: res.query.query,
+        verdict: res.verdict,
+        rerankSource: res.rerankSource,
+        total: res.total,
+        results: res.results.map((r) => ({
+          passageKey: r.passage.passageKey,
+          textId: r.passage.textId,
+          reference: `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`,
+          score: r.score,
+          originalText: r.passage.originalText,
+          translation: r.passage.translation,
+        })),
+      });
+    }
+
+    case 'ilm_cross_examine_corpora': {
+      const query = String(args.query ?? '').trim();
+      if (query.length < 2) return toolResult({ error: 'query must be at least 2 characters' }, true);
+      const res = await crossExamine(query);
+      const summary = Object.fromEntries(
+        Object.entries(res.resultsByCorpus).map(([textId, c]) => [
+          textId,
+          {
+            verdict: c.verdict,
+            topPassages: c.passages.slice(0, 3).map((p) => ({
+              passageKey: p.passage.passageKey,
+              reference: `${p.passage.book} ${p.passage.chapter}:${p.passage.verse}`,
+              score: p.score,
+              translation: p.passage.translation,
+            })),
+          },
+        ])
+      );
+      return toolResult({ query: res.query, source: res.source, corpora: summary });
+    }
+
+    case 'ilm_compare_passages': {
+      const keys = Array.isArray(args.passageKeys)
+        ? args.passageKeys.map(String).map((k) => k.trim()).filter(Boolean)
+        : [];
+      if (keys.length < 2 || keys.length > 8) {
+        return toolResult({ error: 'passageKeys must contain between 2 and 8 canonical passage keys' }, true);
+      }
+      const res = await comparePassages({
+        passageIds: keys,
+        options: {
+          includeAlignments: true,
+          includeThemes: true,
+          includeCrossRefs: false,
+          syncScrolling: false,
+        },
+      });
+      // Feed anonymized co-study signal back into the Central Brain.
+      const resolvedKeys = res.passages.map((p) => p.passageKey);
+      for (let i = 0; i < resolvedKeys.length; i += 1) {
+        for (let j = i + 1; j < resolvedKeys.length; j += 1) {
+          void recordCoStudyPair(resolvedKeys[i], resolvedKeys[j], 'compare');
+        }
+      }
+      return toolResult({
+        passages: res.passages.map((p) => ({
+          passageKey: p.passageKey,
+          textId: p.textId,
+          reference: `${p.book} ${p.chapter}:${p.verse}`,
+          originalText: p.originalText,
+          translation: p.translation,
+        })),
+        alignments: res.alignments,
+        sharedThemes: res.sharedThemes,
+      });
+    }
+
+    case 'ilm_get_passage': {
+      const key = String(args.passageKey ?? '').trim();
+      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      const passage = (await getPassageByKey(key)) ?? (await resolvePassage(key));
+      if (!passage) return toolResult({ error: `Passage not found: ${key}` }, true);
+      return toolResult(passage as unknown as Record<string, unknown>);
+    }
+
+    case 'ilm_lookup_lexicon': {
+      const word = String(args.word ?? '').trim();
+      if (!word) return toolResult({ error: 'word is required' }, true);
+      const entry = await lookupWord(word);
+      return toolResult(entry as unknown as Record<string, unknown>);
+    }
+
+    case 'ilm_get_figure': {
+      const slug = typeof args.slug === 'string' ? args.slug.trim().toLowerCase() : '';
+      if (!slug) {
+        return toolResult({ figures: await listFigures() });
+      }
+      const limit = Math.min(10, Math.max(1, Number(args.limit ?? 4) || 4));
+      const figure = await getFigure(slug, limit);
+      if (!figure) return toolResult({ error: `Figure not found: ${slug}` }, true);
+      return toolResult(figure as unknown as Record<string, unknown>);
+    }
+
+    case 'ilm_verify_citation': {
+      const citation = String(args.citation ?? '').trim();
+      if (!citation) return toolResult({ error: 'citation is required' }, true);
+      const claimedQuote = typeof args.claimedQuote === 'string' ? args.claimedQuote : undefined;
+      const verified = await verifyCitation(citation, claimedQuote);
+      return toolResult(verified as unknown as Record<string, unknown>);
+    }
+
+    case 'ilm_get_chapter_context': {
+      const key = String(args.passageKey ?? '').trim();
+      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      const windowSize = Math.min(5, Math.max(1, Number(args.window ?? 2) || 2));
+      const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
+      if (!focal) return toolResult({ error: `Passage not found: ${key}` }, true);
+
+      const chapterPassages = await getPassagesByChapter(focal.textId, focal.book, focal.chapter);
+      const focalIdx = chapterPassages.findIndex((p) => p.passageKey === focal.passageKey);
+      const slice =
+        focalIdx >= 0
+          ? chapterPassages.slice(Math.max(0, focalIdx - windowSize), Math.min(chapterPassages.length, focalIdx + windowSize + 1))
+          : [focal];
+
+      return toolResult({
+        focalPassageKey: focal.passageKey,
+        textId: focal.textId,
+        book: focal.book,
+        chapter: focal.chapter,
+        window: windowSize,
+        verses: slice.map((p) => ({
+          passageKey: p.passageKey,
+          verse: p.verse,
+          isFocal: p.passageKey === focal.passageKey,
+          originalText: p.originalText,
+          translation: p.translation,
+        })),
+      });
+    }
+
+    case 'ilm_find_related_passages': {
+      const key = String(args.passageKey ?? '').trim();
+      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8) || 8));
+      const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
+      if (!focal) return toolResult({ error: `Passage not found: ${key}` }, true);
+
+      const refs = await getCrossReferences(focal.id, limit);
+      return toolResult({
+        sourcePassageKey: focal.passageKey,
+        reference: `${focal.book} ${focal.chapter}:${focal.verse}`,
+        totalRelated: refs.length,
+        related: refs.map((r) => {
+          const other = r.sourcePassageId === focal.id ? r.targetPassage : r.sourcePassage;
+          return {
+            passageKey: other.passageKey,
+            textId: other.textId,
+            reference: `${other.bookSlug} ${other.chapterNum}:${other.verseNum}`,
+            type: r.type,
+            strength: r.strength,
+            detectedBy: r.detectedBy,
+            translation: other.primaryTranslation,
+          };
+        }),
+      });
+    }
+
+    default:
+      return null;
+  }
+}
