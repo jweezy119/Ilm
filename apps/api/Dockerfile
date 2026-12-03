@@ -3,8 +3,13 @@
 # The workspace must be visible because the API runs from source via tsx and
 # imports the built output of @ilm/shared.
 
-FROM node:20-alpine AS base
-RUN apk add --no-cache libc6-compat openssl
+# Uses Debian glibc (`node:20-slim`) rather than Alpine (musl) so native
+# `onnxruntime-node` binaries required by `@xenova/transformers` load without
+# crashing on musl (`Ort::Exception` / SIGABRT).
+FROM node:20-slim AS base
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # ---------------------------------------------------------------- dependencies
@@ -30,8 +35,8 @@ FROM base AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
-RUN addgroup --system --gid 1001 nodejs \
- && adduser --system --uid 1001 ilm
+RUN groupadd --system --gid 1001 nodejs \
+ && useradd --system --uid 1001 --gid nodejs --create-home ilm
 
 COPY --from=builder --chown=ilm:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=ilm:nodejs /app/package.json ./package.json
@@ -44,11 +49,11 @@ COPY --from=builder --chown=ilm:nodejs /app/apps/api ./apps/api
 # /app, so this is /app/data — not /app/apps/api/data. Without it the index
 # builds in memory and then logs `EACCES: permission denied, mkdir '/app/data'`
 # on every boot.
-RUN mkdir -p /app/apps/api/data /app/data && chown -R ilm:nodejs /app/apps/api/data /app/data
+RUN mkdir -p /app/apps/api/data /app/data /app/data/models && chown -R ilm:nodejs /app/apps/api/data /app/data
 
 USER ilm
 EXPOSE 4000
-ENV PORT=4000 HOST=0.0.0.0
+ENV PORT=4000 HOST=0.0.0.0 LOCAL_MODEL_CACHE_DIR=/app/data/models
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s \
   CMD node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
