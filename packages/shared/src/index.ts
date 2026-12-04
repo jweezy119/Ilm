@@ -1004,7 +1004,7 @@ export type PassageKey = `${TextId}:${string}:${number}:${number}`;
 export const PassageKeySchema = z
   .string()
   .regex(
-    /^(quran|talmud|torah|ot|nt):[^:]+:\d+:\d+$/,
+    /^(quran|talmud|torah|ot|nt|bukhari|muslim|enoch|gita|dhammapada|tao):[^:]+:\d+:\d+$/,
     'Passage keys look like textId:book:chapter:verse, e.g. quran:2:1:255 or nt:john:3:16'
   );
 
