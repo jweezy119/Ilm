@@ -30,6 +30,8 @@ import {
 } from '@/lib/journey-gamification';
 import { passageReference } from '@/lib/passage-ref';
 import { cn, getTextLabel } from '@/lib/utils';
+import { LookupableText } from '@/components/LexiconPanel';
+import { PassageContextDrawer } from '@/components/PassageContextDrawer';
 import { useGamificationStore } from '@/store';
 
 const CORPUS_DOT: Record<string, string> = {
@@ -489,13 +491,25 @@ export function JourneyWalkMode({
         </div>
 
         {activeNode.originalText ? (
-          <p dir="auto" className="mt-4 text-xl leading-loose text-fg">
-            {activeNode.originalText}
-          </p>
+          <LookupableText
+            text={activeNode.originalText}
+            dir={activeNode.textId === 'quran' || activeNode.textId === 'torah' || activeNode.textId === 'talmud' || activeNode.textId === 'ot' ? 'rtl' : 'ltr'}
+            className="mt-4 text-xl leading-loose text-fg"
+          />
         ) : null}
 
         {activeNode.preview ? (
-          <p className="mt-3 text-[15px] leading-relaxed text-fg-muted">{activeNode.preview}</p>
+          <LookupableText
+            text={activeNode.preview}
+            subtle
+            className="mt-3 text-[15px] leading-relaxed text-fg-muted"
+          />
+        ) : null}
+
+        {!activeNode.missing ? (
+          <div className="mt-3">
+            <PassageContextDrawer passageKey={activeNode.passageKey} windowSize={2} compact />
+          </div>
         ) : null}
 
         {activeNode.missing ? (

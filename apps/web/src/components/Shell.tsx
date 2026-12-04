@@ -470,11 +470,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           aria-label="Primary mobile navigation"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
         >
-          <div className="mx-auto grid max-w-lg grid-cols-4 px-2 py-1">
+          <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1">
             {[
               { href: '/', label: 'Search', icon: Search, active: pathname === '/' },
               { href: '/ask', label: 'Ask', icon: Sparkles, active: pathname.startsWith('/ask') },
               { href: '/read', label: 'Read', icon: BookOpen, active: pathname.startsWith('/read') },
+              { href: '/journeys', label: 'Journeys', icon: Route, active: pathname.startsWith('/journeys') },
               { href: '/library', label: 'Library', icon: Bookmark, active: pathname.startsWith('/library') },
             ].map((item) => {
               const Icon = item.icon;
@@ -483,13 +484,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={[
-                    'flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium transition-all duration-150 active:scale-95',
+                    'flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition-all duration-150 active:scale-95',
                     item.active ? 'bg-accent-soft/70 text-accent' : 'text-fg-muted hover:text-fg',
                   ].join(' ')}
                   aria-current={item.active ? 'page' : undefined}
                 >
                   <Icon className="h-4 w-4" aria-hidden />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </Link>
               );
             })}

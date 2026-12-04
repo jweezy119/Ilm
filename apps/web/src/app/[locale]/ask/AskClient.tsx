@@ -12,6 +12,7 @@ import {
   FileText,
   Loader2,
   Printer,
+  Route,
   Scale,
   Search,
   Sparkles,
@@ -26,18 +27,22 @@ import { SourceBadge } from '@/components/SourceBadge';
 import { SaveButton } from '@/components/SaveButton';
 import { AddToJourney } from '@/components/AddToJourney';
 import { PassageContextDrawer } from '@/components/PassageContextDrawer';
-import { useComparisonStore } from '@/store';
+import { useComparisonStore, useJourneysStore } from '@/store';
 import { crossExamineToMarkdown, pickTopCrossExamineKeys } from '@/lib/share-export';
 import { sendQuerySignal } from '@/lib/signals';
 import { cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
 const STARTER_QUESTIONS = [
   'forgiveness of enemies',
+  'grief and suffering',
+  'mercy and compassion',
   'charity to the poor',
   'creation of light',
-  'honouring parents',
+  'seeking wisdom',
+  'humility and pride',
   'fasting and restraint',
   'justice for the orphan',
+  'honouring parents',
 ];
 
 const VERDICT_BADGE: Record<string, string> = {
@@ -60,6 +65,7 @@ function AskInner() {
   const locale = useLocale();
   const t = useTranslations('crossExamine');
   const { toggle, has } = useComparisonStore();
+  const createJourney = useJourneysStore((s) => s.create);
 
   const urlQuery = (params.get('q') ?? '').trim();
   const [input, setInput] = useState(urlQuery);
@@ -67,6 +73,7 @@ function AskInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [launchingJourney, setLaunchingJourney] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<'all' | TraditionFamily>('all');
   const seqRef = useRef(0);
 
@@ -139,6 +146,34 @@ function AskInner() {
     return all.filter(([textId]) => allowed.has(textId));
   }, [result, familyFilter]);
 
+  const silentCorpora = useMemo(
+    () => corpusEntries.filter(([, c]) => c.verdict === 'unaddressed').map(([id]) => id as TextId),
+    [corpusEntries]
+  );
+
+  const startJourneyFromAsk = useCallback(async () => {
+    if (!result || launchingJourney) return;
+    const keys = corpusEntries
+      .map(([, c]) => c.passages[0]?.passage.passageKey)
+      .filter((k): k is string => Boolean(k))
+      .slice(0, 9);
+    if (keys.length === 0) return;
+
+    setLaunchingJourney(true);
+    try {
+      const title = `Ask: ${result.query}`.slice(0, 76);
+      const created = await createJourney(title, `Cross-examined across ${keys.length} traditions.`);
+      for (const k of keys) {
+        await api.addJourneyNode(created.id, k);
+      }
+      router.push(`/journeys/${encodeURIComponent(created.id)}?mode=walk`);
+    } catch {
+      setError('Could not create a Journey from these results.');
+    } finally {
+      setLaunchingJourney(false);
+    }
+  }, [result, launchingJourney, corpusEntries, createJourney, router]);
+
   return (
     <Page wide>
       <PageHeader
@@ -147,8 +182,23 @@ function AskInner() {
         action={
           result && shareUrl ? (
             <div className="flex flex-wrap items-center gap-2">
+              {corpusEntries.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={launchingJourney}
+                  onClick={() => void startJourneyFromAsk()}
+                  className="btn btn-primary"
+                >
+                  {launchingJourney ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Route className="h-4 w-4" aria-hidden />
+                  )}
+                  Start a Journey ({Math.min(corpusEntries.length, 9)})
+                </button>
+              ) : null}
               {compareHref ? (
-                <Link href={compareHref} className="btn btn-primary">
+                <Link href={compareHref} className="btn btn-secondary">
                   <Scale className="h-4 w-4" aria-hidden />
                   Compare top {topKeys.length}
                 </Link>
@@ -307,6 +357,14 @@ function AskInner() {
                   </a>
                 ))}
               </div>
+            ) : null}
+
+            {silentCorpora.length > 0 ? (
+              <p className="mt-3 border-t border-line/60 pt-2.5 text-xs text-fg-muted">
+                <strong className="font-medium text-fg">Silence Test:</strong>{' '}
+                {silentCorpora.map((id) => getTextLabel(id, true)).join(', ')}{' '}
+                {silentCorpora.length === 1 ? 'was' : 'were'} judged <span className="font-mono">unaddressed</span> — Ilm reports silence honestly instead of forcing a weak match.
+              </p>
             ) : null}
           </section>
 

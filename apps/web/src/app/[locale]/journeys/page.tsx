@@ -11,6 +11,7 @@ import { api, ApiError, prefetchJourneyGraph, prefetchThemeJourney } from '@/lib
 import { useGamificationStore, useJourneysStore } from '@/store';
 import { decodeJourneyShare } from '@/lib/journey-export';
 import { pickBalancedStarterKeys } from '@/lib/journey-gamification';
+import { CURATED_WORLD_JOURNEYS, type CuratedWorldJourney } from '@/lib/curated-journeys';
 import { passageReference } from '@/lib/passage-ref';
 import type { JourneySummary, Topic } from '@ilm/shared';
 import { getTextLabel } from '@/lib/utils';
@@ -213,6 +214,26 @@ function Journeys() {
     [launchingSlug, topicsT, uniqueName, createJourney, router, t]
   );
 
+  const launchCuratedWorldJourney = useCallback(
+    async (starter: CuratedWorldJourney) => {
+      if (launchingSlug) return;
+      setLaunchingSlug(starter.slug);
+      setError(null);
+      try {
+        const created = await createJourney(uniqueName(starter.title), starter.blurb);
+        for (const k of starter.passageKeys) {
+          await api.addJourneyNode(created.id, k);
+        }
+        router.push(`/journeys/${encodeURIComponent(created.id)}?mode=walk`);
+      } catch (caught) {
+        setError(caught instanceof ApiError ? caught.message : 'Could not start that journey.');
+      } finally {
+        setLaunchingSlug(null);
+      }
+    },
+    [launchingSlug, uniqueName, createJourney, router, t]
+  );
+
   const empty = params.get('empty') === '1';
 
   return (
@@ -220,6 +241,49 @@ function Journeys() {
       <PageHeader title={t('title')} description={t('description')} />
 
       <JourneyProgressStrip />
+
+      <section aria-labelledby="world-journeys-heading" className="mb-8">
+        <div className="mb-3">
+          <h2 id="world-journeys-heading" className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
+            <Compass className="h-4 w-4 text-accent" aria-hidden />
+            World-Tradition Starter Journeys
+          </h2>
+          <p className="mt-0.5 text-xs text-fg-muted">
+            Zero-prose reading paths spanning Abrahamic &amp; Dharmic/Eastern primary texts. Launch your own editable copy in one tap.
+          </p>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {CURATED_WORLD_JOURNEYS.map((starter) => {
+            const isLaunching = launchingSlug === starter.slug;
+            return (
+              <button
+                key={starter.slug}
+                type="button"
+                disabled={launchingSlug !== null}
+                onClick={() => void launchCuratedWorldJourney(starter)}
+                className="group flex flex-col items-start rounded-xl border border-line bg-panel/40 p-3.5 text-start transition-all hover:border-accent/60 hover:bg-panel active:scale-[0.99] disabled:opacity-60"
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-fg group-hover:text-accent">
+                    {starter.title}
+                  </span>
+                  {isLaunching ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-fg-faint group-hover:text-accent" aria-hidden />
+                  )}
+                </div>
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-fg-muted">
+                  {starter.blurb}
+                </p>
+                <span className="mt-2 text-[11px] text-fg-faint">
+                  {starter.corpora.map((c) => getTextLabel(c, true)).join(' · ')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {topics.length > 0 ? (
         <section aria-labelledby="starter-journeys-heading" className="mb-8">
