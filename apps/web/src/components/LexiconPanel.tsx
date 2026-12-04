@@ -117,8 +117,18 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
   const wordFont = lang === 'english' ? '' : getScriptFont(lang);
 
   return (
-    <aside id={id} className="mt-4 rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
-      <header className="mb-3 flex items-start gap-2">
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px] md:hidden"
+        onClick={onClose}
+        aria-hidden
+      />
+      <aside
+        id={id}
+        className="animate-sheet-up fixed inset-x-0 bottom-0 z-50 max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t border-ink-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-ink-800 dark:bg-ink-900 md:static md:z-auto md:mt-4 md:max-h-none md:overflow-visible md:rounded-xl md:border md:pb-4 md:shadow-none md:animate-fade-up"
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink-300 dark:bg-ink-700 md:hidden" aria-hidden />
+        <header className="mb-3 flex items-start gap-2">
         <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
@@ -275,6 +285,7 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
           ) : null}
         </div>
       ) : null}
-    </aside>
+      </aside>
+    </>
   );
 }

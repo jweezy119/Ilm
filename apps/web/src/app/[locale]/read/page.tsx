@@ -312,15 +312,15 @@ function BookPicker({
 
   return (
     <section className="mb-8">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-fg-faint">Read</span>
+      <div className="no-scrollbar -mx-1 mb-4 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        <span className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Read</span>
         {TEXT_IDS.map((id) => (
           <button
             key={id}
             type="button"
             onClick={() => onText(id)}
             aria-pressed={id === textId}
-            className={cn('toggle-pill', id === textId ? 'toggle-pill-on' : 'toggle-pill-off')}
+            className={cn('toggle-pill shrink-0 snap-start', id === textId ? 'toggle-pill-on' : 'toggle-pill-off')}
           >
             {getTextLabel(id, true)}
           </button>

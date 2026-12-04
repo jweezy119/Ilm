@@ -420,8 +420,50 @@ function SearchInner() {
   );
 
   const textFilters = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Texts</span>
+    <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+      <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Texts</span>
+      <button
+        type="button"
+        onClick={() => {
+          setActiveTexts(TEXT_IDS);
+          if (query) void runSearch(query, TEXT_IDS);
+        }}
+        className={cn(
+          'toggle-pill shrink-0 snap-start',
+          activeTexts.length === TEXT_IDS.length ? 'toggle-pill-on' : 'toggle-pill-off'
+        )}
+      >
+        All
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const abrahamic: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'];
+          setActiveTexts(abrahamic);
+          if (query) void runSearch(query, abrahamic);
+        }}
+        className={cn(
+          'toggle-pill shrink-0 snap-start',
+          activeTexts.length === 6 && !activeTexts.includes('gita') ? 'toggle-pill-on' : 'toggle-pill-off'
+        )}
+      >
+        Abrahamic
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const dharmic: TextId[] = ['gita', 'dhammapada', 'tao'];
+          setActiveTexts(dharmic);
+          if (query) void runSearch(query, dharmic);
+        }}
+        className={cn(
+          'toggle-pill shrink-0 snap-start',
+          activeTexts.length === 3 && activeTexts.includes('gita') ? 'toggle-pill-on' : 'toggle-pill-off'
+        )}
+      >
+        Dharmic
+      </button>
+      <span className="mx-0.5 h-3.5 w-px shrink-0 bg-line" aria-hidden />
       {TEXT_IDS.map((textId) => {
         const on = activeTexts.includes(textId);
         const missing = unindexed?.includes(textId) ?? false;
@@ -443,7 +485,7 @@ function SearchInner() {
                 : undefined
             }
             className={cn(
-              'toggle-pill',
+              'toggle-pill shrink-0 snap-start',
               missing
                 ? 'cursor-not-allowed text-fg-faint/60 line-through decoration-fg-faint/40'
                 : on

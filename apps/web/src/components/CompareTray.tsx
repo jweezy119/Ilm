@@ -38,9 +38,9 @@ export function CompareTray() {
       role="region"
       aria-label={t('label')}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] backdrop-blur',
+        'fixed inset-x-0 bottom-[56px] z-30 border-t border-line bg-panel/95 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] backdrop-blur',
         'pb-[env(safe-area-inset-bottom)]',
-        'md:inset-x-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:rounded-2xl md:border md:pb-0',
+        'md:inset-x-auto md:bottom-[72px] md:left-1/2 md:-translate-x-1/2 md:rounded-2xl md:border md:pb-0 lg:bottom-4',
         dropActive && 'border-accent bg-accent-soft'
       )}
       onDragOver={(event) => {

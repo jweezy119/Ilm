@@ -238,14 +238,29 @@ function AskInner() {
       ) : null}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-16 text-sm text-fg-muted">
-          <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
-          {t('analyzing')}
+        <div className="space-y-4 py-4" aria-live="polite" aria-busy="true">
+          <div className="flex items-center gap-2 text-sm text-fg-muted">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
+            {t('analyzing')}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-3 rounded-2xl border border-line bg-bg p-4">
+                <div className="flex items-center justify-between">
+                  <div className="skeleton h-5 w-24" />
+                  <div className="skeleton h-5 w-16 rounded-full" />
+                </div>
+                <div className="skeleton h-3.5 w-full" />
+                <div className="skeleton h-3.5 w-5/6" />
+                <div className="skeleton h-3.5 w-2/3" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
 
       {result && !loading ? (
-        <div className="space-y-6">
+        <div className="animate-fade-up space-y-6">
           {/* Verdict Summary Strip */}
           <section className="rounded-2xl border border-line bg-panel/50 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

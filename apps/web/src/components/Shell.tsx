@@ -139,7 +139,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   // removes it, which is the point of importing it instead of next/navigation.
   const pathname = usePathname();
   // Reading routes give their vertical space back to the text. See the header.
-  const scrollAwayHeader = pathname.startsWith('/passage');
+  const scrollAwayHeader = pathname.startsWith('/passage') || pathname.startsWith('/read');
   const stored = useUiStore((s) => s.theme);
   const trayCount = useComparisonStore((s) => s.passageKeys.length);
   const recent = useSearchStore((s) => s.recent);
@@ -458,13 +458,43 @@ export function Shell({ children }: { children: React.ReactNode }) {
           tabIndex={-1}
           className={[
             'min-w-0 flex-1',
-            // The tray is fixed to the bottom edge on a phone. Without this the
-            // last result sits underneath it with no way to scroll clear.
-            trayCount > 0 && pathname !== '/compare' ? 'pb-24 md:pb-0' : '',
+            // Reserve room for the mobile bottom tab bar (and the compare tray when open).
+            trayCount > 0 && pathname !== '/compare' ? 'pb-36 md:pb-20 lg:pb-0' : 'pb-20 lg:pb-0',
           ].join(' ')}
         >
           {children}
         </main>
+
+        {/* Thumb-zone bottom navigation bar on phones & tablets (< lg). */}
+        <nav
+          aria-label="Primary mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-4 px-2 py-1">
+            {[
+              { href: '/', label: 'Search', icon: Search, active: pathname === '/' },
+              { href: '/ask', label: 'Ask', icon: Sparkles, active: pathname.startsWith('/ask') },
+              { href: '/read', label: 'Read', icon: BookOpen, active: pathname.startsWith('/read') },
+              { href: '/library', label: 'Library', icon: Bookmark, active: pathname.startsWith('/library') },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={[
+                    'flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium transition-all duration-150 active:scale-95',
+                    item.active ? 'bg-accent-soft/70 text-accent' : 'text-fg-muted hover:text-fg',
+                  ].join(' ')}
+                  aria-current={item.active ? 'page' : undefined}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );
