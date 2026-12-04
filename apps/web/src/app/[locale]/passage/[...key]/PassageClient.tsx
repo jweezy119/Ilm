@@ -21,6 +21,7 @@ import { SourceBadge, SOURCE_SENTENCE } from '@/components/SourceBadge';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { TranslationSwitcher, useTranslationChoice } from '@/components/TranslationSwitcher';
 import { ResearchToolsBar } from '@/components/ResearchToolsBar';
+import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
 import { useSettingsStore } from '@/store';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, truncate, TEXT_STYLES } from '@/lib/utils';
 
@@ -84,6 +85,7 @@ export default function PassagePage() {
   const copyLabel = useTranslations('library')('takeWithYou');
   const speechT = useTranslations('speech');
   const translation = useTranslationChoice(passage);
+  const readingScale = useReadingScale();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { queueId: activeQueueId, isPlaying: playerIsPlaying, playQueue, togglePlayback, setNavigationUrls } = usePodcast();
@@ -170,9 +172,10 @@ export default function PassagePage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div>
           <article className={cn('rounded-xl border border-ink-200 bg-white p-5 dark:border-ink-800 dark:bg-ink-900', TEXT_STYLES[passage.textId].border.replace('border-l-', 'border-l-4 border-l-'))}>
-            <header className="mb-4 flex items-center gap-2">
+            <header className="mb-4 flex flex-wrap items-center gap-2">
               <span className={getTextChipClass(passage.textId)}>{getTextLabel(passage.textId)}</span>
               <span className="font-mono text-xs text-ink-500">{passage.passageKey}</span>
+              <ReadingComfortBar className="ms-auto" />
             </header>
 
             {passage.originalText ? (
@@ -184,11 +187,11 @@ export default function PassagePage() {
                 {LEXICON_LANGUAGES.has(passage.metadata.language) ? (
                   <LookupableText
                     text={passage.originalText}
-                    className={cn('text-ink-900 dark:text-ink-100', getScriptFont(passage.metadata.language))}
+                    className={cn('text-ink-900 dark:text-ink-100', readingScale.classes.original, getScriptFont(passage.metadata.language))}
                     dir={getTextDirection(passage.textId)}
                   />
                 ) : (
-                  <p dir={getTextDirection(passage.textId)} className={cn('text-ink-900 dark:text-ink-100', getScriptFont(passage.metadata.language))}>
+                  <p dir={getTextDirection(passage.textId)} className={cn('text-ink-900 dark:text-ink-100', readingScale.classes.original, getScriptFont(passage.metadata.language))}>
                     {passage.originalText}
                   </p>
                 )}
@@ -213,7 +216,7 @@ export default function PassagePage() {
                   <GlossableText
                     text={translation.active.text}
                     textId={passage.textId}
-                    className="text-lg leading-relaxed text-ink-800 dark:text-ink-200"
+                    className={cn('text-ink-800 dark:text-ink-200', readingScale.classes.translation)}
                   />
                   <p className="mt-1.5 text-[11px] text-ink-500">
                     Dotted terms open a short definition and the verses behind it.
@@ -225,7 +228,7 @@ export default function PassagePage() {
                     text={translation.active.text}
                     dir="ltr"
                     subtle
-                    className="text-lg leading-relaxed text-ink-800 dark:text-ink-200"
+                    className={cn('text-ink-800 dark:text-ink-200', readingScale.classes.translation)}
                   />
                   <p className="mt-1.5 text-[11px] text-ink-500">
                     Tap any English word for its published dictionary definition and classical scripture sense.

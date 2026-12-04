@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
@@ -123,6 +123,7 @@ export function JourneyWalkMode({
   const [toast, setToast] = useState<WalkToast | null>(null);
   const [sessionXp, setSessionXp] = useState(0);
   const [sessionBadges, setSessionBadges] = useState<BadgeId[]>([]);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const safeIndex = Math.max(0, Math.min(stepIndex, Math.max(0, ordered.length - 1)));
   const activeNode = ordered[safeIndex];
@@ -450,9 +451,26 @@ export function JourneyWalkMode({
         </div>
       ) : null}
 
-      {/* Primary Text Card */}
+      {/* Primary Text Card — supports left/right touch swipe on mobile */}
       <article
         key={activeNode.passageKey}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartRef.current;
+          touchStartRef.current = null;
+          const touch = e.changedTouches[0];
+          if (!start || !touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) goNext();
+            else goPrev();
+          }
+        }}
         className="animate-step-in rounded-2xl border border-line bg-raised p-5 shadow-sm sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">

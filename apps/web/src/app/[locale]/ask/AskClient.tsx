@@ -25,6 +25,7 @@ import { SupportBanner } from '@/components/SupportBanner';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SaveButton } from '@/components/SaveButton';
+import { CopyQuoteButton } from '@/components/CopyQuoteButton';
 import { AddToJourney } from '@/components/AddToJourney';
 import { PassageContextDrawer } from '@/components/PassageContextDrawer';
 import { useComparisonStore, useJourneysStore } from '@/store';
@@ -433,6 +434,7 @@ function AskInner() {
                               >
                                 <Scale className="h-3 w-3" aria-hidden />
                               </button>
+                              <CopyQuoteButton passage={passage} className="h-6 w-6" />
                               <SaveButton passageKey={passage.passageKey} />
                             </div>
                           </div>

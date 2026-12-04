@@ -2,6 +2,7 @@
 
 import { Link } from '@/i18n/navigation';
 import { SaveButton } from '@/components/SaveButton';
+import { CopyQuoteButton } from '@/components/CopyQuoteButton';
 import { AddToJourney } from '@/components/AddToJourney';
 import { useTranslations } from 'next-intl';
 import { Plus, Check, Scale } from 'lucide-react';
@@ -140,6 +141,7 @@ export function PassageCard({
         reader reaches for when they are done looking.
       */}
       <div className="absolute end-0 top-2.5 flex items-center gap-1">
+        <CopyQuoteButton passage={passage} />
         <SaveButton passageKey={passage.passageKey} />
         <AddToJourney passageKey={passage.passageKey} compact align="end" />
         {onToggleCompare ? (

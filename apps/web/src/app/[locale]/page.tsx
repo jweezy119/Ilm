@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { Search, X, Loader2, AlertTriangle, ArrowRight, BookOpen, FileText, Route } from 'lucide-react';
+import { Search, X, Loader2, AlertTriangle, ArrowRight, BookOpen, FileText, Route, Sparkles } from 'lucide-react';
 import { parseCitation, TextIdSchema, THEME_TAXONOMY, type TextId, type Topic } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { CitationJump } from '@/components/CitationJump';
@@ -695,6 +695,19 @@ function SearchInner() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {!loading && query ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/ask?q=${encodeURIComponent(query)}`}
+                  className="glass-surface inline-flex items-center gap-2 rounded-full border border-accent/30 px-3.5 py-1.5 text-xs font-medium text-accent transition-transform hover:-translate-y-0.5 hover:border-accent/60 active:scale-95"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span>Cross-examine across all 9 traditions</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                </Link>
+              </div>
+            ) : null}
 
             {error ? (
               <p className="mt-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">

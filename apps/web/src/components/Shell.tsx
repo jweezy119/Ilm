@@ -22,6 +22,7 @@ import { routing, LOCALE_NAMES } from '@/i18n/routing';
 import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from './ThemeProvider';
+import { QuickJumpModal } from './QuickJumpModal';
 import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
 
 /**
@@ -151,6 +152,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const collapsed = useUiStore((s) => s.railCollapsed);
   const toggleCollapsed = useUiStore((s) => s.toggleRail);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+
+  // Global Cmd/Ctrl+K shortcut for the frosted-glass Quick-Jump Palette.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuickJumpOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   // Above lg the rail is the visible navigation, so it must stay reachable even
   // while the mobile drawer reads as closed. Without this the desktop rail would be
   // inert and the whole app unclickable.
@@ -407,6 +421,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
           >
             <PanelLeftOpen className="h-5 w-5" />
           </button>
+          <button
+            type="button"
+            onClick={() => setQuickJumpOpen(true)}
+            aria-label="Quick Jump (Command K)"
+            title="Quick Jump (⌘K)"
+            className="glass-surface inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-accent/50 hover:text-fg"
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">Jump</span>
+            <kbd className="hidden rounded border border-line bg-bg px-1 py-0.5 font-mono text-[10px] text-fg-faint sm:inline">
+              ⌘K
+            </kbd>
+          </button>
           <Link
             href="/"
             onClick={() => clearSearch()}
@@ -497,6 +524,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </nav>
       </div>
+      <QuickJumpModal open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} />
     </div>
   );
 }

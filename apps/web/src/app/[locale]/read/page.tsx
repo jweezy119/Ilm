@@ -25,6 +25,7 @@ import { runWhenIdle } from '@/lib/idle';
 import { Page } from '@/components/Shell';
 import { usePodcast } from '@/components/PodcastContext';
 import { AddToJourney } from '@/components/AddToJourney';
+import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
 import { verseLabel } from '@/lib/reciters';
 import type { BookMetadata, TextId } from '@ilm/shared';
 
@@ -561,6 +562,7 @@ function ReadingPane({
   }, [moreVersesInView, data?.verses.length]);
 
   const hasOriginal = useMemo(() => data?.verses.some((v) => v.originalText && v.originalText !== v.text) ?? false, [data]);
+  const readingScale = useReadingScale();
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
   if (!data) {
@@ -624,6 +626,8 @@ function ReadingPane({
               Original text
             </button>
           ) : null}
+
+          <ReadingComfortBar />
 
           <span className="ms-auto flex items-center gap-1">
             <button
@@ -725,7 +729,7 @@ function ReadingPane({
               {showOriginal && verse.originalText && verse.originalText !== verse.text ? (
                 <p
                   dir={direction}
-                  className={cn('mb-1.5 text-[15px] leading-loose text-fg-muted', getScriptFont(verse.language))}
+                  className={cn('mb-1.5 text-fg-muted', readingScale.classes.original, getScriptFont(verse.language))}
                 >
                   {verse.originalText}
                 </p>
@@ -736,7 +740,7 @@ function ReadingPane({
                 Quranic verse reversed its punctuation and right-aligned it, which
                 reads as a rendering fault rather than as a translation.
               */}
-              <p dir="ltr" className="text-[15px] leading-relaxed">
+              <p dir="ltr" className={readingScale.classes.translation}>
                 {segIndex !== -1 ? (
                   <button
                     type="button"
