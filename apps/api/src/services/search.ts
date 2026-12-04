@@ -14,7 +14,8 @@ import type { WidenedTerm, WidenedLabel } from './xlingual';
 import { classifySearchIntent, localIntent, expandQueryTheme, rerankForQuery, blendSearchScore, themeSearchTerms, significantTerms, type QueryExpansion, type ScoreSource } from './typesafe';
 import { matchesAnyReading } from '../lib/script-normalize';
 import { isPackStorageEnabled } from '../lib/pack-store';
-import { applyBrainBoost, getSignalBoosts, rememberQueryJudgments } from './brain';
+import { applyBrainBoost, getSignalBoosts, recallQueryMemory, rememberQueryJudgments } from './brain';
+import { bridgeModernConcept } from './concept-bridge';
 
 export { initializeOramaIndex };
 
@@ -72,10 +73,17 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
       // budget for it and skipped when there is not.
       (judgeLeft() ? classifySearchIntent(query.query) : Promise.resolve(localIntent(query.query)));
 
-  // Widen the query when it names a theme the literal words miss. The full-text
-  // pass runs first so we only pay for expansion when there is a reason to.
+  // Run full-text, intent, and Central Brain memory recall concurrently.
+  const brainMemoryPromise =
+    query.semantic === false
+      ? Promise.resolve(null)
+      : recallQueryMemory(query.query, {
+          textIds: query.filters?.texts,
+          requireNeural: true,
+        });
+
   const firstPass = await runFullText(query.query, query);
-  const intent = await intentPromise;
+  const [intent, brainMemory] = await Promise.all([intentPromise, brainMemoryPromise]);
 
   /*
    * Two reasons to widen, and the second is the one that matters.
@@ -116,7 +124,91 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     }
   }
 
-  const indexResult = expansion.theme ? await runExpanded(query.query, query, expansion.theme) : firstPass;
+  let indexResult = expansion.theme ? await runExpanded(query.query, query, expansion.theme) : firstPass;
+
+  // Deterministic Modern <-> Classical concept bridge when literal recall is thin
+  // (e.g. "burnout" -> weary/rest/burden, "mindfulness" -> heedful/watchful/remembrance).
+  if (query.expand !== false && indexResult.hits.length < 10) {
+    const bridged = bridgeModernConcept(query.query);
+    if (bridged) {
+      const seen = new Set(indexResult.hits.map((h) => h.document.passageKey));
+      const provenance = new Map<string, WidenedLabel>(indexResult.provenance ?? []);
+      const bridgedHits = [...indexResult.hits];
+      const bridgedTerms = [...(indexResult.widenedTerms ?? [])];
+
+      for (const term of bridged.terms.slice(0, 4)) {
+        const extra = await searchIndex({
+          term,
+          limit: 12,
+          offset: 0,
+          textIds: query.filters?.texts,
+          books: query.filters?.books,
+          chapters: query.filters?.chapters,
+          languages: query.filters?.languages,
+          themes: query.filters?.themes,
+        });
+        let novel = 0;
+        for (const h of extra.hits) {
+          if (seen.has(h.document.passageKey)) continue;
+          seen.add(h.document.passageKey);
+          novel += 1;
+          provenance.set(h.document.passageKey, { kind: 'theme', term, language: 'english' });
+          bridgedHits.push(h);
+        }
+        if (extra.hits.length > 0 && !bridgedTerms.some((t) => t.term === term)) {
+          bridgedTerms.push({ kind: 'theme', term, language: 'english', hits: extra.hits.length, novel });
+        }
+      }
+
+      indexResult = {
+        ...indexResult,
+        hits: bridgedHits,
+        count: Math.max(indexResult.count, bridgedHits.length),
+        provenance,
+        widenedTerms: bridgedTerms,
+      };
+    }
+  }
+
+  // Fuse high-confidence passages previously judged by the Central Brain.
+  if (brainMemory && brainMemory.passages.length > 0) {
+    const existingKeys = new Set(indexResult.hits.map((h) => h.document.passageKey));
+    const memoryExtraKeys = brainMemory.passages
+      .filter((p) => p.score >= 0.45 && !existingKeys.has(p.passageKey))
+      .slice(0, 12);
+
+    if (memoryExtraKeys.length > 0) {
+      const memPassages = await getPassagesByKeys(memoryExtraKeys.map((m) => m.passageKey));
+      const memByKey = new Map(memPassages.map((p) => [p.passageKey, p]));
+      const mergedHits = [...indexResult.hits];
+      for (const m of memoryExtraKeys) {
+        const p = memByKey.get(m.passageKey);
+        if (!p) continue;
+        mergedHits.push({
+          score: m.score * 5,
+          document: {
+            passageKey: p.passageKey,
+            textId: p.textId,
+            book: p.book,
+            chapter: p.chapter,
+            verse: p.verse,
+            translation: p.translation,
+            originalText: p.originalText,
+            language: p.metadata.language,
+            verseOrder: p.metadata.verseOrder,
+            themes: p.themes.map((t) => t.theme),
+            density: 0.5,
+            matchedIn: 'semantic',
+          },
+        });
+      }
+      indexResult = {
+        ...indexResult,
+        hits: mergedHits,
+        count: Math.max(indexResult.count, mergedHits.length),
+      };
+    }
+  }
 
   const passages = await getPassagesByKeys(indexResult.hits.map((h) => h.document.passageKey));
   const byKey = new Map(passages.map((p) => [p.passageKey, p]));

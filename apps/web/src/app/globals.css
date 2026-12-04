@@ -402,6 +402,79 @@ mark {
   animation: ilm-sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/*
+ * Fast glossy / mirrored finishes & floaty tiles (pure GPU CSS, zero JS).
+ * Specular top hairline + subtle vertical sheen + soft ambient lift on hover.
+ */
+.glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--raised) / 0.86) 0%,
+    rgb(var(--panel) / 0.78) 100%
+  );
+  backdrop-filter: blur(12px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 8px 28px -12px rgba(15, 23, 42, 0.14);
+}
+
+.dark .glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--raised) / 0.82) 0%,
+    rgb(var(--panel) / 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 12px 32px -12px rgba(0, 0, 0, 0.5);
+}
+
+.float-tile {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--raised) / 0.96) 0%,
+    rgb(var(--panel) / 0.7) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 4px 16px -6px rgba(15, 23, 42, 0.08);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+.float-tile:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 28px -10px rgba(26, 115, 232, 0.16);
+}
+
+.dark .float-tile {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--raised) / 0.88) 0%,
+    rgb(var(--panel) / 0.65) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 6px 20px -8px rgba(0, 0, 0, 0.45);
+}
+
+.dark .float-tile:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 14px 32px -10px rgba(138, 180, 248, 0.22);
+}
+
+.hero-ambient {
+  background-image:
+    radial-gradient(60% 42% at 50% 0%, rgb(var(--accent) / 0.09) 0%, transparent 72%),
+    radial-gradient(35% 30% at 85% 15%, rgba(16, 185, 129, 0.06) 0%, transparent 70%);
+}
+
 /* Focus visible for accessibility */
 *:focus-visible {
   @apply outline-none ring-2 ring-ilm-500 ring-offset-2 ring-offset-white dark:ring-offset-ilm-950;

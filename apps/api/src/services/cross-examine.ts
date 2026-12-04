@@ -134,9 +134,13 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
   const candidatesByCorpus: Partial<Record<TextId, Passage[]>> = {};
   const orderByCorpus: Partial<Record<TextId, string[]>> = {};
 
-  // 1. Fetch top candidates per corpus in parallel
-  await Promise.all(
-    TEXT_IDS.map(async (textId) => {
+  // 1. Fetch top candidates per corpus with a 3-worker concurrency pool so we
+  // never exhaust Fly Managed Postgres / pgbouncer's 3-connection pool.
+  const queue = [...TEXT_IDS];
+  const worker = async () => {
+    while (queue.length > 0) {
+      const textId = queue.shift();
+      if (!textId) break;
       const searchQuery: SearchQuery = {
         query,
         limit: RERANK_LIMIT,
@@ -147,13 +151,15 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
         filters: { texts: [textId] },
       };
       const result = await runFullText(query, searchQuery);
-      const keys = result.hits.slice(0, RERANK_LIMIT).map(h => h.document.passageKey);
+      const keys = result.hits.slice(0, RERANK_LIMIT).map((h) => h.document.passageKey);
       const passages = await getPassagesByKeys(keys);
-      // Preserve order
-      candidatesByCorpus[textId] = keys.map(k => passages.find(p => p.passageKey === k)).filter(Boolean) as Passage[];
-      orderByCorpus[textId] = candidatesByCorpus[textId].map(p => p.passageKey);
-    })
-  );
+      candidatesByCorpus[textId] = keys
+        .map((k) => passages.find((p) => p.passageKey === k))
+        .filter(Boolean) as Passage[];
+      orderByCorpus[textId] = candidatesByCorpus[textId].map((p) => p.passageKey);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
 
   // 2. Construct batched Jev questions
   const questions: JevQuestion[] = [];

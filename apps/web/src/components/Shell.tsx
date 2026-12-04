@@ -468,7 +468,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {/* Thumb-zone bottom navigation bar on phones & tablets (< lg). */}
         <nav
           aria-label="Primary mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          className="glass-surface fixed inset-x-0 bottom-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1">
             {[

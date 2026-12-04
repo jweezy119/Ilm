@@ -261,7 +261,7 @@ function Journeys() {
                 type="button"
                 disabled={launchingSlug !== null}
                 onClick={() => void launchCuratedWorldJourney(starter)}
-                className="group flex flex-col items-start rounded-xl border border-line bg-panel/40 p-3.5 text-start transition-all hover:border-accent/60 hover:bg-panel active:scale-[0.99] disabled:opacity-60"
+                className="float-tile group flex flex-col items-start rounded-xl border border-line p-3.5 text-start active:scale-[0.99] hover:border-accent/60 disabled:opacity-60"
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <span className="text-sm font-medium text-fg group-hover:text-accent">
@@ -305,7 +305,7 @@ function Journeys() {
                   onMouseEnter={() => prefetchThemeJourney(topic.theme, 24)}
                   onFocus={() => prefetchThemeJourney(topic.theme, 24)}
                   onClick={() => void launchStarter(topic)}
-                  className="group flex flex-col items-start rounded-xl border border-line bg-panel/40 p-3.5 text-start transition-all hover:border-accent/60 hover:bg-panel disabled:opacity-60"
+                  className="float-tile group flex flex-col items-start rounded-xl border border-line p-3.5 text-start hover:border-accent/60 disabled:opacity-60"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="text-sm font-medium text-fg group-hover:text-accent">

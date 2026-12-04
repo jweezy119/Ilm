@@ -312,7 +312,7 @@ function AskInner() {
       {result && !loading ? (
         <div className="animate-fade-up space-y-6">
           {/* Verdict Summary Strip */}
-          <section className="rounded-2xl border border-line bg-panel/50 p-4">
+          <section className="glass-surface rounded-2xl border border-line p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent" aria-hidden />
@@ -382,7 +382,7 @@ function AskInner() {
                 <section
                   id={`corpus-${textId}`}
                   key={textId}
-                  className="flex flex-col rounded-2xl border border-line bg-bg p-4 shadow-sm"
+                  className="float-tile flex flex-col rounded-2xl border border-line p-4"
                 >
                   <header className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2.5">
                     <span className={getTextChipClass(textId as TextId)}>

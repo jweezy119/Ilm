@@ -506,7 +506,7 @@ function SearchInner() {
         {/* The landing state. A greeting and a handful of things to try, which is
             what makes the tool usable without reading any instructions. */}
         {!hasSearched ? (
-          <div className="flex flex-1 flex-col justify-center py-10">
+          <div className="hero-ambient flex flex-1 flex-col justify-center rounded-3xl py-10">
             {/* Leads with the two things a competitor cannot copy: one search
                 across the corpora in their own languages, and a refusal to write
                 the interpretation. It used to open "What do the texts say?",
@@ -527,17 +527,17 @@ function SearchInner() {
                 journey its own way in without competing for the first click.
             */}
             <div className="mt-7 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-line bg-raised p-4">
+              <div className="float-tile rounded-2xl border border-line p-4">
                 <BookOpen className="h-4 w-4 text-accent" />
                 <h2 className="mt-2 text-[13px] font-medium">{t('principleSourceTitle')}</h2>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleSourceBody')}</p>
               </div>
-              <div className="rounded-xl border border-line bg-raised p-4">
+              <div className="float-tile rounded-2xl border border-line p-4">
                 <FileText className="h-4 w-4 text-accent" />
                 <h2 className="mt-2 text-[13px] font-medium">{t('principleEvidenceTitle')}</h2>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleEvidenceBody')}</p>
               </div>
-              <div className="rounded-xl border border-line bg-raised p-4">
+              <div className="float-tile rounded-2xl border border-line p-4">
                 <Route className="h-4 w-4 text-accent" />
                 <h2 className="mt-2 text-[13px] font-medium">{t('principleJourneyTitle')}</h2>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleJourneyBody')}</p>
@@ -604,7 +604,7 @@ function SearchInner() {
                       setInput(s.term);
                       void runSearch(s.term, activeTexts);
                     }}
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3 text-left transition-all hover:border-accent/40 hover:bg-accent-soft/40"
+                    className="float-tile group flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left hover:border-accent/50"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{s.term}</span>
