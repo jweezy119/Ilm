@@ -20,6 +20,9 @@ const TEXT_COLORS: Record<TextId, string> = {
   bukhari: 'text-emerald-600',
   muslim: 'text-emerald-600',
   enoch: 'text-rose-500',
+  gita: 'text-orange-500',
+  dhammapada: 'text-yellow-500',
+  tao: 'text-teal-500',
 };
 
 const VERDICT_KEY: Record<string, string> = {

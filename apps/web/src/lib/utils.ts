@@ -10,7 +10,19 @@ export function getTextLabel(textId: TextId, short = false): string {
   // Bukhari and Muslim abbreviate to their own initials rather than to "Hadith":
   // a hadith is cited by collection, and two chips that both read "H" would erase
   // the distinction the citation depends on.
-  return { quran: 'Qur’an', torah: 'Torah', talmud: 'Talmud', ot: 'OT', nt: 'NT', bukhari: 'Bukhari', muslim: 'Muslim', enoch: 'Enoch' }[textId] ?? name;
+  return {
+    quran: 'Qur’an',
+    torah: 'Torah',
+    talmud: 'Talmud',
+    ot: 'OT',
+    nt: 'NT',
+    bukhari: 'Bukhari',
+    muslim: 'Muslim',
+    enoch: 'Enoch',
+    gita: 'Gita',
+    dhammapada: 'Dhammapada',
+    tao: 'Tao',
+  }[textId] ?? name;
 }
 
 /** Tailwind text colour per corpus, so passages stay visually distinguishable. */
@@ -27,6 +39,9 @@ export const TEXT_STYLES: Record<TextId, { chip: string; accent: string; border:
   bukhari: { chip: 'bg-slate-100 text-slate-900 dark:bg-slate-900/50 dark:text-slate-100', accent: 'text-slate-700 dark:text-slate-400', border: 'border-l-slate-600' },
   muslim: { chip: 'bg-slate-100 text-slate-900 dark:bg-slate-900/50 dark:text-slate-100', accent: 'text-slate-700 dark:text-slate-400', border: 'border-l-slate-600' },
   enoch: { chip: 'bg-stone-100 text-stone-900 dark:bg-stone-900/50 dark:text-stone-100', accent: 'text-stone-700 dark:text-stone-400', border: 'border-l-stone-600' },
+  gita: { chip: 'bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200', accent: 'text-orange-700 dark:text-orange-400', border: 'border-l-orange-600' },
+  dhammapada: { chip: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-950/60 dark:text-yellow-200', accent: 'text-yellow-700 dark:text-yellow-400', border: 'border-l-yellow-600' },
+  tao: { chip: 'bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200', accent: 'text-teal-700 dark:text-teal-400', border: 'border-l-teal-600' },
 };
 
 export function getTextChipClass(textId: TextId): string {

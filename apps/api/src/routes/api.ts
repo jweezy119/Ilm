@@ -33,6 +33,7 @@ import {
   getBook,
   getTextStats,
   getCorpusStats,
+  resolvePassage,
   prisma,
 } from '../services/passage';
 import { getBookReading } from '../services/reader';
@@ -97,6 +98,7 @@ import {
 import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
+import { getWordConcordance } from '../services/concordance';
 
 import { HttpError } from '../lib/errors';
 
@@ -464,6 +466,55 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (word.length > 64) throw new HttpError(400, 'VALIDATION_ERROR', 'That is too long to be a single word');
     return ok(await lookupWord(word));
   });
+
+  app.get(
+    '/api/lexicon/concordance',
+    async (request: FastifyRequest<{ Querystring: { word?: string; limit?: string } }>, reply: FastifyReply) => {
+      const word = (request.query.word ?? '').trim();
+      if (!word) return fail(reply, 400, 'VALIDATION_ERROR', 'A word is required');
+      if (word.length > 64) return fail(reply, 400, 'VALIDATION_ERROR', 'That is too long to be a single word');
+      const limit = Math.min(12, Math.max(1, Number(request.query.limit ?? 6) || 6));
+      reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+      return ok(await getWordConcordance(word, limit));
+    }
+  );
+
+  app.get(
+    '/api/passages/context/:key',
+    async (request: FastifyRequest<{ Params: { key: string }; Querystring: { window?: string } }>, reply: FastifyReply) => {
+      const key = decodeURIComponent(request.params.key ?? '').trim();
+      if (!key) return fail(reply, 400, 'VALIDATION_ERROR', 'Passage key is required');
+      const windowSize = Math.min(5, Math.max(1, Number(request.query.window ?? 3) || 3));
+      const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
+      if (!focal) return fail(reply, 404, 'NOT_FOUND', `Passage not found: ${key}`);
+
+      const chapterPassages = await getPassagesByChapter(focal.textId, focal.book, focal.chapter);
+      const focalIdx = chapterPassages.findIndex((p) => p.passageKey === focal.passageKey);
+      const slice =
+        focalIdx >= 0
+          ? chapterPassages.slice(
+              Math.max(0, focalIdx - windowSize),
+              Math.min(chapterPassages.length, focalIdx + windowSize + 1)
+            )
+          : [focal];
+
+      reply.header('Cache-Control', 'public, max-age=600, stale-while-revalidate=3600');
+      return ok({
+        focalPassageKey: focal.passageKey,
+        textId: focal.textId,
+        book: focal.book,
+        chapter: focal.chapter,
+        window: windowSize,
+        verses: slice.map((p) => ({
+          passageKey: p.passageKey,
+          verse: p.verse,
+          isFocal: p.passageKey === focal.passageKey,
+          originalText: p.originalText,
+          translation: p.translation,
+        })),
+      });
+    }
+  );
 
   app.get('/api/search/stats', async () => ok(await getIndexStats()));
 

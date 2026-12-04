@@ -539,6 +539,9 @@ const EDGE_CORPUS: Record<string, string> = {
   bukhari: 'stroke-teal-600',
   muslim: 'stroke-cyan-600',
   enoch: 'stroke-stone-600',
+  gita: 'stroke-orange-600',
+  dhammapada: 'stroke-yellow-600',
+  tao: 'stroke-teal-600',
 };
 
 const EDGE_COLOUR: Record<string, string> = {

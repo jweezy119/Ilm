@@ -17,10 +17,45 @@ import { z } from 'zod';
  * hadith is cited by its collection — al-Bukhari 2:4 is not the same claim as Muslim
  * 2:4 — and one bucket could not carry that distinction.
  */
-export const TextIdSchema = z.enum(['quran', 'talmud', 'torah', 'ot', 'nt', 'bukhari', 'muslim', 'enoch']);
+export const TextIdSchema = z.enum([
+  'quran',
+  'talmud',
+  'torah',
+  'ot',
+  'nt',
+  'bukhari',
+  'muslim',
+  'enoch',
+  'gita',
+  'dhammapada',
+  'tao',
+]);
 export type TextId = z.infer<typeof TextIdSchema>;
 
-export const LanguageSchema = z.enum(['arabic', 'hebrew', 'aramaic', 'greek', 'english']);
+export const LanguageSchema = z.enum([
+  'arabic',
+  'hebrew',
+  'aramaic',
+  'greek',
+  'english',
+  'sanskrit',
+  'pali',
+  'chinese',
+]);
+
+export const TraditionFamilySchema = z.enum(['abrahamic', 'dharmic_eastern']);
+export type TraditionFamily = z.infer<typeof TraditionFamilySchema>;
+
+export const TRADITION_FAMILIES: Record<TraditionFamily, { label: string; texts: readonly TextId[] }> = {
+  abrahamic: {
+    label: 'Abrahamic',
+    texts: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'bukhari', 'muslim'],
+  },
+  dharmic_eastern: {
+    label: 'Dharmic & Eastern',
+    texts: ['gita', 'dhammapada', 'tao'],
+  },
+};
 
 /**
  * Where a number came from. Reported everywhere a score is, so a reader is never
@@ -1064,6 +1099,30 @@ export const TEXT_METADATA: Record<TextId, {
     // and the declared figure is what a reader sees before the corpus loads.
     bookCount: 1,
     totalVerses: 1011,
+    direction: 'ltr',
+  },
+  gita: {
+    name: 'Bhagavad Gita',
+    originalLanguage: 'sanskrit',
+    englishTranslations: ['Swami Swarupananda (1909, Public Domain)', 'Edwin Arnold (1885, Public Domain)'],
+    bookCount: 1,
+    totalVerses: 700,
+    direction: 'ltr',
+  },
+  dhammapada: {
+    name: 'Dhammapada',
+    originalLanguage: 'pali',
+    englishTranslations: ['F. Max Müller (1881, Public Domain)'],
+    bookCount: 1,
+    totalVerses: 423,
+    direction: 'ltr',
+  },
+  tao: {
+    name: 'Tao Te Ching',
+    originalLanguage: 'chinese',
+    englishTranslations: ['James Legge (1891, Public Domain)'],
+    bookCount: 1,
+    totalVerses: 81,
     direction: 'ltr',
   },
 };

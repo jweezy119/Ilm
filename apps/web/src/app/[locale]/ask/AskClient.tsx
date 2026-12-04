@@ -16,7 +16,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import type { CrossExaminationResponse, TextId } from '@ilm/shared';
+import { TRADITION_FAMILIES, type CrossExaminationResponse, type TextId, type TraditionFamily } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareButton } from '@/components/ShareButton';
@@ -25,6 +25,7 @@ import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SaveButton } from '@/components/SaveButton';
 import { AddToJourney } from '@/components/AddToJourney';
+import { PassageContextDrawer } from '@/components/PassageContextDrawer';
 import { useComparisonStore } from '@/store';
 import { crossExamineToMarkdown, pickTopCrossExamineKeys } from '@/lib/share-export';
 import { sendQuerySignal } from '@/lib/signals';
@@ -66,6 +67,7 @@ function AskInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
+  const [familyFilter, setFamilyFilter] = useState<'all' | TraditionFamily>('all');
   const seqRef = useRef(0);
 
   const run = useCallback(async (q: string) => {
@@ -131,8 +133,11 @@ function AskInner() {
 
   const corpusEntries = useMemo(() => {
     if (!result) return [];
-    return Object.entries(result.resultsByCorpus).filter(([, c]) => c && c.passages.length > 0);
-  }, [result]);
+    const all = Object.entries(result.resultsByCorpus).filter(([, c]) => c && c.passages.length > 0);
+    if (familyFilter === 'all') return all;
+    const allowed = new Set<string>(TRADITION_FAMILIES[familyFilter].texts);
+    return all.filter(([textId]) => allowed.has(textId));
+  }, [result, familyFilter]);
 
   return (
     <Page wide>
@@ -244,9 +249,24 @@ function AskInner() {
           {/* Verdict Summary Strip */}
           <section className="rounded-2xl border border-line bg-panel/50 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent" aria-hidden />
                 <span className="text-sm font-semibold">“{result.query}”</span>
+                <div className="ms-1 inline-flex rounded-full border border-line bg-bg p-0.5 text-[11px]">
+                  {(['all', 'abrahamic', 'dharmic_eastern'] as const).map((fam) => (
+                    <button
+                      key={fam}
+                      type="button"
+                      onClick={() => setFamilyFilter(fam)}
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 font-medium transition-colors',
+                        familyFilter === fam ? 'bg-accent text-accent-fg' : 'text-fg-muted hover:text-fg'
+                      )}
+                    >
+                      {fam === 'all' ? 'All traditions' : TRADITION_FAMILIES[fam].label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 text-xs text-fg-faint">
                 <SourceBadge source={result.source} />
@@ -348,6 +368,7 @@ function AskInner() {
                               ? `${passage.translation.slice(0, 260)}…`
                               : passage.translation}
                           </p>
+                          <PassageContextDrawer passageKey={passage.passageKey} windowSize={2} compact />
                         </li>
                       );
                     })}
@@ -357,6 +378,18 @@ function AskInner() {
             </div>
           )}
           <SupportBanner />
+          <p className="text-center text-xs text-fg-faint">
+            Ilm is an open-source, zero-prose library growing carefully one verified primary-source text at a time. Missing a tradition?{' '}
+            <a
+              href="https://github.com/jweezy119/Ilm/issues/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-accent"
+            >
+              Request or contribute a verified public-domain text on GitHub
+            </a>
+            .
+          </p>
         </div>
       ) : null}
     </Page>

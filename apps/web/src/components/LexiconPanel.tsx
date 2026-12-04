@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BookOpen, Loader2, X, Languages } from 'lucide-react';
+import { BookOpen, Loader2, X, Languages, Search } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
-import type { LexiconLookup } from '@ilm/shared';
+import type { LexiconLookup, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
-import { cn, getScriptFont } from '@/lib/utils';
+import { cn, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
 import { useDisclosurePanel } from '@/lib/useDisclosurePanel';
 
 /**
@@ -75,10 +75,17 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; message?: string; data?: LexiconLookup }>({
     status: 'loading',
   });
+  const [concordance, setConcordance] = useState<{
+    status: 'idle' | 'loading' | 'ready';
+    data?: Awaited<ReturnType<typeof api.concordance>>;
+  }>({ status: 'idle' });
+  const [showSamples, setShowSamples] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setState({ status: 'loading' });
+    setConcordance({ status: 'loading' });
+    setShowSamples(false);
 
     api
       .lexicon(word)
@@ -89,6 +96,15 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
         if (!cancelled) {
           setState({ status: 'error', message: caught instanceof ApiError ? caught.message : 'Lookup failed.' });
         }
+      });
+
+    api
+      .concordance(word, 5)
+      .then((data) => {
+        if (!cancelled) setConcordance({ status: 'ready', data });
+      })
+      .catch(() => {
+        if (!cancelled) setConcordance({ status: 'idle' });
       });
 
     return () => {
@@ -202,6 +218,62 @@ function LexiconPanel({ id, word, onClose }: { id: string; word: string; onClose
             </p>
           </>
         )
+      ) : null}
+
+      {concordance.status === 'ready' && concordance.data && concordance.data.totalOccurrences > 0 ? (
+        <div className="mt-3 rounded-lg border border-ink-200 bg-ink-50/50 p-3 dark:border-ink-800 dark:bg-ink-950/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-500">
+              <Search className="h-3.5 w-3.5" aria-hidden />
+              Usage across the texts ({concordance.data.totalOccurrences.toLocaleString()} occurrences)
+            </span>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowSamples((v) => !v)}
+                className="font-medium text-accent hover:underline"
+              >
+                {showSamples ? 'Hide sample verses' : `See ${concordance.data.samples.length} in context`}
+              </button>
+              <Link
+                href={`/?q=${encodeURIComponent(concordance.data.word)}`}
+                className="text-ink-500 hover:text-accent hover:underline"
+              >
+                Search all →
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {concordance.data.countsByCorpus.map((c) => (
+              <Link
+                key={c.textId}
+                href={`/?q=${encodeURIComponent(concordance.data!.word)}&texts=${encodeURIComponent(c.textId)}`}
+                className={cn(getTextChipClass(c.textId as TextId), 'hover:opacity-85')}
+              >
+                {getTextLabel(c.textId as TextId, true)} · {c.count}
+              </Link>
+            ))}
+          </div>
+
+          {showSamples ? (
+            <ul className="mt-2.5 space-y-2 border-t border-ink-200 pt-2.5 dark:border-ink-800">
+              {concordance.data.samples.map((s) => (
+                <li key={s.passageKey} className="text-xs leading-relaxed">
+                  <Link
+                    href={`/passage/${s.passageKey.split(':').map(encodeURIComponent).join('/')}`}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    {getTextLabel(s.textId, true)} · {s.reference}
+                  </Link>
+                  <p className="mt-0.5 text-ink-700 dark:text-ink-300">
+                    {s.translation.length > 200 ? `${s.translation.slice(0, 200)}…` : s.translation}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </aside>
   );

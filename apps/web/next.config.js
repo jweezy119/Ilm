@@ -106,6 +106,7 @@ const nextConfig = {
       { source: '/api/recommendations/:path*', destination: `${API_ORIGIN}/api/recommendations/:path*` },
       { source: '/api/compare/:path*', destination: `${API_ORIGIN}/api/compare/:path*` },
       { source: '/api/lexicon', destination: `${API_ORIGIN}/api/lexicon` },
+      { source: '/api/lexicon/:path*', destination: `${API_ORIGIN}/api/lexicon/:path*` },
       { source: '/api/tts', destination: `${API_ORIGIN}/api/tts` },
       { source: '/api/users/:path*', destination: `${API_ORIGIN}/api/users/:path*` },
       { source: '/mcp', destination: `${API_ORIGIN}/mcp` },

@@ -1479,6 +1479,9 @@ export function describeCorpus(): Array<{ textId: TextId; name: string; language
     bukhari: { name: 'Sahih al-Bukhari', language: 'Arabic', direction: 'rtl' },
     muslim: { name: 'Sahih Muslim', language: 'Arabic', direction: 'rtl' },
     enoch: { name: 'Book of Enoch', language: 'English', direction: 'ltr' },
+    gita: { name: 'Bhagavad Gita', language: 'Sanskrit', direction: 'ltr' },
+    dhammapada: { name: 'Dhammapada', language: 'Pali', direction: 'ltr' },
+    tao: { name: 'Tao Te Ching', language: 'Classical Chinese', direction: 'ltr' },
   };
 
   return (Object.keys(meta) as TextId[]).map((textId) => ({ textId, ...meta[textId] }));

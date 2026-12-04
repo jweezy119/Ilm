@@ -20,6 +20,7 @@ import { GLOSSARY_TEXTS } from '@/lib/glossary';
 import { SourceBadge, SOURCE_SENTENCE } from '@/components/SourceBadge';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { TranslationSwitcher, useTranslationChoice } from '@/components/TranslationSwitcher';
+import { ResearchToolsBar } from '@/components/ResearchToolsBar';
 import { useSettingsStore } from '@/store';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, truncate, TEXT_STYLES } from '@/lib/utils';
 
@@ -279,6 +280,8 @@ export default function PassagePage() {
               ) : null}
             </div>
           </article>
+
+          <ResearchToolsBar passage={passage} />
 
           {/* Take it with you. On a passage page this is the most likely next
               action after reading, and it is the one the app has no way to

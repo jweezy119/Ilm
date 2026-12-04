@@ -40,6 +40,9 @@ export const CORPUS_LANGUAGE: Record<TextId, Language> = {
   bukhari: 'arabic',
   muslim: 'arabic',
   enoch: 'english',
+  gita: 'sanskrit',
+  dhammapada: 'pali',
+  tao: 'chinese',
 };
 
 /**

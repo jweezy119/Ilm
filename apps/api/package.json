@@ -21,6 +21,7 @@
     "db:studio": "prisma studio",
     "ingest": "tsx scripts/ingest.ts",
     "ingest-enoch": "tsx scripts/ingest-enoch.ts",
+    "ingest-world-texts": "tsx scripts/ingest-world-texts.ts",
     "ingest-sefaria-translations": "tsx scripts/ingest-sefaria-translations.ts",
     "ingest-sefaria-translations:torah": "tsx scripts/ingest-sefaria-translations.ts --text torah",
     "index": "tsx scripts/index.ts",

@@ -41,6 +41,9 @@ const CORPUS_DOT: Record<string, string> = {
   bukhari: 'bg-teal-600',
   muslim: 'bg-cyan-600',
   enoch: 'bg-stone-600',
+  gita: 'bg-orange-600',
+  dhammapada: 'bg-yellow-600',
+  tao: 'bg-teal-600',
 };
 
 const CORPUS_BADGE: Record<string, string> = {
@@ -50,6 +53,9 @@ const CORPUS_BADGE: Record<string, string> = {
   ot: 'badge-ot',
   nt: 'badge-nt',
   enoch: 'badge-enoch',
+  gita: 'bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200',
+  dhammapada: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-950/60 dark:text-yellow-200',
+  tao: 'bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200',
 };
 
 interface WalkToast {

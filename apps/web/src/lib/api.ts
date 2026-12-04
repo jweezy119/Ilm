@@ -411,6 +411,36 @@ export const api = {
    */
   lexicon: (word: string) => get<LexiconLookup>(`/api/lexicon?word=${encodeURIComponent(word)}`),
 
+  concordance: (word: string, limit = 6) =>
+    cachedGet<{
+      word: string;
+      totalOccurrences: number;
+      countsByCorpus: Array<{ textId: string; count: number }>;
+      samples: Array<{
+        passageKey: string;
+        textId: TextId;
+        reference: string;
+        originalText: string;
+        translation: string;
+      }>;
+    }>(`/api/lexicon/concordance?word=${encodeURIComponent(word)}&limit=${limit}`, 60_000),
+
+  passageContext: (passageKey: string, windowSize = 3) =>
+    cachedGet<{
+      focalPassageKey: string;
+      textId: TextId;
+      book: string;
+      chapter: number;
+      window: number;
+      verses: Array<{
+        passageKey: string;
+        verse: number;
+        isFocal: boolean;
+        originalText: string;
+        translation: string;
+      }>;
+    }>(`/api/passages/context/${encodeURIComponent(passageKey)}?window=${windowSize}`, 60_000),
+
   /**
    * The reader's saved passages, newest first, hydrated.
    *

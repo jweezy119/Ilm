@@ -58,7 +58,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         query: { type: 'string', description: 'Search phrase or concept (English, Arabic, Hebrew, or Greek)' },
         texts: {
           type: 'array',
-          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'] },
+          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'] },
           description: 'Optional list of corpora to filter by',
         },
         limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
