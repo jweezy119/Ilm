@@ -11,7 +11,8 @@ import {
 } from '@ilm/shared';
 import { api } from '@/lib/api';
 
-const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'];
+const LEGACY_SIX_TEXTS: readonly TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'];
+const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'];
 
 // The cap is the API's, not a second one declared here. The two disagreed once
 // already, and the symptom was a 400 the UI could not explain.
@@ -122,8 +123,12 @@ export function partializeSearchState(state: SearchState) {
 
 export function migrateSearchState(persisted: unknown) {
   const old = (persisted ?? {}) as Partial<SearchState>;
+  const prev = Array.isArray(old.activeTexts) ? old.activeTexts : [];
+  const wasLegacyAll =
+    prev.length === LEGACY_SIX_TEXTS.length &&
+    LEGACY_SIX_TEXTS.every((id) => prev.includes(id));
   return {
-    activeTexts: Array.isArray(old.activeTexts) && old.activeTexts.length > 0 ? old.activeTexts : ALL_TEXTS,
+    activeTexts: prev.length > 0 && !wasLegacyAll ? prev : ALL_TEXTS,
     recent: Array.isArray(old.recent) ? old.recent : [],
   };
 }
@@ -161,7 +166,7 @@ export const useSearchStore = create<SearchState>()(
     }),
     {
       name: 'ilm-search',
-      version: 2,
+      version: 3,
       // Only persist user preferences and recent search history — never the
       // active query/response, so opening `/` always starts on the landing page
       // instead of trapping the reader on a stale previous search.

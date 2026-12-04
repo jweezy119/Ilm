@@ -2,7 +2,7 @@
 
 import { TEXT_METADATA, type Passage, type TextId } from '@ilm/shared';
 
-export const TEXT_IDS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'];
+export const TEXT_IDS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'];
 
 export function getTextLabel(textId: TextId, short = false): string {
   const name = TEXT_METADATA[textId]?.name ?? textId;
