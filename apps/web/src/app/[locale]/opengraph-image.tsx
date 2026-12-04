@@ -33,13 +33,13 @@ export default function Image() {
             fontWeight: 600,
           }}
         >
-          Read the texts.
+          What the texts actually say.
         </div>
-        <div style={{ display: 'flex', fontSize: 64, lineHeight: 1.1, color: '#1c1917', fontWeight: 600 }}>
-          Draw your own conclusion.
+        <div style={{ display: 'flex', marginTop: 18, fontSize: 34, lineHeight: 1.25, color: '#44403c', fontWeight: 400 }}>
+          Primary sources side by side. Zero generated prose.
         </div>
-        <div style={{ display: 'flex', marginTop: 40, fontSize: 24, color: '#57534e' }}>
-          Quran · Torah · Talmud · Testaments · Enoch
+        <div style={{ display: 'flex', marginTop: 40, fontSize: 22, color: '#57534e' }}>
+          Quran · Torah · Talmud · Testaments · Enoch · Bhagavad Gita · Dhammapada · Tao Te Ching
         </div>
       </div>
     ),

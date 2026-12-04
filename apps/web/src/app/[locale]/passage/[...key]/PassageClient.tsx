@@ -7,6 +7,7 @@ import { FigureNotice, RelatedPanel } from '@/components/RelatedPanel';
 import { SaveButton } from '@/components/SaveButton';
 import { AddToJourney } from '@/components/AddToJourney';
 import { CopyCitation } from '@/components/CopyCitation';
+import { ShareCardButton } from '@/components/ShareCardButton';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, ArrowRight, Compass, Loader2, Pause, Play, Scale, Sparkles } from 'lucide-react';
 import type { CrossRef, Passage } from '@ilm/shared';
@@ -153,10 +154,16 @@ export default function PassagePage() {
         title={`${passage.book} ${passage.chapter}:${passage.verse}`}
         description={getTextLabel(passage.textId)}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* The other half of this page. The passages below are the ones that
                 link to this verse; this is where the same verse leads outward
                 through the themes it carries, grouped by context. */}
+            <ShareCardButton
+              cardUrl={`/og/passage?key=${encodeURIComponent(passage.passageKey)}`}
+              filename={`ilm-${passage.passageKey.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`}
+              title={`${passage.book} ${passage.chapter}:${passage.verse} · Ilm`}
+              shareText={`“${truncate(translation.active.text, 200)}” — ${passage.book} ${passage.chapter}:${passage.verse}`}
+            />
             <Link href={`/journey?id=${encodeURIComponent(passage.id)}`} className="btn btn-secondary">
               <Compass className="h-4 w-4" />
               Journey

@@ -5,7 +5,7 @@
  * metadata generation never stalls page paint or breaks static builds.
  */
 
-import type { Passage } from '@ilm/shared';
+import type { CrossExaminationResponse, Passage } from '@ilm/shared';
 
 const INTERNAL_API = (process.env.NEXT_INTERNAL_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 const SSR_TIMEOUT_MS = 1500;
@@ -27,6 +27,22 @@ async function fetchJson<T>(path: string): Promise<T | null> {
 export async function fetchPassageForMeta(passageKey: string): Promise<Passage | null> {
   if (!passageKey) return null;
   return fetchJson<Passage>(`/api/passages/by-key/${encodeURIComponent(passageKey)}`);
+}
+
+export async function fetchCrossExamineForMeta(query: string): Promise<CrossExaminationResponse | null> {
+  const q = query.trim();
+  if (!q) return null;
+  try {
+    const res = await fetch(`${INTERNAL_API}/api/cross-examine?q=${encodeURIComponent(q)}`, {
+      signal: AbortSignal.timeout(3500),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return null;
+    const envelope = (await res.json()) as { success?: boolean; data?: CrossExaminationResponse };
+    return envelope?.success && envelope.data ? envelope.data : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchPassagesBatchForMeta(keys: string[]): Promise<Passage[]> {

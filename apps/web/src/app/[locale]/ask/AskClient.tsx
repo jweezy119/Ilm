@@ -20,7 +20,7 @@ import {
 import { TRADITION_FAMILIES, type CrossExaminationResponse, type TextId, type TraditionFamily } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
-import { ShareButton } from '@/components/ShareButton';
+import { ShareCardButton } from '@/components/ShareCardButton';
 import { SupportBanner } from '@/components/SupportBanner';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
@@ -227,7 +227,13 @@ function AskInner() {
                 <Printer className="h-4 w-4" aria-hidden />
                 Print / PDF
               </button>
-              <ShareButton url={shareUrl} title={`Cross-examine: ${result.query}`} />
+              <ShareCardButton
+                cardUrl={`/og/ask?q=${encodeURIComponent(result.query)}`}
+                filename={`ilm-ask-${result.query.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.png`}
+                title={`Cross-Examine: “${result.query}” · Ilm`}
+                shareText={`How 9 sacred traditions address “${result.query}” — primary sources side by side, zero generated prose.`}
+                shareUrl={shareUrl}
+              />
             </div>
           ) : undefined
         }

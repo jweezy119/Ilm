@@ -100,12 +100,22 @@ async function warmRemote(baseUrl: string, questions: readonly string[], delayMs
   console.log(`[brain:warm] done: ok=${okCount}, failed=${failCount}`);
 }
 
-async function warmLocal(questions: readonly string[]): Promise<void> {
+async function warmLocal(questions: readonly string[], refresh: boolean): Promise<void> {
   const { initializeOramaIndex } = await import('../src/services/search');
-  const { crossExamine } = await import('../src/services/cross-examine');
+  const { crossExamine, clearCrossExamineCache } = await import('../src/services/cross-examine');
   const { prisma } = await import('../src/services/passage');
 
   await initializeOramaIndex();
+
+  if (refresh) {
+    const normalizedKeys = questions.map((q) => q.trim().toLowerCase().replace(/\s+/g, ' '));
+    const deleted = await prisma.queryMemory.deleteMany({
+      where: { normalizedQuery: { in: normalizedKeys } },
+    });
+    clearCrossExamineCache();
+    console.log(`[brain:warm] --refresh cleared ${deleted.count} stale QueryMemory rows`);
+  }
+
   console.log(`[brain:warm] warming ${questions.length} queries locally`);
   try {
     for (let i = 0; i < questions.length; i += 1) {
@@ -124,6 +134,7 @@ async function warmLocal(questions: readonly string[]): Promise<void> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const remote = readStringFlag(args, '--remote');
+  const refresh = args.includes('--refresh');
   const limit = Math.max(1, Math.min(ICONIC_QUESTIONS.length, readNumFlag(args, '--limit', ICONIC_QUESTIONS.length)));
   const delayMs = Math.max(0, readNumFlag(args, '--delay-ms', 400));
   const questions = ICONIC_QUESTIONS.slice(0, limit);
@@ -131,7 +142,7 @@ async function main(): Promise<void> {
   if (remote) {
     await warmRemote(remote, questions, delayMs);
   } else {
-    await warmLocal(questions);
+    await warmLocal(questions, refresh);
   }
 }
 
