@@ -27,8 +27,9 @@ function tradition(
 describe('stanceFromScore', () => {
   it('reads a statement rubric as support, qualification, silence or contradiction', () => {
     expect(stanceFromScore('statement', 0).stance).toBe('contradicts');
-    expect(stanceFromScore('statement', 2).stance).toBe('unrelated');
-    expect(stanceFromScore('statement', 2.8).stance).toBe('qualifies');
+    expect(stanceFromScore('statement', 1).stance).toBe('unrelated');
+    expect(stanceFromScore('statement', 2).stance).toBe('mentions');
+    expect(stanceFromScore('statement', 3).stance).toBe('qualifies');
     expect(stanceFromScore('statement', 4).stance).toBe('supports');
   });
 

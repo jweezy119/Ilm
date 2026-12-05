@@ -80,22 +80,31 @@ interface ScoredStance {
 export function stanceFromScore(kind: WeighInputKind, value: number): ScoredStance {
   const v = Math.min(Math.max(value, 0), LEVELS[kind].length);
 
+  /*
+   * Boundaries sit halfway between rubric levels, not at the level index.
+   *
+   * The expected position is continuous: a model that means "unrelated" (level
+   * 1) can return 0.9. Treating everything below 1 as contradiction turned that
+   * into opposition, so a passage that simply was not on the subject read as
+   * disagreeing with it.
+   */
   if (kind === 'statement') {
-    if (v < 1) return { stance: 'contradicts', strength: clamp01(Math.abs(v - 2) / 2) };
-    if (v < 2.5) return { stance: 'unrelated', strength: 0 };
-    if (v < 3) return { stance: 'qualifies', strength: clamp01(v - 2) };
-    return { stance: 'supports', strength: clamp01(Math.abs(v - 2) / 2) };
+    if (v < 0.5) return { stance: 'contradicts', strength: clamp01((2 - v) / 2) };
+    if (v < 1.5) return { stance: 'unrelated', strength: 0 };
+    if (v < 2.5) return { stance: 'mentions', strength: 0 };
+    if (v < 3.5) return { stance: 'qualifies', strength: clamp01(v - 2.5) };
+    return { stance: 'supports', strength: clamp01((v - 2) / 2) };
   }
 
   if (kind === 'yes_no_question') {
-    if (v < 0.75) return { stance: 'denies', strength: clamp01((2 - v) / 2) };
-    if (v < 1.75) return { stance: 'unrelated', strength: 0 };
+    if (v < 0.5) return { stance: 'denies', strength: clamp01((2 - v) / 2) };
+    if (v < 1.5) return { stance: 'unrelated', strength: 0 };
     if (v < 2.5) return { stance: 'qualifies', strength: clamp01(v - 1.5) };
     return { stance: 'affirms', strength: clamp01((v - 1) / 2) };
   }
 
-  if (v < 0.75) return { stance: 'unrelated', strength: 0 };
-  if (v < 1.75) return { stance: 'partial', strength: clamp01(v / 2) };
+  if (v < 0.5) return { stance: 'unrelated', strength: 0 };
+  if (v < 2) return { stance: 'partial', strength: clamp01(v / 2) };
   return { stance: 'answers', strength: clamp01(v / 3) };
 }
 
@@ -372,7 +381,7 @@ export async function weighInput(input: {
            * a passage that is not on the subject, so the honest label is
            * unrelated rather than opposition.
            */
-          const gated = addressed < 0.2 ? { stance: 'unrelated' as const, strength: 0 } : scored;
+          const gated = verdict === 'unaddressed' ? { stance: 'unrelated' as const, strength: 0 } : scored;
           return toEvidence(passage, gated, answer ? judged!.source : 'derived');
         })
         .sort((a, b) => b.strength - a.strength);
