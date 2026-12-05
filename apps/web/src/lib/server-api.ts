@@ -5,7 +5,7 @@
  * metadata generation never stalls page paint or breaks static builds.
  */
 
-import type { CrossExaminationResponse, Passage } from '@ilm/shared';
+import type { CrossExaminationResponse, Passage, WeighResponse } from '@ilm/shared';
 
 const INTERNAL_API = (process.env.NEXT_INTERNAL_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 const SSR_TIMEOUT_MS = 1500;
@@ -39,6 +39,28 @@ export async function fetchCrossExamineForMeta(query: string): Promise<CrossExam
     });
     if (!res.ok) return null;
     const envelope = (await res.json()) as { success?: boolean; data?: CrossExaminationResponse };
+    return envelope?.success && envelope.data ? envelope.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchWeighForMeta(input: string, texts?: string[]): Promise<WeighResponse | null> {
+  const q = input.trim();
+  if (!q) return null;
+  try {
+    const res = await fetch(`${INTERNAL_API}/api/weigh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: q, limit: 2, ...(texts && texts.length > 0 ? { texts } : {}) }),
+      signal: AbortSignal.timeout(3500),
+      // The card for one input is stable enough to reuse for an hour, and this
+      // is what keeps a crawler hitting a shared link from spending a judge call
+      // on every fetch.
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return null;
+    const envelope = (await res.json()) as { success?: boolean; data?: WeighResponse };
     return envelope?.success && envelope.data ? envelope.data : null;
   } catch {
     return null;

@@ -5,7 +5,7 @@
  * verdicts, and explicit provenance — never generated commentary.
  */
 
-import type { CrossExaminationResponse, Passage, TextId } from '@ilm/shared';
+import type { CrossExaminationResponse, Passage, TextId, WeighResponse } from '@ilm/shared';
 import type { ComparisonResult } from '@/lib/api';
 import { getTextLabel, percent } from '@/lib/utils';
 
@@ -127,6 +127,43 @@ export function comparisonToMarkdown(result: ComparisonResult, shareUrl?: string
       lines.push(`| ${refA} | ${refB} | ${a.type.replace(/_/g, ' ')} | ${percent(a.strength)} | \`${src}\` |`);
     }
     lines.push('');
+  }
+
+  return lines.join('\n').trim() + '\n';
+}
+
+/**
+ * Export a weighing to Markdown: the input, each tradition's verdict, and the
+ * passages with their stance and strength. Scripture is quoted verbatim; Ilm
+ * adds no sentence of its own.
+ */
+export function weighToMarkdown(result: WeighResponse, shareUrl?: string): string {
+  const lines: string[] = [];
+  lines.push(`# Weigh: "${result.input}"`);
+  lines.push('');
+  lines.push(`- **Overall:** \`${result.overall}\``);
+  lines.push(`- **Input kind:** ${result.inputKind.replace(/_/g, ' ')}`);
+  lines.push(`- **Source:** \`${result.source}\``);
+  if (shareUrl) lines.push(`- **Link:** ${shareUrl}`);
+  lines.push('');
+
+  for (const tradition of result.traditions) {
+    lines.push(`## ${getTextLabel(tradition.textId)} (${tradition.verdict}, addressed ${percent(tradition.addressed)})`);
+    lines.push('');
+    lines.push('| Passage | Stance | Strength |');
+    lines.push('| --- | --- | --- |');
+    for (const item of tradition.evidence) {
+      lines.push(`| ${item.reference} (\`${item.passageKey}\`) | ${item.stance} | ${percent(item.strength)} |`);
+    }
+    lines.push('');
+    for (const item of tradition.evidence.slice(0, 3)) {
+      if (item.originalText) {
+        lines.push(`> ${item.originalText}`);
+        lines.push('>');
+      }
+      lines.push(`> ${item.translation}`);
+      lines.push('');
+    }
   }
 
   return lines.join('\n').trim() + '\n';

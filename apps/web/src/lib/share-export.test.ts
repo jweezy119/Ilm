@@ -6,6 +6,7 @@ import {
   crossExamineToMarkdown,
   comparisonToMarkdown,
   passagesToBibtex,
+  weighToMarkdown,
 } from './share-export';
 
 function mockPassage(overrides: Partial<Passage> & { passageKey: string; textId: Passage['textId'] }): Passage {
@@ -163,5 +164,43 @@ describe('share-export', () => {
     expect(bib).toContain('@misc{ilm_quran_2_1_255,');
     expect(bib).toContain('title = {Quran: Al-Baqarah 2:255}');
     expect(bib).toContain('https://ilm.pabandi.com/en/passage/quran/2/1/255');
+  });
+
+  it('exports a weighing with stance, strength and verbatim text', () => {
+    const md = weighToMarkdown(
+      {
+        input: 'Forgiving others is required',
+        inputKind: 'statement',
+        overall: 'supported',
+        source: 'jev',
+        tookMs: 12,
+        traditions: [
+          {
+            textId: 'nt',
+            verdict: 'addressed',
+            addressed: 0.96,
+            counts: { supports: 1 },
+            evidence: [
+              {
+                passageKey: 'nt:Ephesians:4:32',
+                textId: 'nt',
+                reference: 'Ephesians 4:32',
+                translation: 'And be ye kind one to another, forgiving one another.',
+                originalText: '',
+                stance: 'supports',
+                strength: 0.84,
+                source: 'jev',
+              },
+            ],
+          },
+        ],
+      },
+      'https://ilm.pabandi.com/en/weigh?input=x'
+    );
+
+    expect(md).toContain('# Weigh: "Forgiving others is required"');
+    expect(md).toContain('| Ephesians 4:32 (`nt:Ephesians:4:32`) | supports | 84% |');
+    expect(md).toContain('> And be ye kind one to another, forgiving one another.');
+    expect(md).toContain('**Link:** https://ilm.pabandi.com/en/weigh?input=x');
   });
 });

@@ -1,12 +1,16 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Link } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Loader2, Scale } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useLocale } from 'next-intl';
+import { Link, useRouter } from '@/i18n/navigation';
+import { AlertTriangle, ArrowRight, Check, FileText, Loader2, Scale } from 'lucide-react';
 import type { TextId, WeighEvidence, WeighResponse, WeighTradition } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
+import { ShareCardButton } from '@/components/ShareCardButton';
+import { weighToMarkdown } from '@/lib/share-export';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
 const STANCE_LABEL: Record<string, string> = {
@@ -143,47 +147,87 @@ function TraditionSection({ tradition }: { tradition: WeighTradition }) {
   );
 }
 
-export function WeighClient() {
-  const [input, setInput] = useState('');
-  const [selected, setSelected] = useState<Set<TextId>>(new Set(TEXT_IDS));
+function WeighInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const locale = useLocale();
+
+  const urlInput = (params.get('input') ?? '').trim();
+  const urlTexts = useMemo(
+    () =>
+      (params.get('texts') ?? '')
+        .split(',')
+        .map((text) => text.trim())
+        .filter((text): text is TextId => (TEXT_IDS as string[]).includes(text)),
+    [params]
+  );
+  const urlTextsKey = urlTexts.join(',');
+
+  const [input, setInput] = useState(urlInput);
+  const [selected, setSelected] = useState<Set<TextId>>(new Set(urlTexts.length > 0 ? urlTexts : TEXT_IDS));
   const [result, setResult] = useState<WeighResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedMd, setCopiedMd] = useState(false);
   const seqRef = useRef(0);
 
-  const toggleText = (textId: TextId) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(textId)) next.delete(textId);
-      else next.add(textId);
-      return next.size === 0 ? new Set(TEXT_IDS) : next;
-    });
-  };
+  const run = useCallback(async (value: string, texts: TextId[]) => {
+    const trimmed = value.trim();
+    if (trimmed.length < 2) return;
+    const seq = ++seqRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.weigh({
+        input: trimmed,
+        texts: texts.length === TEXT_IDS.length ? undefined : texts,
+        limit: 3,
+      });
+      if (seq === seqRef.current) setResult(data);
+    } catch (caught) {
+      if (seq !== seqRef.current) return;
+      setResult(null);
+      setError(caught instanceof ApiError ? caught.message : 'Could not reach the API. Try again.');
+    } finally {
+      if (seq === seqRef.current) setLoading(false);
+    }
+  }, []);
 
-  const run = useCallback(
-    async (value: string) => {
+  /*
+   * The URL is the state.
+   *
+   * A shared link has to reopen the same weighing, and the result depends on
+   * both the input and the chosen traditions. Keeping them in the query string
+   * also makes the browser's back button work without extra bookkeeping.
+   */
+  useEffect(() => {
+    const texts = urlTexts.length > 0 ? urlTexts : TEXT_IDS;
+    setInput(urlInput);
+    setSelected(new Set(texts));
+    if (urlInput.length >= 2) void run(urlInput, texts);
+    else setResult(null);
+    // urlTexts is derived from params; the joined key is its stable identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlInput, urlTextsKey, run]);
+
+  const submit = useCallback(
+    (value: string, texts: TextId[]) => {
       const trimmed = value.trim();
       if (trimmed.length < 2) return;
-      const seq = ++seqRef.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await api.weigh({
-          input: trimmed,
-          texts: selected.size === TEXT_IDS.length ? undefined : [...selected],
-          limit: 3,
-        });
-        if (seq === seqRef.current) setResult(data);
-      } catch (caught) {
-        if (seq !== seqRef.current) return;
-        setResult(null);
-        setError(caught instanceof ApiError ? caught.message : 'Could not reach the API. Try again.');
-      } finally {
-        if (seq === seqRef.current) setLoading(false);
-      }
+      const textsParam = texts.length === TEXT_IDS.length ? '' : `&texts=${[...texts].join(',')}`;
+      router.push(`/weigh?input=${encodeURIComponent(trimmed)}${textsParam}`, { scroll: false });
     },
-    [selected]
+    [router]
   );
+
+  const toggleText = (textId: TextId) => {
+    const next = new Set(selected);
+    if (next.has(textId)) next.delete(textId);
+    else next.add(textId);
+    const effective = next.size === 0 ? new Set(TEXT_IDS) : next;
+    setSelected(effective);
+    if (result) submit(input, [...effective]);
+  };
 
   const silent = useMemo(() => {
     if (!result) return [];
@@ -191,17 +235,60 @@ export function WeighClient() {
     return [...selected].filter((textId) => !seen.has(textId));
   }, [result, selected]);
 
+  const textsParam = selected.size === TEXT_IDS.length ? '' : `&texts=${[...selected].join(',')}`;
+
+  const shareUrl = useMemo(() => {
+    if (typeof window === 'undefined' || !result) return '';
+    return `${window.location.origin}/${locale}/weigh?input=${encodeURIComponent(result.input)}${textsParam}`;
+  }, [result, locale, textsParam]);
+
+  const copyMarkdown = useCallback(async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(weighToMarkdown(result, shareUrl || undefined));
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 1800);
+    } catch {
+      // Clipboard unavailable.
+    }
+  }, [result, shareUrl]);
+
+  const shareText = useMemo(() => {
+    if (!result) return '';
+    const summary = result.traditions
+      .map((tradition) => `${getTextLabel(tradition.textId)} ${tradition.verdict}`)
+      .join(' · ');
+    return `Weighed “${result.input}” against the sacred texts: ${summary}. Primary sources and scores, no generated prose.`;
+  }, [result]);
+
   return (
     <Page wide>
       <PageHeader
         title="Weigh a claim"
         description="Type a statement or a question. Ilm reports, tradition by tradition, which passages support it, which oppose it, and where the texts say nothing."
+        action={
+          result && shareUrl ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void copyMarkdown()} className="btn btn-secondary">
+                {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+                {copiedMd ? 'Copied Markdown' : 'Markdown'}
+              </button>
+              <ShareCardButton
+                cardUrl={`/og/weigh?input=${encodeURIComponent(result.input)}${textsParam}`}
+                filename={`ilm-weigh-${result.input.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.png`}
+                title={`Weigh: “${result.input}” · Ilm`}
+                shareText={shareText}
+                shareUrl={shareUrl}
+              />
+            </div>
+          ) : undefined
+        }
       />
 
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void run(input);
+          submit(input, [...selected]);
         }}
         className="mb-4 flex flex-col gap-2 sm:flex-row"
       >
@@ -261,7 +348,7 @@ export function WeighClient() {
                 type="button"
                 onClick={() => {
                   setInput(starter);
-                  void run(starter);
+                  submit(starter, [...selected]);
                 }}
                 className="rounded-full border border-line bg-bg px-3.5 py-1.5 text-sm text-fg transition-colors hover:border-accent/50 hover:bg-panel"
               >
@@ -345,5 +432,14 @@ export function WeighClient() {
         </div>
       ) : null}
     </Page>
+  );
+}
+
+export function WeighClient() {
+  // useSearchParams needs a Suspense boundary during the static render.
+  return (
+    <Suspense fallback={null}>
+      <WeighInner />
+    </Suspense>
   );
 }
