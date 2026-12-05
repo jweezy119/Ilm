@@ -26,6 +26,7 @@ import type {
   RelatedPassages,
   JourneySummary,
   JourneyGraph,
+  WeighResponse,
 } from '@ilm/shared';
 
 /** The comparison options the API accepts, as the client sends them. */
@@ -256,6 +257,16 @@ export interface Health {
 
 export type { CorpusVerdict };
 
+/** Aggregate request counters from the traffic dashboard endpoint. */
+export interface TrafficStats {
+  days: number;
+  sinceDay: string;
+  totals: { calls: number; errors: number; avgMs: number; mcpCalls: number; apiCalls: number };
+  byDay: Array<{ day: string; calls: number; errors: number; mcpCalls: number; apiCalls: number }>;
+  mcp: Array<{ name: string; calls: number; errors: number; avgMs: number }>;
+  api: Array<{ name: string; calls: number; errors: number; avgMs: number }>;
+}
+
 export interface RecommendationExplanation {
   scores: ScoreBreakdown;
   source: 'jev' | 'derived';
@@ -301,6 +312,9 @@ export interface ThemeMap {
 export const api = {
   health: () => get<Health>('/health'),
 
+  /** Aggregate traffic counters: per day, per surface, per route or tool. */
+  traffic: (days = 14) => get<TrafficStats>(`/api/traffic/stats?days=${days}`),
+
   /**
    * Ask the same question of every corpus. Uses GET so identical shared /ask
    * links benefit from HTTP caching and client-side in-flight deduplication.
@@ -319,6 +333,15 @@ export const api = {
     expand?: boolean;
     filters?: { texts?: TextId[]; books?: string[]; themes?: string[]; chapters?: number[] };
   }) => post<SearchResponse>('/api/search', body),
+
+  /**
+   * Weigh a statement or question against the chosen traditions.
+   *
+   * Returns a closed-set stance and 0-1 strength per passage plus a per-tradition
+   * rollup; the only text in the reply is scripture itself.
+   */
+  weigh: (body: { input: string; texts?: TextId[]; limit?: number }) =>
+    post<WeighResponse>('/api/weigh', body),
 
   suggest: (query: string, limit = 5) => get<{ suggestions: string[] }>(`/api/search/suggest?q=${encodeURIComponent(query)}&limit=${limit}`),
 

@@ -21,7 +21,7 @@ export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 - Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
 
 ## MCP Capabilities (v2.0.0)
-- 10 Annotated Tools: ilm_search_passages, ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker), ilm_research (long-context verdict + evidence keys, no prose)
+- 11 Annotated Tools: ilm_search_passages, ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker), ilm_research (long-context verdict + evidence keys, no prose), ilm_weigh (per-passage stance + strength against chosen traditions)
 - Direct Resources & Templates: ilm://corpora, ilm://brain/stats, ilm://figures, ilm://passage/{passageKey}, ilm://figure/{slug}, ilm://lexicon/{word}
 - 4 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, trace_semitic_root, compare_shared_figure
 

@@ -1251,6 +1251,84 @@ export const CrossExaminationResponseSchema = z.object({
 export type CrossExaminationResponse = z.infer<typeof CrossExaminationResponseSchema>;
 
 // ============================================================================
+// Weighing an input against the corpora
+// ============================================================================
+
+/** What one passage does to the input, in a closed vocabulary. */
+export const WeighPassageStanceSchema = z.enum([
+  'supports',
+  'contradicts',
+  'qualifies',
+  /** Shares vocabulary with the input but says nothing about it. */
+  'mentions',
+  'unrelated',
+  'affirms',
+  'denies',
+  'answers',
+  'partial',
+]);
+export type WeighPassageStance = z.infer<typeof WeighPassageStanceSchema>;
+
+/** Whether the reader typed a claim, a yes/no question, or an open question. */
+export const WeighInputKindSchema = z.enum(['statement', 'yes_no_question', 'open_question']);
+export type WeighInputKind = z.infer<typeof WeighInputKindSchema>;
+
+/** Overall reading: statements are supported or contradicted, questions addressed. */
+export const WeighOverallSchema = z.enum([
+  'supported',
+  'mixed',
+  'contradicted',
+  'addressed',
+  'unaddressed',
+  'unknown',
+]);
+export type WeighOverall = z.infer<typeof WeighOverallSchema>;
+
+export const WeighEvidenceSchema = z.object({
+  passageKey: z.string(),
+  textId: TextIdSchema,
+  reference: z.string(),
+  /** Verbatim primary-source text. Ilm writes none of this. */
+  translation: z.string(),
+  originalText: z.string().default(''),
+  stance: WeighPassageStanceSchema,
+  /** 0-1: how strongly the stance holds, from the judge's own distribution. */
+  strength: z.number().min(0).max(1),
+  source: ScoreSourceSchema,
+});
+export type WeighEvidence = z.infer<typeof WeighEvidenceSchema>;
+
+export const WeighTraditionSchema = z.object({
+  textId: TextIdSchema,
+  verdict: CorpusVerdictSchema,
+  /** Probability that this tradition addresses the input at all, 0-1. */
+  addressed: z.number().min(0).max(1),
+  /** stance -> passage count, for the navigation rollup. */
+  counts: z.record(z.string(), z.number().int().nonnegative()),
+  evidence: z.array(WeighEvidenceSchema),
+});
+export type WeighTradition = z.infer<typeof WeighTraditionSchema>;
+
+export const WeighResponseSchema = z.object({
+  input: z.string(),
+  inputKind: WeighInputKindSchema,
+  overall: WeighOverallSchema,
+  traditions: z.array(WeighTraditionSchema),
+  source: ScoreSourceSchema,
+  tookMs: z.number().int().nonnegative(),
+});
+export type WeighResponse = z.infer<typeof WeighResponseSchema>;
+
+export const WeighRequestSchema = z.object({
+  input: z.string().trim().min(2).max(1000),
+  /** Which traditions to weigh. Omitted means every tradition. */
+  texts: z.array(TextIdSchema).max(TextIdSchema.options.length).optional(),
+  /** Passages examined per tradition. */
+  limit: z.number().int().min(1).max(5).default(3),
+});
+export type WeighRequest = z.infer<typeof WeighRequestSchema>;
+
+// ============================================================================
 // Monetization: Scholar Sync & Developer API Licenses
 // ============================================================================
 

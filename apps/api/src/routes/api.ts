@@ -21,6 +21,8 @@ import {
 import { searchPassages, logSearch, listThemes, getIndexStats } from '../services/search';
 import { synthesise } from '../services/tts';
 import { crossExamine } from '../services/cross-examine';
+import { weighInput } from '../services/weigh';
+import { trafficStats } from '../services/traffic';
 import { compareTheme, isKnownTheme } from '../services/compare';
 import { getFigure, getFiguresForPassage, listFigures } from '../services/figures';
 import {
@@ -394,6 +396,39 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
     reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
     return ok(await crossExamine(query));
+  });
+
+  /*
+   * Weigh a statement or question against the chosen traditions.
+   *
+   * POST rather than GET because the tradition list is a body-sized set and the
+   * input can be a full sentence; the response carries verbatim passages, so it
+   * is not cached by intermediaries.
+   */
+  app.post('/api/weigh', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body: { input?: string; texts?: string[]; limit?: number } }>) => {
+    const input = boundedString(request.body?.input, 1000);
+    if (input.length < 2) {
+      return ok({ input, inputKind: 'statement', overall: 'unknown', traditions: [], source: 'derived', tookMs: 0 });
+    }
+
+    const texts = Array.isArray(request.body?.texts)
+      ? request.body.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success)
+      : undefined;
+    const limit = Math.min(5, Math.max(1, Number(request.body?.limit ?? 3) || 3));
+
+    return ok(await weighInput({ input, texts, limit }));
+  });
+
+  // ---------------------------------------------------------------- traffic
+  /*
+   * Aggregate counters for the dashboard: per day, per surface, per route or
+   * tool. Counts only, so this is safe to serve without a key.
+   */
+  app.get('/api/traffic/stats', async (request: FastifyRequest<{ Querystring: { days?: string } }>) => {
+    const days = Math.min(90, Math.max(1, Number(request.query.days ?? 14) || 14));
+    return ok(await trafficStats(days));
   });
 
   // ---------------------------------------------------------------- central brain

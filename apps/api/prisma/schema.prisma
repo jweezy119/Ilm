@@ -584,6 +584,8 @@ model QueryPassageMemory {
   textId        String      @map("text_id")
   score         Float       @default(0)
   source        String      @default("local")
+  /// Closed-set label from weighing: supports | contradicts | qualifies | ...
+  stance        String      @default("unrelated")
   updatedAt     DateTime    @updatedAt @map("updated_at")
 
   @@unique([queryMemoryId, passageKey])
@@ -627,4 +629,23 @@ model PassagePairSignal {
   @@index([sourcePassageKey])
   @@index([targetPassageKey])
   @@map("passage_pair_signals")
+}
+
+/// Aggregate request counters for the traffic dashboard.
+///
+/// No prompts, no IP addresses, no identities: a UTC day, a surface, a route or
+/// tool name, and counts. One row per (day, surface, name).
+model TrafficDaily {
+  id        String   @id @default(cuid())
+  day       String // YYYY-MM-DD in UTC
+  surface   String // mcp | api
+  name      String // MCP tool name or Fastify route pattern
+  calls     Int      @default(0)
+  errors    Int      @default(0)
+  totalMs   Int      @default(0) @map("total_ms")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, surface, name])
+  @@index([day, surface])
+  @@map("traffic_daily")
 }

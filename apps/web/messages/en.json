@@ -4,7 +4,7 @@
     "description": "Search the Quran, Torah, Talmud, Old and New Testaments together, in Hebrew, Greek, Aramaic and Arabic. Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
-    "skipToContent": "Skip to content",
+    "weigh": "Weigh", "traffic": "Traffic", "skipToContent": "Skip to content",
     "search": "Search",
     "read": "Read",
     "explore": "Explore",

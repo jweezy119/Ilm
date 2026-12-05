@@ -38,7 +38,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(notif).toBeNull();
   });
 
-  it('lists all 10 grounded primary-source tools with readOnly annotations', async () => {
+  it('lists all 11 grounded primary-source tools with readOnly annotations', async () => {
     const res = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (res?.result as { tools: typeof MCP_TOOLS }).tools;
     expect(tools.map((t) => t.name)).toEqual([
@@ -52,6 +52,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
       'ilm_get_chapter_context',
       'ilm_find_related_passages',
       'ilm_research',
+      'ilm_weigh',
     ]);
     for (const tool of tools) {
       expect(tool.annotations.readOnlyHint).toBe(true);
@@ -59,7 +60,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     }
     // The lookups are deterministic; research asks a model and can phrase the
     // same judgment differently, so it is the one non-idempotent tool.
-    for (const tool of tools.filter((t) => t.name !== 'ilm_research')) {
+    for (const tool of tools.filter((t) => t.name !== 'ilm_research' && t.name !== 'ilm_weigh')) {
       expect(tool.annotations.idempotentHint).toBe(true);
       expect(tool.annotations.openWorldHint).toBe(false);
     }
@@ -137,7 +138,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(card.version).toBe('2.0.0');
     expect(card.zeroProse).toBe(true);
     expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
-    expect(card.capabilities.tools).toHaveLength(10);
+    expect(card.capabilities.tools).toHaveLength(11);
     expect(card.capabilities.prompts).toHaveLength(4);
   });
 });

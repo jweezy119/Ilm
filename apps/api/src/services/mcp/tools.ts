@@ -1,5 +1,5 @@
 /**
- * MCP Tools Registry & Executor (10 Grounded, Zero-Prose Primary-Source Tools)
+ * MCP Tools Registry & Executor (11 Grounded, Zero-Prose Primary-Source Tools)
  *
  * Every tool carries MCP safety annotations (`readOnlyHint: true`,
  * `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`)
@@ -11,6 +11,7 @@ import { TextIdSchema, type TextId } from '@ilm/shared';
 import { z } from 'zod';
 import { searchPassages } from '../search';
 import { crossExamine } from '../cross-examine';
+import { weighInput } from '../weigh';
 import { comparePassages } from '../comparison';
 import {
   getCrossReferences,
@@ -226,6 +227,32 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: 'Optional list of corpora to restrict the research to',
         },
         limit: { type: 'integer', minimum: 5, maximum: 40, default: 24 },
+      },
+    },
+  },
+  {
+    name: 'ilm_weigh',
+    description:
+      'Weigh a statement or question against chosen traditions. Returns, per passage, a closed-set stance (supports | contradicts | qualifies | mentions | unrelated | affirms | denies | answers | partial) with a 0-1 strength, plus a per-tradition rollup. Verbatim passages only; zero generated commentary.',
+    annotations: {
+      title: 'Weigh a Claim Against Scripture',
+      readOnlyHint: true,
+      destructiveHint: false,
+      // The judge can phrase the same stance differently across runs.
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      required: ['input'],
+      properties: {
+        input: { type: 'string', description: 'A statement to check, or a question to ask' },
+        texts: {
+          type: 'array',
+          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'] },
+          description: 'Optional list of traditions to weigh; omit for all',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 5, default: 3, description: 'Passages examined per tradition' },
       },
     },
   },
@@ -475,6 +502,18 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           };
         }),
       });
+    }
+
+    case 'ilm_weigh': {
+      const input = boundedString(args.input, 1000);
+      if (input.length < 2) return toolResult({ error: 'input must be at least 2 characters' }, true);
+
+      const texts = Array.isArray(args.texts)
+        ? args.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success)
+        : undefined;
+      const limit = Math.min(5, Math.max(1, Number(args.limit ?? 3) || 3));
+
+      return toolResult(await weighInput({ input, texts, limit }) as unknown as Record<string, unknown>);
     }
 
     case 'ilm_research': {

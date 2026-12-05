@@ -17,6 +17,7 @@ import {
   Languages,
   Bookmark,
   Route,
+  Scale,
 } from 'lucide-react';
 import { routing, LOCALE_NAMES } from '@/i18n/routing';
 import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
@@ -57,6 +58,8 @@ import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
  */
 const NAV = [
   { href: '/', key: 'search', icon: Search },
+  { href: '/weigh', key: 'weigh', icon: Scale },
+  { href: '/traffic', key: 'traffic', icon: Activity },
   { href: '/read', key: 'read', icon: BookOpen },
   { href: '/library', key: 'library', icon: Bookmark },
   { href: '/journeys', key: 'journeys', icon: Route },

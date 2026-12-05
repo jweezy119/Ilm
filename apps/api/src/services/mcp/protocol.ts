@@ -3,7 +3,7 @@
  *
  * Supports:
  *   - `initialize`, `notifications/initialized`, `ping`
- *   - `tools/list`, `tools/call` (10 annotated primary-source tools)
+ *   - `tools/list`, `tools/call` (11 annotated primary-source tools)
  *   - `resources/list`, `resources/templates/list`, `resources/read` (`ilm://...`)
  *   - `prompts/list`, `prompts/get` (4 scholarly zero-hallucination prompts)
  *   - JSON-RPC 2.0 single requests and batch arrays
@@ -12,6 +12,7 @@
 import { MCP_TOOLS, executeTool } from './tools';
 import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readResource } from './resources';
 import { MCP_PROMPTS, renderPrompt } from './prompts';
+import { recordTraffic } from '../traffic';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
@@ -92,13 +93,16 @@ export async function handleMcpRequest(body: JsonRpcRequest): Promise<JsonRpcRes
       ? params.arguments
       : {}) as Record<string, unknown>;
 
+    const startedAt = Date.now();
     try {
       const result = await executeTool(toolName, args);
+      recordTraffic('mcp', toolName, Date.now() - startedAt, !result);
       if (!result) {
         return rpcErr(id, -32602, `Unknown tool: ${toolName}`);
       }
       return rpcOk(id, result);
     } catch (error) {
+      recordTraffic('mcp', toolName, Date.now() - startedAt, true);
       const message = error instanceof Error ? error.message : 'Tool execution failed';
       return rpcOk(id, {
         content: [{ type: 'text', text: JSON.stringify({ error: message }) }],

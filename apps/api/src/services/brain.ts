@@ -28,6 +28,8 @@ export interface RememberedPassageScore {
   textId: string;
   score: number;
   source: ScoreSource;
+  /** Closed-set label from weighing; 'unrelated' for plain search memories. */
+  stance: string;
 }
 
 export interface RememberedQuery {
@@ -172,6 +174,7 @@ export async function recallQueryMemory(
         textId: p.textId,
         score: p.score,
         source: asScoreSource(p.source),
+        stance: p.stance,
       }));
 
     return {
@@ -200,7 +203,7 @@ export async function rememberQueryJudgments(input: {
   verdict: CorpusVerdict;
   corpusVerdicts?: Partial<Record<TextId, CorpusVerdict>>;
   source: ScoreSource;
-  passages: Array<{ passageKey: string; textId: string; score: number; source?: ScoreSource }>;
+  passages: Array<{ passageKey: string; textId: string; score: number; source?: ScoreSource; stance?: string }>;
 }): Promise<void> {
   if (isPackStorageEnabled()) return;
   const normalized = normalizeBrainQuery(input.query);
@@ -264,10 +267,12 @@ export async function rememberQueryJudgments(input: {
             textId: p.textId,
             score: Math.max(0, Math.min(1, p.score)),
             source: p.source ?? input.source,
+            stance: p.stance ?? 'unrelated',
           },
           update: {
             score: Math.max(0, Math.min(1, p.score)),
             source: p.source ?? input.source,
+            ...(p.stance ? { stance: p.stance } : {}),
           },
         })
       )

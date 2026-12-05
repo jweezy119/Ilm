@@ -21,6 +21,7 @@ import { prisma } from './services/passage';
 import { getJevJudge } from './services/typesafe-client';
 import { isPackStorageEnabled, loadPackStore } from './lib/pack-store';
 import { verifyLicenseKey, recordApiKeyUsage } from './services/licenses';
+import { flushTraffic, recordTraffic } from './services/traffic';
 import {
   DEFAULT_BODY_LIMIT_BYTES,
   MAX_PARAM_LENGTH,
@@ -61,6 +62,15 @@ async function main(): Promise<void> {
         error: { code: 'URI_TOO_LONG', message: 'Request URI is too long' },
       });
     }
+  });
+
+  // Aggregate traffic counters. /mcp is skipped here because the MCP dispatcher
+  // counts each tool call, which is the useful unit; counting the HTTP route too
+  // would double every agent request.
+  app.addHook('onResponse', async (request, reply) => {
+    const route = request.routeOptions?.url ?? 'unmatched';
+    if (route === '/mcp') return;
+    recordTraffic('api', route, reply.elapsedTime, reply.statusCode >= 400);
   });
 
   // Compress JSON responses >= 1 KB (brotli + gzip) to cut search, chapter,
@@ -235,6 +245,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string) => {
     app.log.info(`${signal} received, shutting down`);
+    await flushTraffic();
     await app.close();
     if (!packMode) await prisma.$disconnect();
     process.exit(0);
