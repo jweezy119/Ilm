@@ -195,7 +195,7 @@ export const FigureSchema = z.object({
     excluded: z
       .object({
         corpora: z.array(z.string()),
-        reasons: z.record(z.string()).optional(),
+        reasons: z.record(z.string(), z.string()).optional(),
       })
       .optional(),
   }),
@@ -317,7 +317,7 @@ export const SearchResultSchema = z.object({
   passage: PassageSchema,
   score: z.number().min(0).max(1),
   matchedFields: z.array(z.string()),
-  highlights: z.record(z.array(z.string())),
+  highlights: z.record(z.string(), z.array(z.string())),
   intentConfidence: z.number().min(0).max(1).optional(),
   /** Full-text relevance before any Jev re-ranking, 0-1. */
   textScore: z.number().min(0).max(1).optional(),
@@ -788,7 +788,7 @@ export const ComparisonRequestSchema = z.object({
     includeThemes: z.boolean().default(true),
     includeCrossRefs: z.boolean().default(true),
     syncScrolling: z.boolean().default(true),
-  }).default({}),
+  }).default({ includeAlignments: true, includeThemes: true, includeCrossRefs: true, syncScrolling: true }),
 });
 export type ComparisonRequest = z.infer<typeof ComparisonRequestSchema>;
 
@@ -798,7 +798,7 @@ export const ComparisonResponseSchema = z.object({
   sharedThemes: z.array(
     z.object({
       theme: z.string(),
-      passages: z.record(z.array(z.string())), // passageId -> evidence[]
+      passages: z.record(z.string(), z.array(z.string())), // passageId -> evidence[]
       avgScore: z.number().min(0).max(1),
     })
   ),
@@ -984,7 +984,7 @@ export const ApiErrorSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
-    details: z.record(z.unknown()).optional(),
+    details: z.record(z.string(), z.unknown()).optional(),
   }),
   meta: z.object({
     timestamp: z.date(),
@@ -1239,7 +1239,10 @@ export type LexiconLookup = z.infer<typeof LexiconLookupSchema>;
 export { parseCitation, isUnambiguousCitation, type CitationMatch } from './citation.js';
 export const CrossExaminationResponseSchema = z.object({
   query: z.string(),
-  resultsByCorpus: z.record(TextIdSchema, z.object({
+  // A corpus with no answer is simply absent, so the keys are optional. Zod 4's
+  // z.record over an enum infers every key as required; partialRecord is the
+  // shape the response actually has.
+  resultsByCorpus: z.partialRecord(TextIdSchema, z.object({
     verdict: CorpusVerdictSchema,
     passages: z.array(SearchResultSchema),
   })),
