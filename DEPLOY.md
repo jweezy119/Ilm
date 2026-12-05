@@ -88,7 +88,13 @@ that first request.
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | no | defaults to 600 requests / 60 s. Buckets are per API key when one is sent, otherwise per address |
 | `TRUST_PROXY` | no | set to `1` only when the API is reachable *solely* behind a proxy you control. It makes the rate limiter trust `X-Forwarded-For`; on a directly reachable host that header is spoofable |
 | `BODY_LIMIT_BYTES` | no | maximum request body; defaults to 1 MiB. The MCP and workspace-import routes impose smaller limits of their own |
-| `TYPESAFE_API_KEY` | no | without it, scoring falls back to local |
+| `TYPESAFE_API_KEY` | no | Jev; without it, scoring falls back to local |
+| `SUBQ_API_KEY` | no | SubQ Savant; enables the long-context `ilm_research` MCP tool. Without it that tool falls back to ranked search |
+| `SUBQ_BASE_URL` | no | defaults to `https://api.subq.ai` |
+| `SUBQ_SAVANT_MODEL` | no | defaults to `subq-savant-1.4` |
+| `SAVANT_BUDGET_USD` | no | in-process spend cap for Savant; `0` (default) is uncapped |
+| `SAVANT_TIMEOUT_MS` / `SAVANT_MAX_RETRIES` | no | defaults to 60 s and 2 retries on 429/5xx |
+| `SAVANT_MAX_OUTPUT_TOKENS` | no | defaults to 2000 |
 | `OPENROUTER_API_KEY` or `OPENAI_API_KEY` | no | without it, no vector similarity |
 | `ADMIN_TOKEN` | recommended in production | required for every `/api/admin/*` route; send as `x-admin-token` or `Authorization: Bearer` |
 | `TTS_CACHE_DIR` | no | where spoken audio is cached; default `<cwd>/data/tts-cache` |

@@ -82,6 +82,7 @@ import {
 import { lookupWord } from '../services/lexicon';
 import { classifySearchIntent } from '../services/typesafe';
 import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, layaHealth } from '../services/typesafe-client';
+import { getSavantClient } from '../services/savant';
 import { isIndexReady, invalidateOramaIndex, indexedTextIds, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { getEmbeddingConfig } from '../services/embeddings';
@@ -316,6 +317,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       // was judged by the hosted model, by something running locally, or not at all.
       judges: describeJudgeChain(),
       laya: layaHealth(),
+      // Long-context generation is a separate engine from the judge chain. Its
+      // budget and circuit are reported here for the same reason Jev's are:
+      // a silent spend stop is worse than a visible one.
+      savant: getSavantClient().health(),
       // What this process has spent on the hosted judge, and the ceiling it will
       // not pass. Surfaced so a budget stop is visible rather than silent.
       budget: {

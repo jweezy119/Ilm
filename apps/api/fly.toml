@@ -27,6 +27,8 @@ primary_region = "iad"
   # the dollars and the round-trip timings. With no TYPESAFE_API_KEY set these
   # are inert — nothing is called, nothing is spent.
   JEV_BUDGET_USD = "2"
+  # Savant spend is capped per process too; the key itself is a Fly secret.
+  SAVANT_BUDGET_USD = "2"
   TYPESAFE_TIMEOUT_MS = "4000"
   TYPESAFE_MAX_RETRIES = "0"
   SEARCH_JUDGE_BUDGET_MS = "1500"

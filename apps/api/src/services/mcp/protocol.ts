@@ -3,7 +3,7 @@
  *
  * Supports:
  *   - `initialize`, `notifications/initialized`, `ping`
- *   - `tools/list`, `tools/call` (9 annotated read-only primary-source tools)
+ *   - `tools/list`, `tools/call` (10 annotated primary-source tools)
  *   - `resources/list`, `resources/templates/list`, `resources/read` (`ilm://...`)
  *   - `prompts/list`, `prompts/get` (4 scholarly zero-hallucination prompts)
  *   - JSON-RPC 2.0 single requests and batch arrays
