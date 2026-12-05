@@ -37,32 +37,32 @@ const DEFAULT_TEXTS = 3;
 const SEARCH_WORKERS = 3;
 
 /**
- * Rubric levels per input kind.
+ * Stance options per input kind.
  *
- * One `score` per passage rather than a separate stance and strength question:
- * the ordered levels already encode the stance, and the probability-weighted
- * position is the strength. Two questions per passage would double the batch.
+ * A `choice` rather than a `score`: stance is categorical, and an ordered rubric
+ * made the model's "unrelated" land between levels and read as opposition. Choice
+ * probabilities also give an honest strength, namely how sure the model was of
+ * the label it picked.
  */
-const LEVELS: Record<WeighInputKind, string[]> = {
-  statement: [
-    'Contradicts the statement',
-    'Unrelated to the statement',
-    'Mentions the topic but neither supports nor contradicts it',
-    'Supports the statement',
-    'Directly supports the statement',
-  ],
-  yes_no_question: [
-    'Answers no',
-    'Unrelated to the question',
-    'Touches the topic but does not settle it',
-    'Answers yes',
-  ],
-  open_question: [
-    'Unrelated to the question',
-    'Touches the topic without answering it',
-    'Partially answers the question',
-    'Answers the question directly',
-  ],
+const STANCE_OPTIONS: Record<WeighInputKind, Record<string, string>> = {
+  statement: {
+    contradicts: 'The passage denies the statement or asserts the opposite',
+    unrelated: 'The passage is about a different subject',
+    mentions: 'The passage shares words or a topic with the statement but takes no position on it',
+    qualifies: 'The passage supports part of the statement but limits or conditions it',
+    supports: 'The passage affirms the statement',
+  },
+  yes_no_question: {
+    denies: 'The passage answers no',
+    unrelated: 'The passage is about a different subject',
+    qualifies: 'The passage touches the question but does not settle it',
+    affirms: 'The passage answers yes',
+  },
+  open_question: {
+    unrelated: 'The passage is about a different subject',
+    partial: 'The passage touches the question without fully answering it',
+    answers: 'The passage answers the question',
+  },
 };
 
 const KIND_CRITERIA = {
@@ -76,36 +76,21 @@ interface ScoredStance {
   strength: number;
 }
 
-/** Turn a rubric position into a closed-set stance and a 0-1 strength. */
-export function stanceFromScore(kind: WeighInputKind, value: number): ScoredStance {
-  const v = Math.min(Math.max(value, 0), LEVELS[kind].length);
+const STANCES = new Set<string>([
+  'supports', 'contradicts', 'qualifies', 'mentions', 'unrelated',
+  'affirms', 'denies', 'answers', 'partial',
+]);
 
-  /*
-   * Boundaries sit halfway between rubric levels, not at the level index.
-   *
-   * The expected position is continuous: a model that means "unrelated" (level
-   * 1) can return 0.9. Treating everything below 1 as contradiction turned that
-   * into opposition, so a passage that simply was not on the subject read as
-   * disagreeing with it.
-   */
-  if (kind === 'statement') {
-    if (v < 0.5) return { stance: 'contradicts', strength: clamp01((2 - v) / 2) };
-    if (v < 1.5) return { stance: 'unrelated', strength: 0 };
-    if (v < 2.5) return { stance: 'mentions', strength: 0 };
-    if (v < 3.5) return { stance: 'qualifies', strength: clamp01(v - 2.5) };
-    return { stance: 'supports', strength: clamp01((v - 2) / 2) };
-  }
-
-  if (kind === 'yes_no_question') {
-    if (v < 0.5) return { stance: 'denies', strength: clamp01((2 - v) / 2) };
-    if (v < 1.5) return { stance: 'unrelated', strength: 0 };
-    if (v < 2.5) return { stance: 'qualifies', strength: clamp01(v - 1.5) };
-    return { stance: 'affirms', strength: clamp01((v - 1) / 2) };
-  }
-
-  if (v < 0.5) return { stance: 'unrelated', strength: 0 };
-  if (v < 2) return { stance: 'partial', strength: clamp01(v / 2) };
-  return { stance: 'answers', strength: clamp01(v / 3) };
+/** Read a choice answer as a closed-set stance plus the probability it holds. */
+export function stanceFromChoice(answer: {
+  choice?: string;
+  probabilities?: Record<string, number>;
+  confidence?: number;
+}): ScoredStance {
+  const choice = answer.choice && STANCES.has(answer.choice) ? (answer.choice as WeighPassageStance) : 'unrelated';
+  const probability = answer.probabilities?.[choice];
+  const strength = clamp01(typeof probability === 'number' ? probability : (answer.confidence ?? 0));
+  return { stance: choice, strength };
 }
 
 /** Cheap classification used when no judge answers. */
@@ -336,13 +321,13 @@ export async function weighInput(input: {
 
     candidates.forEach((_candidate, i) => {
       questions.push({
-        kind: 'score',
+        kind: 'choice',
         id: `s_${textId}_${i}`,
         instructions: {
-          question: `What does this passage do to the reader's ${kind === 'statement' ? 'statement' : 'question'}: "${statement}"?`,
+          question: `What does this passage do to the reader's ${kind === 'statement' ? 'statement' : 'question'}: "${statement}"? Judge only what the passage itself says.`,
           candidate: docs[i],
         },
-        criteria: LEVELS[kind],
+        criteria: STANCE_OPTIONS[kind],
       });
     });
   }
@@ -371,9 +356,7 @@ export async function weighInput(input: {
       evidence = candidates
         .map((passage, i) => {
           const answer = judged!.answers[`s_${textId}_${i}`];
-          const scored = answer
-            ? stanceFromScore(kind, answer.value)
-            : localStance(kind, statement, passage);
+          const scored = answer ? stanceFromChoice(answer) : localStance(kind, statement, passage);
           /*
            * A stance cannot be stronger than the chance that the passage
            * addresses the input at all. When the corpus gate is firmly silent,

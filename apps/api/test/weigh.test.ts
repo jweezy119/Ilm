@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CorpusVerdict, WeighPassageStance, WeighTradition } from '@ilm/shared';
-import { localInputKind, overallOf, stanceFromScore } from '../src/services/weigh';
+import { localInputKind, overallOf, stanceFromChoice } from '../src/services/weigh';
 
 function tradition(
   verdict: CorpusVerdict,
@@ -24,35 +24,26 @@ function tradition(
   };
 }
 
-describe('stanceFromScore', () => {
-  it('reads a statement rubric as support, qualification, silence or contradiction', () => {
-    expect(stanceFromScore('statement', 0).stance).toBe('contradicts');
-    expect(stanceFromScore('statement', 1).stance).toBe('unrelated');
-    expect(stanceFromScore('statement', 2).stance).toBe('mentions');
-    expect(stanceFromScore('statement', 3).stance).toBe('qualifies');
-    expect(stanceFromScore('statement', 4).stance).toBe('supports');
+describe('stanceFromChoice', () => {
+  it('keeps the chosen label and its probability as strength', () => {
+    expect(stanceFromChoice({ choice: 'supports', probabilities: { supports: 0.8, unrelated: 0.2 } })).toEqual({
+      stance: 'supports',
+      strength: 0.8,
+    });
+    expect(stanceFromChoice({ choice: 'contradicts', probabilities: { contradicts: 0.55 } }).stance).toBe('contradicts');
   });
 
-  it('reads a yes/no rubric as denial, silence or affirmation', () => {
-    expect(stanceFromScore('yes_no_question', 0).stance).toBe('denies');
-    expect(stanceFromScore('yes_no_question', 1).stance).toBe('unrelated');
-    expect(stanceFromScore('yes_no_question', 3).stance).toBe('affirms');
+  it('falls back to confidence, then to zero', () => {
+    expect(stanceFromChoice({ choice: 'answers', confidence: 0.4 }).strength).toBe(0.4);
+    expect(stanceFromChoice({}).strength).toBe(0);
   });
 
-  it('reads an open-question rubric as unrelated, partial or answering', () => {
-    expect(stanceFromScore('open_question', 0).stance).toBe('unrelated');
-    expect(stanceFromScore('open_question', 1.5).stance).toBe('partial');
-    expect(stanceFromScore('open_question', 3).stance).toBe('answers');
-  });
-
-  it('keeps strength inside 0..1 for every kind and position', () => {
-    for (const kind of ['statement', 'yes_no_question', 'open_question'] as const) {
-      for (let value = 0; value <= 4; value += 0.25) {
-        const { strength } = stanceFromScore(kind, value);
-        expect(strength).toBeGreaterThanOrEqual(0);
-        expect(strength).toBeLessThanOrEqual(1);
-      }
-    }
+  it('treats an unknown label as unrelated rather than guessing', () => {
+    // The label is not trusted, so neither is its probability.
+    expect(stanceFromChoice({ choice: 'maybe', probabilities: { maybe: 0.9 } })).toEqual({
+      stance: 'unrelated',
+      strength: 0,
+    });
   });
 });
 
