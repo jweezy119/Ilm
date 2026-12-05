@@ -14,7 +14,6 @@
 
 import {
   Passage,
-  SearchQuery,
   TextId,
   TextIdSchema,
   CorpusVerdict,
@@ -126,84 +125,86 @@ async function retrieve(
   perText: number
 ): Promise<Partial<Record<TextId, Passage[]>>> {
   const out: Partial<Record<TextId, Passage[]>> = {};
-  const queue = [...texts];
+  const terms = [...significantTerms(input)].slice(0, 5);
 
-  const worker = async () => {
-    for (;;) {
-      const textId = queue.shift();
-      if (!textId) return;
+  if (terms.length > 0) {
+    const queue = [...texts];
 
-      /*
-       * The search service, not the raw full-text pass.
-       *
-       * The Postgres engine matches every term with AND semantics, so a full
-       * sentence like "Forgiving others is required" finds nothing even when
-       * the corpus is full of forgiveness passages. searchPassages already has
-       * the relaxed pass for exactly that case. Intent is supplied and semantic
-       * re-ranking is off, so this costs no judge calls.
-       */
-      const query: SearchQuery = {
-        query: input,
-        intent: 'thematic_study',
-        limit: perText,
-        offset: 0,
-        includeScores: false,
-        semantic: false,
-        expand: false,
-        filters: { texts: [textId] },
-      };
+    const worker = async () => {
+      for (;;) {
+        const textId = queue.shift();
+        if (!textId) return;
 
-      const result = await searchPassages(query);
-      out[textId] = result.results.map((r) => r.passage);
-    }
-  };
+        const picked: Passage[] = [];
+        const seen = new Set<string>();
 
-  await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, texts.length) }, worker));
+        /*
+         * One term at a time, per tradition, stopping once there are enough.
+         *
+         * Querying each term across every tradition at once let one corpus that
+         * repeats a word fill every slot: "Forgiving" is a divine name in the
+         * Quran, so the New Testament never saw its own forgiveness passages.
+         * Per-tradition queries guarantee each text contributes its own best.
+         */
+        for (const term of terms) {
+          if (picked.length >= perText) break;
+
+          const result = await searchPassages({
+            query: term,
+            intent: 'thematic_study',
+            limit: perText,
+            offset: 0,
+            includeScores: false,
+            semantic: false,
+            expand: false,
+            filters: { texts: [textId] },
+          });
+
+          for (const { passage } of result.results) {
+            if (picked.length >= perText) break;
+            if (seen.has(passage.passageKey)) continue;
+            seen.add(passage.passageKey);
+            picked.push(passage);
+          }
+        }
+
+        if (picked.length > 0) out[textId] = picked;
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, texts.length) }, worker));
+  }
 
   /*
-   * A whole sentence is often too narrow for full-text search: the Postgres
-   * engine ANDs its terms, and the relaxed pass compares the sentence as one
-   * trigram string, so "Forgiving others is required" matched nothing while
-   * "forgiveness" matched 49 passages. For traditions the sentence missed, find
-   * candidates by the input's significant terms instead, one query per term
-   * across all of them, and rank by how many terms each passage matched.
+   * Whole-sentence retrieval for traditions the terms missed, or when the input
+   * has no significant terms at all. searchPassages supplies the relaxed pass,
+   * so a sentence the Postgres engine ANDs away can still land here. Intent is
+   * supplied and semantic re-ranking is off: no judge calls.
    */
   const missing = texts.filter((textId) => (out[textId]?.length ?? 0) === 0);
   if (missing.length > 0) {
-    const terms = [...significantTerms(input)].slice(0, 5);
-    const merged = new Map<string, { passage: Passage; terms: number }>();
+    const queue = [...missing];
 
-    for (const term of terms) {
-      const query: SearchQuery = {
-        query: term,
-        intent: 'thematic_study',
-        limit: perText * 2,
-        offset: 0,
-        includeScores: false,
-        semantic: false,
-        expand: false,
-        filters: { texts: missing },
-      };
-      const result = await searchPassages(query);
-      for (const { passage } of result.results) {
-        const entry = merged.get(passage.passageKey);
-        if (entry) entry.terms += 1;
-        else merged.set(passage.passageKey, { passage, terms: 1 });
+    const worker = async () => {
+      for (;;) {
+        const textId = queue.shift();
+        if (!textId) return;
+
+        const result = await searchPassages({
+          query: input,
+          intent: 'thematic_study',
+          limit: perText,
+          offset: 0,
+          includeScores: false,
+          semantic: false,
+          expand: false,
+          filters: { texts: [textId] },
+        });
+        out[textId] = result.results.map((r) => r.passage);
       }
-    }
+    };
 
-    const byText = new Map<TextId, Array<{ passage: Passage; terms: number }>>();
-    for (const entry of merged.values()) {
-      const list = byText.get(entry.passage.textId) ?? [];
-      list.push(entry);
-      byText.set(entry.passage.textId, list);
-    }
-    for (const [textId, list] of byText) {
-      out[textId] = list
-        .sort((a, b) => b.terms - a.terms)
-        .slice(0, perText)
-        .map((entry) => entry.passage);
-    }
+    await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, missing.length) }, worker));
   }
 
   return out;
