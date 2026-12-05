@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Loader2, Share2, ExternalLink } from 'lucide-react';
+import { Check, Copy, Download, Loader2, Share2, ExternalLink, QrCode } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useQrCode } from '@/lib/useQrCode';
 
 export interface ShareCardButtonProps {
   /** Path to the dynamic PNG card endpoint, e.g. `/og/passage?key=...` or `/og/ask?q=...`. */
@@ -41,7 +42,11 @@ export function ShareCardButton({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [qrSaved, setQrSaved] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Only encode while the menu is open: a QR is the one item here that costs
+  // real work, and most shares never look at it.
+  const qrUrl = useQrCode(open ? resolvedUrl() : '', 240);
 
   useEffect(() => {
     if (!open) return;
@@ -137,6 +142,18 @@ export function ShareCardButton({
     }
   }
 
+  function handleDownloadQr() {
+    if (!qrUrl) return;
+    const a = document.createElement('a');
+    a.href = qrUrl;
+    a.download = `${filename.replace(/\.png$/, '')}-qr.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setQrSaved(true);
+    setTimeout(() => setQrSaved(false), 1800);
+  }
+
   const encodedUrl = encodeURIComponent(resolvedUrl());
   const encodedText = encodeURIComponent(shareText);
   const xIntent = `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`;
@@ -193,6 +210,22 @@ export function ShareCardButton({
             )}
             <span>{copied ? 'Copied quote & link' : 'Copy quote & link'}</span>
           </button>
+
+          {qrUrl ? (
+            <div className="mt-1 flex flex-col items-center gap-1.5 border-t border-line pt-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrUrl} width={160} height={160} alt={`QR code for ${title}`} className="rounded-lg bg-white" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleDownloadQr}
+                className="flex items-center gap-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:text-fg"
+              >
+                {qrSaved ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden /> : <QrCode className="h-3 w-3" aria-hidden />}
+                {qrSaved ? 'QR saved (PNG)' : 'Download QR PNG'}
+              </button>
+            </div>
+          ) : null}
 
           <div className="my-1.5 border-t border-line" />
 
