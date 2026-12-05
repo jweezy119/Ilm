@@ -365,7 +365,15 @@ export async function weighInput(input: {
           const scored = answer
             ? stanceFromScore(kind, answer.value)
             : localStance(kind, statement, passage);
-          return toEvidence(passage, scored, answer ? judged!.source : 'derived');
+          /*
+           * A stance cannot be stronger than the chance that the passage
+           * addresses the input at all. When the corpus gate is firmly silent,
+           * a per-passage "contradicts" is the model answering a question about
+           * a passage that is not on the subject, so the honest label is
+           * unrelated rather than opposition.
+           */
+          const gated = addressed < 0.2 ? { stance: 'unrelated' as const, strength: 0 } : scored;
+          return toEvidence(passage, gated, answer ? judged!.source : 'derived');
         })
         .sort((a, b) => b.strength - a.strength);
     } else {
