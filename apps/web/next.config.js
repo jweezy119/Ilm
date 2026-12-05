@@ -66,6 +66,25 @@ const nextConfig = {
   // covers the random name on every tunnel restart; see
   // node_modules/next/dist/docs/01-app/03-api-reference/05-config/01-next-config-js/allowedDevOrigins.md
   allowedDevOrigins: ['*.trycloudflare.com'],
+  // Baseline browser hardening. A strict script CSP is deliberately left out:
+  // Next injects inline bootstrap scripts, and a policy that has not been tested
+  // against the real pages would either break them or be so loose it means
+  // nothing. These headers are safe for every page.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/api/search', destination: `${API_ORIGIN}/api/search` },

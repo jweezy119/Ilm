@@ -78,7 +78,10 @@ export function resolveIdentity(cookieValue: string | undefined): ResolvedIdenti
 
 export function cookieOptions() {
   return {
-    httpOnly: false,
+    // Nothing in the UI reads this cookie; the API is the only party that needs
+    // it. Keeping it out of JavaScript turns an XSS into a bad page rather than a
+    // stolen library.
+    httpOnly: true,
     sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
     path: '/',

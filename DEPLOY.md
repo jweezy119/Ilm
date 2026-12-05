@@ -84,16 +84,18 @@ that first request.
 | `PORT` | no | defaults to 4000 |
 | `HOST` | no | defaults to `0.0.0.0` |
 | `LOG_LEVEL` | no | defaults to `info` |
-| `CORS_ORIGIN` | no | comma-separated origins; defaults to `http://localhost:3000` |
-| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | no | defaults to 600 requests / 60 s |
+| `CORS_ORIGIN` | no | comma-separated origins; defaults to `http://localhost:3000`. A `*` entry drops credentials rather than pairing a wildcard with cookies |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | no | defaults to 600 requests / 60 s. Buckets are per API key when one is sent, otherwise per address |
+| `TRUST_PROXY` | no | set to `1` only when the API is reachable *solely* behind a proxy you control. It makes the rate limiter trust `X-Forwarded-For`; on a directly reachable host that header is spoofable |
+| `BODY_LIMIT_BYTES` | no | maximum request body; defaults to 1 MiB. The MCP and workspace-import routes impose smaller limits of their own |
 | `TYPESAFE_API_KEY` | no | without it, scoring falls back to local |
 | `OPENROUTER_API_KEY` or `OPENAI_API_KEY` | no | without it, no vector similarity |
-| `ADMIN_TOKEN` | recommended in production | required for `POST /api/admin/reindex`; send as `x-admin-token` |
+| `ADMIN_TOKEN` | recommended in production | required for every `/api/admin/*` route; send as `x-admin-token` or `Authorization: Bearer` |
 | `TTS_CACHE_DIR` | no | where spoken audio is cached; default `<cwd>/data/tts-cache` |
 | `TTS_CACHE_MAX_BYTES` | no | stop writing past this and prune the oldest; default 4 GB, `0` disables |
 
-In production the API refuses to reindex without that header, so if you plan to
-rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
+In production the API refuses to reindex without a valid `ADMIN_TOKEN`, so if you
+plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 `npm run index` directly.
 
 ### Web

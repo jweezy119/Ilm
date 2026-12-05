@@ -101,6 +101,13 @@ import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services
 import { getWordConcordance } from '../services/concordance';
 
 import { HttpError } from '../lib/errors';
+import {
+  boundedString,
+  clampInt,
+  extractApiKey,
+  isSafeTtsLang,
+  safeDecodeParam,
+} from '../lib/security';
 
 function isAdminAuthorized(request: FastifyRequest): boolean {
   const expected = process.env.ADMIN_TOKEN?.trim();
@@ -115,12 +122,10 @@ function isAdminAuthorized(request: FastifyRequest): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function extractApiKey(request: FastifyRequest): string | null {
-  const headerKey = String(request.headers['x-api-key'] ?? '').trim();
-  if (headerKey.startsWith('ilm_')) return headerKey;
-  const auth = request.headers.authorization ?? '';
-  if (auth.startsWith('Bearer ilm_')) return auth.slice(7).trim();
-  return null;
+/** The single admin gate. Returns a reply when unauthorized, null when allowed. */
+function requireAdmin(request: FastifyRequest, reply: FastifyReply): FastifyReply | null {
+  if (isAdminAuthorized(request)) return null;
+  return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
 }
 
 const SearchBodySchema = z.object({
@@ -332,7 +337,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
 
-  app.post('/api/search', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/search', {
+    config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = parse(SearchBodySchema, request.body);
     const result = await searchPassages(body);
 
@@ -342,16 +349,16 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       filters: body.filters,
       resultCount: result.results.length,
       tookMs: result.tookMs,
-      userId: headerValue(request, 'x-user-id'),
-      sessionId: headerValue(request, 'x-session-id'),
+      userId: boundedString(headerValue(request, 'x-user-id'), 200) || undefined,
+      sessionId: boundedString(headerValue(request, 'x-session-id'), 200) || undefined,
     });
 
     return ok(result);
   });
 
   app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>) => {
-    const q = request.query.q?.trim() ?? '';
-    const limit = Math.min(20, Math.max(1, Number(request.query.limit ?? 5)));
+    const q = boundedString(request.query.q, 500);
+    const limit = clampInt(request.query.limit, 1, 20, 5);
     if (q.length < 2) return ok({ suggestions: [] });
 
     const result = await searchPassages({ query: q, limit, offset: 0, includeScores: true, semantic: false, expand: true });
@@ -359,20 +366,26 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok({ suggestions: [...new Set(suggestions)].slice(0, limit) });
   });
 
-  app.post('/api/search/intent', async (request: FastifyRequest<{ Body: { query?: string } }>) => {
-    const query = request.body?.query?.trim() ?? '';
+  app.post('/api/search/intent', {
+    config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body: { query?: string } }>) => {
+    const query = boundedString(request.body?.query, 500);
     if (query.length < 3) return ok({ intent: 'unknown', confidence: 0, source: 'derived' });
     return ok(await classifySearchIntent(query));
   });
 
-  app.post('/api/cross-examine', async (request: FastifyRequest<{ Body: { query?: string } }>) => {
-    const query = request.body?.query?.trim() ?? '';
+  app.post('/api/cross-examine', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body: { query?: string } }>) => {
+    const query = boundedString(request.body?.query, 500);
     if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
     return ok(await crossExamine(query));
   });
 
-  app.get('/api/cross-examine', async (request: FastifyRequest<{ Querystring: { q?: string } }>, reply: FastifyReply) => {
-    const query = (request.query.q ?? '').trim();
+  app.get('/api/cross-examine', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Querystring: { q?: string } }>, reply: FastifyReply) => {
+    const query = boundedString(request.query.q, 500);
     if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
     reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
     return ok(await crossExamine(query));
@@ -387,11 +400,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       request: FastifyRequest<{ Body: { query?: string; passageKey?: string; action?: string } }>,
       reply: FastifyReply
     ) => {
-      const query = (request.body?.query ?? '').trim();
-      const passageKey = (request.body?.passageKey ?? '').trim();
+      const query = boundedString(request.body?.query, 500);
+      const passageKey = boundedString(request.body?.passageKey, 200);
       const action = request.body?.action;
-      if (query.length < 2 || !passageKey) {
-        return fail(reply, 400, 'INVALID_INPUT', 'query and passageKey are required');
+      if (query.length < 2 || !passageKey || !PassageKeySchema.safeParse(passageKey).success) {
+        return fail(reply, 400, 'INVALID_INPUT', 'query and a valid passageKey are required');
       }
       if (action !== 'click' && action !== 'save' && action !== 'compare') {
         return fail(reply, 400, 'INVALID_INPUT', 'action must be click, save, or compare');
@@ -407,11 +420,17 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       request: FastifyRequest<{ Body: { sourceKey?: string; targetKey?: string; kind?: string } }>,
       reply: FastifyReply
     ) => {
-      const sourceKey = (request.body?.sourceKey ?? '').trim();
-      const targetKey = (request.body?.targetKey ?? '').trim();
+      const sourceKey = boundedString(request.body?.sourceKey, 200);
+      const targetKey = boundedString(request.body?.targetKey, 200);
       const kind = request.body?.kind ?? 'compare';
-      if (!sourceKey || !targetKey || sourceKey === targetKey) {
-        return fail(reply, 400, 'INVALID_INPUT', 'Two distinct passage keys are required');
+      if (
+        !sourceKey ||
+        !targetKey ||
+        sourceKey === targetKey ||
+        !PassageKeySchema.safeParse(sourceKey).success ||
+        !PassageKeySchema.safeParse(targetKey).success
+      ) {
+        return fail(reply, 400, 'INVALID_INPUT', 'Two distinct, valid passage keys are required');
       }
       if (kind !== 'compare' && kind !== 'journey' && kind !== 'save') {
         return fail(reply, 400, 'INVALID_INPUT', 'kind must be compare, journey, or save');
@@ -433,9 +452,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/tts', {
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
   }, async (request: FastifyRequest<{ Querystring: { text?: string; lang?: string } }>, reply: FastifyReply) => {
-    const text = (request.query.text ?? '').trim();
-    const lang = (request.query.lang ?? 'en').trim();
+    const text = typeof request.query.text === 'string' ? request.query.text.trim() : '';
+    const lang = boundedString(request.query.lang, 16) || 'en';
     if (!text) return fail(reply, 400, 'INVALID_INPUT', 'Text is required');
+    // The language tag is interpolated into the upstream URL; only a real tag
+    // shape is allowed through.
+    if (!isSafeTtsLang(lang)) return fail(reply, 400, 'INVALID_INPUT', 'Unsupported language tag');
 
     /*
      * Google's endpoint truncates or refuses long input, and a long passage is
@@ -482,7 +504,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/api/passages/context/:key',
     async (request: FastifyRequest<{ Params: { key: string }; Querystring: { window?: string } }>, reply: FastifyReply) => {
-      const key = decodeURIComponent(request.params.key ?? '').trim();
+      const key = boundedString(safeDecodeParam(request.params.key), 200);
       if (!key) return fail(reply, 400, 'VALIDATION_ERROR', 'Passage key is required');
       const windowSize = Math.min(5, Math.max(1, Number(request.query.window ?? 3) || 3));
       const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
@@ -520,7 +542,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   // ---------------------------------------------------------------- passages
   app.get('/api/passages/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
-    const passage = await getPassageById(decodeURIComponent(request.params.id));
+    const passage = await getPassageById(boundedString(safeDecodeParam(request.params.id), 200));
     if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${request.params.id}`);
     return ok(passage);
   });
@@ -528,7 +550,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/api/passages/by-key/:key',
     async (request: FastifyRequest<{ Params: { key: string }; Querystring: { refresh?: string } }>, reply: FastifyReply) => {
-    const key = decodeURIComponent(request.params.key);
+    const key = boundedString(safeDecodeParam(request.params.key), 200);
     if (!PassageKeySchema.safeParse(key).success) {
       return fail(reply, 400, 'INVALID_KEY', 'Passage keys look like textId:book:chapter:verse, e.g. quran:2:1:255');
     }
@@ -556,7 +578,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    *   GET /api/passages/:id/cross-references[?refresh=1]
    */
   app.get('/api/passages/:id/cross-references', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { refresh?: string } }>, reply: FastifyReply) => {
-    const id = decodeURIComponent(request.params.id);
+    const id = boundedString(safeDecodeParam(request.params.id), 200);
     const passage = await getPassageById(id);
     if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
 
@@ -577,7 +599,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * journey to the traditions they care about instead of scrolling five of them.
    */
   app.get('/api/passages/:id/journey', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit?: string; texts?: string } }>, reply: FastifyReply) => {
-    const id = decodeURIComponent(request.params.id);
+    const id = boundedString(safeDecodeParam(request.params.id), 200);
     const passage = await getPassageById(id);
     if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
 
@@ -586,7 +608,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     // look like a passage with no themes.
     // Clamped like the theme journey's limit: a per-group page size, not a
     // request for the whole corpus.
-    const limit = clamp(Number(request.query.limit ?? DEFAULT_PER_GROUP), 1, 20);
+    const limit = clampInt(request.query.limit, 1, 20, DEFAULT_PER_GROUP);
     const texts = request.query.texts?.split(',').filter((t): t is TextId => TextIdSchema.safeParse(t).success);
 
     return ok(await getPassageJourney(passage, { limit, texts }));
@@ -601,7 +623,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * which corpus they come from.
    */
   app.get('/api/passages/:id/citations', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
-    const id = decodeURIComponent(request.params.id);
+    const id = boundedString(safeDecodeParam(request.params.id), 200);
     const passage = await getPassageById(id);
     if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
 
@@ -626,11 +648,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * have to know to look for.
    */
   app.get('/api/passages/:id/figures', async (request: FastifyRequest<{ Params: { id: string } }>) => {
-    return ok({ figures: await getFiguresForPassage(request.params.id) });
+    return ok({ figures: await getFiguresForPassage(boundedString(request.params.id, 200)) });
   });
 
   app.get('/api/passages/:id/related', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
-    const id = decodeURIComponent(request.params.id);
+    const id = boundedString(safeDecodeParam(request.params.id), 200);
     const passage = await getPassageById(id);
     if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
 
@@ -650,7 +672,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * a choice without a second round trip to find out which choices are real.
    */
   app.get('/api/passages/resolve', async (request: FastifyRequest<{ Querystring: { ref?: string } }>, reply: FastifyReply) => {
-    const ref = (request.query.ref ?? '').trim();
+    const ref = boundedString(request.query.ref, 200);
     if (ref.length === 0) return fail(reply, 400, 'INVALID_INPUT', 'Pass a reference as ?ref=John+3:16');
 
     const matches = parseCitation(ref);
@@ -695,6 +717,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * as the artefact.
    */
   const identityOf = (request: FastifyRequest, reply: FastifyReply) => {
+    // Everything behind an identity is the reader's own data: never let a proxy
+    // or browser cache it and hand it to the next person on the connection.
+    reply.header('Cache-Control', 'private, no-store');
     const identity = resolveIdentity(request.cookies?.[LIBRARY_COOKIE]);
     if (identity.isNew) reply.setCookie(LIBRARY_COOKIE, identity.userId, cookieOptions());
     return identity.userId;
@@ -713,8 +738,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/library', async (request: FastifyRequest<{ Body: { passageKey?: string; collectionId?: string | null } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
-    const passageKey = (request.body?.passageKey ?? '').trim();
+    const passageKey = boundedString(request.body?.passageKey, 200);
     if (!passageKey) return fail(reply, 400, 'INVALID_INPUT', 'passageKey is required');
+    if (!PassageKeySchema.safeParse(passageKey).success) {
+      return fail(reply, 400, 'INVALID_INPUT', 'That does not look like a passage key');
+    }
 
     try {
       return ok(await savePassage(userId, passageKey, request.body?.collectionId));
@@ -727,7 +755,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete('/api/library/:passageKey', async (request: FastifyRequest<{ Params: { passageKey: string } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
-    const removed = await removePassage(userId, decodeURIComponent(request.params.passageKey));
+    const removed = await removePassage(userId, boundedString(safeDecodeParam(request.params.passageKey), 200));
     // Deleting something that is not there is the state the caller wanted, so
     // this is a success rather than a 404.
     return ok({ removed });
@@ -760,7 +788,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
      ========================================================================== */
 
   app.get('/api/license/me', async (request: FastifyRequest, reply: FastifyReply) => {
-    const apiKey = extractApiKey(request);
+    reply.header('Cache-Control', 'private, no-store');
+    const apiKey = extractApiKey(request.headers);
     if (apiKey) {
       const info = await verifyLicenseKey(apiKey);
       return ok({ license: info, authenticatedVia: info ? 'api_key' : 'none' });
@@ -770,8 +799,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok({ license: info, authenticatedVia: info ? 'workspace' : 'none' });
   });
 
-  app.post('/api/license/activate', async (request: FastifyRequest<{ Body: { key?: string } }>, reply: FastifyReply) => {
-    const key = (request.body?.key ?? '').trim();
+  app.post('/api/license/activate', {
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body: { key?: string } }>, reply: FastifyReply) => {
+    const key = boundedString(request.body?.key, 200);
     if (!key) return fail(reply, 400, 'INVALID_INPUT', 'License key is required');
 
     const currentUserId = identityOf(request, reply);
@@ -789,16 +820,18 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok(await exportWorkspace(userId));
   });
 
-  app.post('/api/workspace/import', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/workspace/import', {
+    bodyLimit: 512 * 1024,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
     const bundle = parse(WorkspaceBundleSchema, request.body);
     return ok(await importWorkspace(userId, bundle));
   });
 
   app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number } }>, reply: FastifyReply) => {
-    if (!isAdminAuthorized(request)) {
-      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
-    }
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
     const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
     const days = Number(request.body?.expiresInDays);
     const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
@@ -807,16 +840,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/admin/licenses', async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!isAdminAuthorized(request)) {
-      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
-    }
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
     return ok({ licenses: await listLicenses() });
   });
 
   app.delete('/api/admin/licenses/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
-    if (!isAdminAuthorized(request)) {
-      return fail(reply, 401, 'UNAUTHORIZED', 'Valid ADMIN_TOKEN required');
-    }
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
     const revoked = await revokeLicense(request.params.id);
     return ok({ revoked });
   });
@@ -851,7 +882,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(204).send();
   });
 
-  app.post('/mcp', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/mcp', {
+    // A JSON-RPC batch is capped at 20 items in the dispatcher; bounding the body
+    // and the rate keeps one caller from spending the instance on a single post.
+    bodyLimit: 256 * 1024,
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const response = await handleMcpPayload(request.body ?? {});
     if (response === null) {
       return reply.status(202).send();
@@ -890,11 +927,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/journeys', async (request: FastifyRequest<{ Body: { name?: string; description?: string } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
     const body = request.body ?? {};
-    if (typeof body.name !== 'string') {
+    const name = boundedString(body.name, 120);
+    if (!name) {
       return fail(reply, 400, 'INVALID_INPUT', 'name is required');
     }
     try {
-      return ok({ journey: await createJourney(userId, { name: body.name, description: body.description }) });
+      return ok({ journey: await createJourney(userId, { name, description: boundedString(body.description, 2000) || undefined }) });
     } catch (error) {
       return journeyFail(reply, error);
     }
@@ -912,7 +950,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/api/journeys/:id', async (request: FastifyRequest<{ Params: { id: string }; Body: { name?: string; description?: string | null } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
     try {
-      return ok({ journey: await renameJourney(userId, request.params.id, request.body ?? {}) });
+      return ok({
+        journey: await renameJourney(userId, request.params.id, {
+          ...(request.body?.name !== undefined ? { name: boundedString(request.body.name, 120) } : {}),
+          ...(request.body?.description !== undefined
+            ? { description: request.body.description === null ? null : boundedString(request.body.description, 2000) }
+            : {}),
+        }),
+      });
     } catch (error) {
       return journeyFail(reply, error);
     }
@@ -930,8 +975,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/journeys/:id/nodes', async (request: FastifyRequest<{ Params: { id: string }; Body: { passageKey?: string } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
-    const passageKey = (request.body?.passageKey ?? '').trim();
+    const passageKey = boundedString(request.body?.passageKey, 200);
     if (!passageKey) return fail(reply, 400, 'INVALID_INPUT', 'passageKey is required');
+    if (!PassageKeySchema.safeParse(passageKey).success) {
+      return fail(reply, 400, 'INVALID_INPUT', 'That does not look like a passage key');
+    }
     try {
       return ok(await addJourneyNode(userId, request.params.id, passageKey));
     } catch (error) {
@@ -959,6 +1007,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         return fail(reply, 400, 'INVALID_INPUT', 'passageKeys must be a non-empty array');
       }
       const strings = passageKeys.filter((k): k is string => typeof k === 'string');
+      if (strings.length > 200) {
+        return fail(reply, 400, 'INVALID_INPUT', 'Add at most 200 passages in one batch');
+      }
       try {
         return ok(await addJourneyNodesBatch(userId, request.params.id, strings, request.body?.notes));
       } catch (error) {
@@ -970,7 +1021,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.delete('/api/journeys/:id/nodes/:passageKey', async (request: FastifyRequest<{ Params: { id: string; passageKey: string } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
     try {
-      return ok(await removeJourneyNode(userId, request.params.id, decodeURIComponent(request.params.passageKey)));
+      return ok(await removeJourneyNode(userId, request.params.id, boundedString(safeDecodeParam(request.params.passageKey), 200)));
     } catch (error) {
       return journeyFail(reply, error);
     }
@@ -979,7 +1030,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.put('/api/journeys/:id/nodes/:passageKey/note', async (request: FastifyRequest<{ Params: { id: string; passageKey: string }; Body: { note?: string | null } }>, reply: FastifyReply) => {
     const userId = identityOf(request, reply);
     try {
-      return ok(await setJourneyNodeNote(userId, request.params.id, decodeURIComponent(request.params.passageKey), request.body?.note ?? null));
+      return ok(await setJourneyNodeNote(userId, request.params.id, boundedString(safeDecodeParam(request.params.passageKey), 200), boundedString(request.body?.note, 2000) || null));
     } catch (error) {
       return journeyFail(reply, error);
     }
@@ -1023,11 +1074,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/maintenance/sefaria', async () => ok(repairStatus()));
 
   app.post('/api/passages/batch', async (request: FastifyRequest<{ Body: { keys?: unknown } }>, reply: FastifyReply) => {
-    const keys = request.body?.keys;
-    if (!Array.isArray(keys) || keys.length === 0 || keys.length > 50) {
+    const raw = request.body?.keys;
+    const keys = Array.isArray(raw)
+      ? raw.filter((k): k is string => typeof k === 'string').map((k) => k.trim().slice(0, 200)).filter(Boolean)
+      : [];
+    if (keys.length === 0 || keys.length > 50) {
       return fail(reply, 400, 'INVALID_INPUT', 'Provide 1-50 passage keys');
     }
-    return ok({ passages: await getPassagesByKeys(keys as string[]) });
+    return ok({ passages: await getPassagesByKeys(keys) });
   });
 
   // ---------------------------------------------------------------- texts
@@ -1100,7 +1154,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/texts/:textId/books/:bookId', async (request: FastifyRequest<{ Params: { textId: string; bookId: string } }>, reply: FastifyReply) => {
     const textId = parse(TextIdSchema, request.params.textId);
-    const book = await getBook(textId, request.params.bookId);
+    const book = await getBook(textId, boundedString(request.params.bookId, 100));
     if (!book) return fail(reply, 404, 'NOT_FOUND', `No book ${request.params.bookId} in ${textId}`);
     return ok(book);
   });
@@ -1116,10 +1170,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get('/api/texts/:textId/books/:bookId/read', async (request: FastifyRequest<{ Params: { textId: string; bookId: string }; Querystring: { chapter?: string; translation?: string } }>, reply: FastifyReply) => {
     const textId = parse(TextIdSchema, request.params.textId);
-    const bookId = request.params.bookId;
+    const bookId = boundedString(request.params.bookId, 100);
+    const chapter = request.query.chapter === undefined ? undefined : Number(request.query.chapter);
+    if (chapter !== undefined && (!Number.isInteger(chapter) || chapter < 1)) {
+      return fail(reply, 400, 'INVALID_CHAPTER', 'Chapter must be a positive integer');
+    }
     const reading = await getBookReading(textId, bookId, {
-      chapter: request.query.chapter ? Number(request.query.chapter) : undefined,
-      translationId: request.query.translation,
+      chapter,
+      translationId: boundedString(request.query.translation, 80) || undefined,
     });
     if (!reading) {
       return fail(reply, 404, 'NOT_FOUND', `No book ${bookId} in ${textId}, or it has no English translation`);
@@ -1132,10 +1190,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     '/api/texts/:textId/books/:bookId/passages',
     async (request: FastifyRequest<{ Params: { textId: string; bookId: string }; Querystring: { limit?: string; offset?: string } }>, reply: FastifyReply) => {
       const textId = parse(TextIdSchema, request.params.textId);
-      const limit = clamp(Number(request.query.limit ?? 100), 1, 500);
-      const offset = clamp(Number(request.query.offset ?? 0), 0, Number.MAX_SAFE_INTEGER);
-      const passages = await getPassagesByBook(textId, request.params.bookId, limit, offset);
-      return ok({ textId, book: request.params.bookId, passages, total: passages.length, limit, offset });
+      const bookId = boundedString(request.params.bookId, 100);
+      const limit = clampInt(request.query.limit, 1, 500, 100);
+      const offset = clampInt(request.query.offset, 0, Number.MAX_SAFE_INTEGER, 0);
+      const passages = await getPassagesByBook(textId, bookId, limit, offset);
+      return ok({ textId, book: bookId, passages, total: passages.length, limit, offset });
     }
   );
 
@@ -1143,16 +1202,19 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     '/api/texts/:textId/books/:bookId/chapters/:chapter',
     async (request: FastifyRequest<{ Params: { textId: string; bookId: string; chapter: string } }>, reply: FastifyReply) => {
       const textId = parse(TextIdSchema, request.params.textId);
+      const bookId = boundedString(request.params.bookId, 100);
       const chapter = Number(request.params.chapter);
       if (!Number.isInteger(chapter) || chapter < 1) {
         return fail(reply, 400, 'INVALID_CHAPTER', 'Chapter must be a positive integer');
       }
-      return ok({ textId, book: request.params.bookId, chapter, passages: await getPassagesByChapter(textId, request.params.bookId, chapter) });
+      return ok({ textId, book: bookId, chapter, passages: await getPassagesByChapter(textId, bookId, chapter) });
     }
   );
 
   // ---------------------------------------------------------------- recommendations
-  app.post('/api/recommendations', async (request: FastifyRequest) => {
+  app.post('/api/recommendations', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest) => {
     const body = parse(RecommendationBodySchema, request.body);
     return ok(await generateRecommendations({ ...body, weights: normalizeWeights(body.weights) }));
   });
@@ -1161,22 +1223,27 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     '/api/recommendations/explain/:sourceId/:targetId',
     async (request: FastifyRequest<{ Params: { sourceId: string; targetId: string }; Querystring: { weights?: string } }>, reply: FastifyReply) => {
       const weights = parseWeightsParam(request.query.weights);
-      return ok(await getRecommendationExplanation(request.params.sourceId, request.params.targetId, weights));
+      return ok(await getRecommendationExplanation(
+        boundedString(request.params.sourceId, 200),
+        boundedString(request.params.targetId, 200),
+        weights
+      ));
     }
   );
 
   // ---------------------------------------------------------------- themes
   app.get('/api/themes/:theme/journey', async (request: FastifyRequest<{ Params: { theme: string }; Querystring: { texts?: string; limit?: string } }>, reply: FastifyReply) => {
+    const theme = boundedString(request.params.theme, 100);
     const texts = request.query.texts?.split(',').filter((t): t is TextId => TextIdSchema.safeParse(t).success);
-    const limit = clamp(Number(request.query.limit ?? 20), 1, 100);
-    const cacheKey = `theme-journey:${request.params.theme}:${(texts ?? []).slice().sort().join(',')}:${limit}`;
-    const journey = await cached(cacheKey, () => getThematicJourney(request.params.theme, texts, limit));
+    const limit = clampInt(request.query.limit, 1, 100, 20);
+    const cacheKey = `theme-journey:${theme}:${(texts ?? []).slice().sort().join(',')}:${limit}`;
+    const journey = await cached(cacheKey, () => getThematicJourney(theme, texts, limit));
     reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
-    return ok({ theme: request.params.theme, journey });
+    return ok({ theme, journey });
   });
 
   app.get('/api/themes/:theme/map', async (request: FastifyRequest<{ Params: { theme: string } }>) => {
-    return ok(await getThemeMap(request.params.theme));
+    return ok(await getThemeMap(boundedString(request.params.theme, 100)));
   });
 
   /*
@@ -1204,19 +1271,20 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/figures/:slug', async (request: FastifyRequest<{ Params: { slug: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
-    const limit = clamp(Number(request.query.limit ?? 4), 1, 12);
+    const slug = boundedString(request.params.slug, 100);
+    const limit = clampInt(request.query.limit, 1, 12, 4);
     const figure = await cached(
-      `figure:${request.params.slug}:${limit}`,
-      () => getFigure(request.params.slug, limit),
+      `figure:${slug}:${limit}`,
+      () => getFigure(slug, limit),
       catalogueCache
     );
-    if (!figure) return fail(reply, 404, 'NOT_FOUND', `No figure called "${request.params.slug}"`);
+    if (!figure) return fail(reply, 404, 'NOT_FOUND', `No figure called "${slug}"`);
     reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return ok(figure);
   });
 
   app.get('/api/themes/:theme/compare', async (request: FastifyRequest<{ Params: { theme: string }; Querystring: { bar?: string; texts?: string; per?: string } }>, reply: FastifyReply) => {
-    const theme = request.params.theme;
+    const theme = boundedString(request.params.theme, 100);
     if (!isKnownTheme(theme)) return fail(reply, 404, 'NOT_FOUND', `"${theme}" is not a theme in the taxonomy`);
 
     const requested = Number(request.query.bar);
@@ -1229,26 +1297,42 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/themes/:theme/shared', async (request: FastifyRequest<{ Params: { theme: string }; Querystring: { keys: string } }>, reply: FastifyReply) => {
-    const keys = (request.query.keys ?? '').split(',').filter(Boolean);
+    const keys = (request.query.keys ?? '')
+      .split(',')
+      .map((key) => key.trim().slice(0, 200))
+      .filter((key) => key && PassageKeySchema.safeParse(key).success)
+      .slice(0, 50);
     if (keys.length < 2) return fail(reply, 400, 'INVALID_INPUT', 'Pass at least two passage keys as ?keys=a,b');
 
     const passages = await getPassagesByKeys(keys);
-    return ok({ theme: request.params.theme, sharedThemes: computeSharedThemes(passages) });
+    return ok({ theme: boundedString(request.params.theme, 100), sharedThemes: computeSharedThemes(passages) });
   });
 
   // ---------------------------------------------------------------- weights
-  app.get('/api/users/:userId/weights', async (request: FastifyRequest<{ Params: { userId: string } }>) => {
-    return ok(await getUserWeights(request.params.userId));
+  /*
+   * A reader's weights belong to the reader, not to whatever id is in the path.
+   *
+   * This used to read and write `request.params.userId` with no authentication,
+   * which let anyone overwrite anyone else's preferences by guessing an id. The
+   * anonymous cookie is the only identity this app has, so it is the one used;
+   * the path segment remains for URL compatibility and is deliberately ignored.
+   */
+  app.get('/api/users/:userId/weights', async (request: FastifyRequest<{ Params: { userId: string } }>, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
+    return ok(await getUserWeights(userId));
   });
 
   app.put('/api/users/:userId/weights', async (request: FastifyRequest<{ Params: { userId: string } }>, reply: FastifyReply) => {
+    const userId = identityOf(request, reply);
     const weights = parse(WeightsBodySchema, request.body);
-    await setUserWeights(request.params.userId, weights);
+    await setUserWeights(userId, weights);
     return ok(weights);
   });
 
   // ---------------------------------------------------------------- comparison
-  app.post('/api/compare', async (request: FastifyRequest, reply: FastifyReply) => {
+  app.post('/api/compare', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
     const body = parse(ComparisonRequestSchema, request.body);
     const result = await comparePassages(body);
     // Anonymously record co-studied pairs so the Central Brain learns which
@@ -1273,15 +1357,23 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       if (!Number.isInteger(chapter) || !Number.isInteger(verse) || chapter < 1 || verse < 1) {
         throw new HttpError(400, 'INVALID_REFERENCE', 'Chapter and verse must be positive integers');
       }
-      return ok(await getParallelTranslations(textId, request.params.book, chapter, verse, request.query.translations?.split(',')));
+      const translations = (request.query.translations ?? '')
+        .split(',')
+        .map((t) => t.trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 10);
+      return ok(await getParallelTranslations(textId, boundedString(request.params.book, 100), chapter, verse, translations));
     }
   );
 
   // ---------------------------------------------------------------- admin
-  app.post('/api/admin/reindex', async (request: FastifyRequest<{ Body?: { type?: string } }>, reply: FastifyReply) => {
-    if (process.env.NODE_ENV === 'production' && !request.headers['x-admin-token']) {
-      return fail(reply, 401, 'UNAUTHORIZED', 'Reindexing requires an x-admin-token header in production');
-    }
+  app.post('/api/admin/reindex', {
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body?: { type?: string } }>, reply: FastifyReply) => {
+    // Always the same gate as every other admin route. The old check only asked
+    // whether an x-admin-token header was present, so any value at all passed.
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
 
     const job = await prisma.indexingJob.create({
       data: { type: request.body?.type ?? 'full_reindex', status: 'running', startedAt: new Date() },
@@ -1300,6 +1392,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/admin/jobs/:jobId', async (request: FastifyRequest<{ Params: { jobId: string } }>, reply: FastifyReply) => {
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
     const job = await prisma.indexingJob.findUnique({ where: { id: request.params.jobId } });
     if (!job) return fail(reply, 404, 'NOT_FOUND', `No job ${request.params.jobId}`);
     return ok(job);
@@ -1323,11 +1417,6 @@ async function crossReferencesFor(request: FastifyRequest, passageId: string, re
 function headerValue(request: FastifyRequest, name: string): string | undefined {
   const value = request.headers[name];
   return Array.isArray(value) ? value[0] : value;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
 function parseWeightsParam(raw?: string) {

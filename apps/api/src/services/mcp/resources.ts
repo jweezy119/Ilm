@@ -9,6 +9,7 @@ import { getCorpusStats, getPassageByKey, resolvePassage } from '../passage';
 import { getBrainStats } from '../brain';
 import { getFigure, listFigures } from '../figures';
 import { lookupWord } from '../lexicon';
+import { boundedString, safeDecodeParam } from '../../lib/security';
 
 export interface McpResourceDefinition {
   uri: string;
@@ -85,7 +86,7 @@ function jsonContent(uri: string, data: unknown) {
 }
 
 export async function readResource(uri: string) {
-  const cleanUri = uri.trim();
+  const cleanUri = uri.trim().slice(0, 512);
 
   if (cleanUri === 'ilm://corpora') {
     const stats = await getCorpusStats();
@@ -105,7 +106,7 @@ export async function readResource(uri: string) {
   }
 
   if (cleanUri.startsWith('ilm://passage/')) {
-    const rawKey = decodeURIComponent(cleanUri.slice('ilm://passage/'.length)).trim();
+    const rawKey = boundedString(safeDecodeParam(cleanUri.slice('ilm://passage/'.length)), 200);
     if (!rawKey) return null;
     const passage = (await getPassageByKey(rawKey)) ?? (await resolvePassage(rawKey));
     if (!passage) return null;
@@ -113,7 +114,7 @@ export async function readResource(uri: string) {
   }
 
   if (cleanUri.startsWith('ilm://figure/')) {
-    const slug = decodeURIComponent(cleanUri.slice('ilm://figure/'.length)).trim().toLowerCase();
+    const slug = boundedString(safeDecodeParam(cleanUri.slice('ilm://figure/'.length)), 100).toLowerCase();
     if (!slug) return null;
     const figure = await getFigure(slug, 6);
     if (!figure) return null;
@@ -121,7 +122,7 @@ export async function readResource(uri: string) {
   }
 
   if (cleanUri.startsWith('ilm://lexicon/')) {
-    const word = decodeURIComponent(cleanUri.slice('ilm://lexicon/'.length)).trim();
+    const word = boundedString(safeDecodeParam(cleanUri.slice('ilm://lexicon/'.length)), 64);
     if (!word) return null;
     return jsonContent(cleanUri, await lookupWord(word));
   }

@@ -20,6 +20,7 @@ import {
 import { lookupWord } from '../lexicon';
 import { getFigure, listFigures } from '../figures';
 import { recordCoStudyPair } from '../brain';
+import { boundedString } from '../../lib/security';
 import { verifyCitation } from './verify-citation';
 
 export interface McpToolAnnotations {
@@ -213,7 +214,7 @@ function toolResult(data: Record<string, unknown>, isError = false) {
 export async function executeTool(name: string, args: Record<string, unknown>) {
   switch (name) {
     case 'ilm_search_passages': {
-      const query = String(args.query ?? '').trim();
+      const query = boundedString(args.query, 500);
       if (!query) return toolResult({ error: 'query is required' }, true);
       const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8) || 8));
       const semantic = args.semantic !== false;
@@ -246,7 +247,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
     }
 
     case 'ilm_cross_examine_corpora': {
-      const query = String(args.query ?? '').trim();
+      const query = boundedString(args.query, 500);
       if (query.length < 2) return toolResult({ error: 'query must be at least 2 characters' }, true);
       const res = await crossExamine(query);
       const summary = Object.fromEntries(
@@ -268,7 +269,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
 
     case 'ilm_compare_passages': {
       const keys = Array.isArray(args.passageKeys)
-        ? args.passageKeys.map(String).map((k) => k.trim()).filter(Boolean)
+        ? args.passageKeys.map(String).map((k) => k.trim().slice(0, 200)).filter(Boolean)
         : [];
       if (keys.length < 2 || keys.length > 8) {
         return toolResult({ error: 'passageKeys must contain between 2 and 8 canonical passage keys' }, true);
@@ -303,7 +304,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
     }
 
     case 'ilm_get_passage': {
-      const key = String(args.passageKey ?? '').trim();
+      const key = boundedString(args.passageKey, 200);
       if (!key) return toolResult({ error: 'passageKey is required' }, true);
       const passage = (await getPassageByKey(key)) ?? (await resolvePassage(key));
       if (!passage) return toolResult({ error: `Passage not found: ${key}` }, true);
@@ -311,7 +312,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
     }
 
     case 'ilm_lookup_lexicon': {
-      const word = String(args.word ?? '').trim();
+      const word = boundedString(args.word, 64);
       if (!word) return toolResult({ error: 'word is required' }, true);
       const entry = await lookupWord(word);
       return toolResult(entry as unknown as Record<string, unknown>);
@@ -329,15 +330,15 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
     }
 
     case 'ilm_verify_citation': {
-      const citation = String(args.citation ?? '').trim();
+      const citation = boundedString(args.citation, 200);
       if (!citation) return toolResult({ error: 'citation is required' }, true);
-      const claimedQuote = typeof args.claimedQuote === 'string' ? args.claimedQuote : undefined;
+      const claimedQuote = typeof args.claimedQuote === 'string' ? args.claimedQuote.slice(0, 5000) : undefined;
       const verified = await verifyCitation(citation, claimedQuote);
       return toolResult(verified as unknown as Record<string, unknown>);
     }
 
     case 'ilm_get_chapter_context': {
-      const key = String(args.passageKey ?? '').trim();
+      const key = boundedString(args.passageKey, 200);
       if (!key) return toolResult({ error: 'passageKey is required' }, true);
       const windowSize = Math.min(5, Math.max(1, Number(args.window ?? 2) || 2));
       const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
@@ -367,7 +368,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
     }
 
     case 'ilm_find_related_passages': {
-      const key = String(args.passageKey ?? '').trim();
+      const key = boundedString(args.passageKey, 200);
       if (!key) return toolResult({ error: 'passageKey is required' }, true);
       const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8) || 8));
       const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));

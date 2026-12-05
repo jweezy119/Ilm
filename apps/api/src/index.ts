@@ -21,16 +21,46 @@ import { prisma } from './services/passage';
 import { getJevJudge } from './services/typesafe-client';
 import { isPackStorageEnabled, loadPackStore } from './lib/pack-store';
 import { verifyLicenseKey, recordApiKeyUsage } from './services/licenses';
+import {
+  DEFAULT_BODY_LIMIT_BYTES,
+  MAX_PARAM_LENGTH,
+  MAX_URL_LENGTH,
+  REDACT_PATHS,
+  extractApiKey,
+  parseCorsOrigins,
+  rateLimitKey,
+} from './lib/security';
 
 async function main(): Promise<void> {
   const app = Fastify({
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
+      // Secrets arrive in headers; nothing that carries one may be logged.
+      redact: { paths: REDACT_PATHS, censor: '[redacted]' },
       ...(process.env.NODE_ENV !== 'production'
         ? { transport: { target: 'pino-pretty', options: { colorize: true } } }
         : {}),
     },
     ajv: { customOptions: { strict: false, coerceTypes: true } },
+    // Bounds for the three inputs an unauthenticated caller controls before any
+    // route code runs: the body, the URL and a single path segment.
+    bodyLimit: Number(process.env.BODY_LIMIT_BYTES ?? DEFAULT_BODY_LIMIT_BYTES),
+    maxParamLength: MAX_PARAM_LENGTH,
+    // The API is reachable directly on Fly as well as through Caddy, so trusting
+    // X-Forwarded-For unconditionally would let a caller spoof its address and
+    // escape the per-IP rate limit. Opt in only behind a proxy you control.
+    trustProxy: process.env.TRUST_PROXY === '1',
+  });
+
+  // Reject an absurd URL before the router parses it. Kept as a hook rather than
+  // a router setting because it applies to the query string too.
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.raw.url && request.raw.url.length > MAX_URL_LENGTH) {
+      return reply.status(414).send({
+        success: false,
+        error: { code: 'URI_TOO_LONG', message: 'Request URI is too long' },
+      });
+    }
   });
 
   // Compress JSON responses >= 1 KB (brotli + gzip) to cut search, chapter,
@@ -47,18 +77,37 @@ async function main(): Promise<void> {
   // serves it.
   await app.register(fastifyCookie, {});
 
-  await app.register(fastifyHelmet, { contentSecurityPolicy: false });
+  await app.register(fastifyHelmet, {
+    // The API serves JSON, text and audio, never an HTML document, so a
+    // restrictive policy costs nothing and closes off framing and injection if a
+    // proxy ever renders a response as a page.
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+    // The API is deliberately consumable cross-origin (developer keys, MCP
+    // clients); CORS is what gates access, not an embedder policy that would
+    // also block an audio element on a legitimate client.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  });
 
+  const cors = parseCorsOrigins(process.env.CORS_ORIGIN);
   await app.register(fastifyCors, {
-    origin: process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()) ?? ['http://localhost:3000'],
-    credentials: true,
+    origin: cors.origin,
+    credentials: cors.credentials,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 600,
   });
 
   await app.register(fastifyRateLimit, {
+    // Bucket per API key when one is presented, per address otherwise.
+    keyGenerator: rateLimitKey,
     max: async (request) => {
-      const headerKey = String(request.headers['x-api-key'] ?? '').trim();
-      const auth = request.headers.authorization ?? '';
-      const rawKey = headerKey.startsWith('ilm_') ? headerKey : auth.startsWith('Bearer ilm_') ? auth.slice(7).trim() : '';
+      const rawKey = extractApiKey(request.headers);
       if (rawKey) {
         const lic = await verifyLicenseKey(rawKey);
         if (lic && lic.status === 'active') {
@@ -69,6 +118,14 @@ async function main(): Promise<void> {
       return Number(process.env.RATE_LIMIT_MAX ?? 600);
     },
     timeWindow: Number(process.env.RATE_LIMIT_WINDOW ?? 60000),
+    // The envelope every other response uses, so a client can branch on it.
+    errorResponseBuilder: (_request, context) => ({
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: `Too many requests. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
+      },
+    }),
   });
 
   // Fastify 5 types the handler's error as `unknown`, so the shape Fastify errors

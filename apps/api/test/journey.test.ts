@@ -83,6 +83,6 @@ describe('passage journey', () => {
   it('clamps the per-group limit at the route', () => {
     // limit=0 would return no groups and look like a passage with no themes.
     const handler = code(route).slice(code(route).indexOf("app.get('/api/passages/:id/journey'"));
-    expect(handler.slice(0, 1200)).toMatch(/clamp\(Number\(request\.query\.limit[^)]*\),\s*1,\s*20\)/);
+    expect(handler.slice(0, 1200)).toMatch(/clamp(?:Int)?\([^)]*request\.query\.limit[^)]*,\s*1,\s*20/);
   });
 });

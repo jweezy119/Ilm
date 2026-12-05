@@ -187,8 +187,26 @@ export async function revokeLicense(id: string): Promise<boolean> {
   return true;
 }
 
-/** Non-blocking usage increment for Developer / Institution API keys. */
+/**
+ * Usage metering is written at most once per license per window.
+ *
+ * The increment used to fire on every request, which turned the rate limiter
+ * itself into a write amplifier: a caller with a valid key could drive an
+ * unbounded stream of UPDATEs by making requests. A coarse count is enough for
+ * metering and costs a bounded number of writes.
+ */
+const USAGE_WRITE_INTERVAL_MS = 30_000;
+const usageRecordedAt = new Map<string, number>();
+
+/** Non-blocking, throttled usage increment for Developer / Institution API keys. */
 export function recordApiKeyUsage(licenseId: string): void {
+  const now = Date.now();
+  if (now - (usageRecordedAt.get(licenseId) ?? 0) < USAGE_WRITE_INTERVAL_MS) return;
+  // The map is keyed by license id, which is bounded by the license table, but
+  // clear it if a deployment ever mints more than this many keys.
+  if (usageRecordedAt.size > 5000) usageRecordedAt.clear();
+  usageRecordedAt.set(licenseId, now);
+
   void prisma.license
     .update({ where: { id: licenseId }, data: { requestsUsed: { increment: 1 } } })
     .catch(() => {
@@ -202,16 +220,20 @@ export function recordApiKeyUsage(licenseId: string): void {
 
 export async function exportWorkspace(userId: string): Promise<WorkspaceBundle> {
   const [collections, saved, journeys] = await Promise.all([
-    prisma.collection.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
+    prisma.collection.findMany({ where: { userId }, orderBy: { createdAt: 'asc' }, take: 200 }),
     prisma.savedPassage.findMany({
       where: { userId },
       include: { collection: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
+      // A bundle is a backup, not a database dump; bounding it keeps one
+      // workspace from exhausting memory on a shared instance.
+      take: 5000,
     }),
     prisma.journey.findMany({
       where: { userId },
-      include: { nodes: { orderBy: { position: 'asc' } } },
+      include: { nodes: { orderBy: { position: 'asc' }, take: 1000 } },
       orderBy: { updatedAt: 'desc' },
+      take: 200,
     }),
   ]);
 
