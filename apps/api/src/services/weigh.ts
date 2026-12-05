@@ -26,8 +26,7 @@ import {
   WeighResponse,
   WeighTradition,
 } from '@ilm/shared';
-import { runFullText } from './search';
-import { getPassagesByKeys } from './passage';
+import { searchPassages } from './search';
 import { askJev, clamp01, passageView, significantTerms, verdictFromSilence } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { rememberQueryJudgments } from './brain';
@@ -140,8 +139,18 @@ async function retrieve(
       const textId = queue.shift();
       if (!textId) return;
 
+      /*
+       * The search service, not the raw full-text pass.
+       *
+       * The Postgres engine matches every term with AND semantics, so a full
+       * sentence like "Forgiving others is required" finds nothing even when
+       * the corpus is full of forgiveness passages. searchPassages already has
+       * the relaxed pass for exactly that case. Intent is supplied and semantic
+       * re-ranking is off, so this costs no judge calls.
+       */
       const query: SearchQuery = {
         query: input,
+        intent: 'thematic_study',
         limit: perText,
         offset: 0,
         includeScores: false,
@@ -150,18 +159,59 @@ async function retrieve(
         filters: { texts: [textId] },
       };
 
-      const result = await runFullText(input, query);
-      const keys = result.hits.slice(0, perText).map((h) => h.document.passageKey);
-      if (keys.length === 0) continue;
-
-      const passages = await getPassagesByKeys(keys);
-      out[textId] = keys
-        .map((key) => passages.find((p) => p.passageKey === key))
-        .filter((p): p is Passage => Boolean(p));
+      const result = await searchPassages(query);
+      out[textId] = result.results.map((r) => r.passage);
     }
   };
 
   await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, texts.length) }, worker));
+
+  /*
+   * A whole sentence is often too narrow for full-text search: the Postgres
+   * engine ANDs its terms, and the relaxed pass compares the sentence as one
+   * trigram string, so "Forgiving others is required" matched nothing while
+   * "forgiveness" matched 49 passages. For traditions the sentence missed, find
+   * candidates by the input's significant terms instead, one query per term
+   * across all of them, and rank by how many terms each passage matched.
+   */
+  const missing = texts.filter((textId) => (out[textId]?.length ?? 0) === 0);
+  if (missing.length > 0) {
+    const terms = [...significantTerms(input)].slice(0, 5);
+    const merged = new Map<string, { passage: Passage; terms: number }>();
+
+    for (const term of terms) {
+      const query: SearchQuery = {
+        query: term,
+        intent: 'thematic_study',
+        limit: perText * 2,
+        offset: 0,
+        includeScores: false,
+        semantic: false,
+        expand: false,
+        filters: { texts: missing },
+      };
+      const result = await searchPassages(query);
+      for (const { passage } of result.results) {
+        const entry = merged.get(passage.passageKey);
+        if (entry) entry.terms += 1;
+        else merged.set(passage.passageKey, { passage, terms: 1 });
+      }
+    }
+
+    const byText = new Map<TextId, Array<{ passage: Passage; terms: number }>>();
+    for (const entry of merged.values()) {
+      const list = byText.get(entry.passage.textId) ?? [];
+      list.push(entry);
+      byText.set(entry.passage.textId, list);
+    }
+    for (const [textId, list] of byText) {
+      out[textId] = list
+        .sort((a, b) => b.terms - a.terms)
+        .slice(0, perText)
+        .map((entry) => entry.passage);
+    }
+  }
+
   return out;
 }
 
