@@ -64,6 +64,7 @@ function toLicenseInfo(row: {
   rateLimitPerMin: number;
   requestsUsed: number;
   dailyQuota: number;
+  squareSubscriptionId: string | null;
   expiresAt: Date | null;
   createdAt: Date;
 }): LicenseInfo {
@@ -77,6 +78,7 @@ function toLicenseInfo(row: {
     rateLimitPerMin: row.rateLimitPerMin,
     requestsUsed: row.requestsUsed,
     dailyQuota: row.dailyQuota,
+    squareSubscriptionId: row.squareSubscriptionId,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -88,6 +90,7 @@ export async function mintLicense(input: {
   workspaceUserId?: string;
   rateLimitPerMin?: number;
   dailyQuota?: number;
+  squareSubscriptionId?: string | null;
   expiresAt?: Date | null;
 }): Promise<{ rawKey: string; license: LicenseInfo }> {
   const { rawKey, keyHash, keyPrefix } = generateLicenseKey(input.tier);
@@ -104,6 +107,7 @@ export async function mintLicense(input: {
       status: 'active',
       rateLimitPerMin,
       ...(input.dailyQuota !== undefined ? { dailyQuota: input.dailyQuota } : {}),
+      ...(input.squareSubscriptionId ? { squareSubscriptionId: input.squareSubscriptionId } : {}),
       expiresAt: input.expiresAt ?? null,
     },
   });

@@ -124,6 +124,9 @@ const nextConfig = {
       { source: '/api/library', destination: `${API_ORIGIN}/api/library` },
       { source: '/api/library/:path*', destination: `${API_ORIGIN}/api/library/:path*` },
       { source: '/api/license/:path*', destination: `${API_ORIGIN}/api/license/:path*` },
+      // Admin tooling (license minting, MCP usage) is token-gated by the API,
+      // but the browser still has to reach it through this origin.
+      { source: '/api/admin/:path*', destination: `${API_ORIGIN}/api/admin/:path*` },
       { source: '/api/workspace/:path*', destination: `${API_ORIGIN}/api/workspace/:path*` },
       { source: '/api/brain/:path*', destination: `${API_ORIGIN}/api/brain/:path*` },
       { source: '/api/signals/:path*', destination: `${API_ORIGIN}/api/signals/:path*` },

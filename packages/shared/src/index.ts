@@ -1349,6 +1349,8 @@ export const LicenseInfoSchema = z.object({
   requestsUsed: z.number().int().nonnegative(),
   /** MCP tool calls allowed per UTC day; zero means unlimited. */
   dailyQuota: z.number().int().nonnegative(),
+  /** Square subscription linked to this key, if any. */
+  squareSubscriptionId: z.string().nullable(),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
 });

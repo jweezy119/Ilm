@@ -102,6 +102,7 @@ import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
 import { consumeMcpQuota } from '../services/mcp-usage';
+import { applySquareSubscriptionEvent, subscriptionFromEvent, verifySquareSignature } from '../services/square';
 import { getWordConcordance } from '../services/concordance';
 
 import { HttpError } from '../lib/errors';
@@ -870,7 +871,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok(await importWorkspace(userId, bundle));
   });
 
-  app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; rateLimitPerMin?: number } }>, reply: FastifyReply) => {
+  app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
     const denied = requireAdmin(request, reply);
     if (denied) return denied;
     const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
@@ -884,6 +885,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       expiresAt,
       ...(Number.isFinite(dailyQuota) && dailyQuota >= 0 ? { dailyQuota } : {}),
       ...(Number.isFinite(rateLimitPerMin) && rateLimitPerMin > 0 ? { rateLimitPerMin } : {}),
+      ...(request.body?.squareSubscriptionId?.trim()
+        ? { squareSubscriptionId: request.body.squareSubscriptionId.trim() }
+        : {}),
     });
     return ok(minted);
   });
@@ -914,6 +918,51 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         email: row.license.email,
         dailyQuota: row.license.dailyQuota,
       })),
+    });
+  });
+
+  /*
+   * Square subscription webhook.
+   *
+   * Registered in its own scope so the raw-body parser applies here and not to
+   * every JSON route: the signature covers the exact bytes Square sent, and
+   * re-serialising the parsed object would change them.
+   */
+  app.register(async (scope) => {
+    scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
+      (request as FastifyRequest & { rawBody?: Buffer }).rawBody = body as Buffer;
+      try {
+        done(null, JSON.parse((body as Buffer).toString('utf8')));
+      } catch (error) {
+        done(error as Error, undefined);
+      }
+    });
+
+    scope.post('/api/webhooks/square', async (request, reply) => {
+      const signatureKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY?.trim();
+      const notificationUrl = process.env.SQUARE_WEBHOOK_URL?.trim();
+      if (!signatureKey || !notificationUrl) {
+        return fail(reply, 503, 'NOT_CONFIGURED', 'Square webhook is not configured');
+      }
+
+      const rawBody = (request as FastifyRequest & { rawBody?: Buffer }).rawBody;
+      const header = request.headers['x-square-hmacsha256-signature'];
+      const signature = Array.isArray(header) ? header[0] : header;
+
+      if (!rawBody || !verifySquareSignature({ rawBody, header: signature, notificationUrl, signatureKey })) {
+        return fail(reply, 401, 'INVALID_SIGNATURE', 'Invalid Square signature');
+      }
+
+      const state = subscriptionFromEvent(request.body);
+      const applied = state ? await applySquareSubscriptionEvent(state) : { matched: false };
+      request.log.info(
+        { type: (request.body as { type?: string })?.type, ...applied },
+        'square webhook'
+      );
+
+      // Always 200 once verified: a non-2xx would make Square retry an event
+      // that may never match a license.
+      return ok({ received: true, ...applied });
     });
   });
 

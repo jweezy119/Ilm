@@ -564,6 +564,54 @@ export const api = {
     return del<{ removed: boolean }>(`/api/library/collections/${encodeURIComponent(id)}`);
   },
 
+  /**
+   * Admin calls carry the operator token in a header rather than a cookie, so
+   * they are written out here instead of going through the cached `get` helpers.
+   */
+  admin: {
+    licenses: (token: string) =>
+      fetch('/api/admin/licenses', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+        .then((r) => r.json())
+        .then((env) => {
+          if (!env?.success) throw new ApiError(400, 'ADMIN_ERROR', env?.error?.message ?? 'Admin request failed');
+          return env.data as { licenses: LicenseInfo[] };
+        }),
+
+    mint: (token: string, body: { tier: string; email?: string; dailyQuota?: number; rateLimitPerMin?: number; expiresInDays?: number; squareSubscriptionId?: string }) =>
+      fetch('/api/admin/licenses', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+        .then((r) => r.json())
+        .then((env) => {
+          if (!env?.success) throw new ApiError(400, 'ADMIN_ERROR', env?.error?.message ?? 'Mint failed');
+          return env.data as { rawKey: string; license: LicenseInfo };
+        }),
+
+    revoke: (token: string, id: string) =>
+      fetch(`/api/admin/licenses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => r.json())
+        .then((env) => {
+          if (!env?.success) throw new ApiError(400, 'ADMIN_ERROR', env?.error?.message ?? 'Revoke failed');
+          return env.data as { revoked: boolean };
+        }),
+
+    mcpUsage: (token: string, days = 7) =>
+      fetch(`/api/admin/mcp-usage?days=${days}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+        .then((r) => r.json())
+        .then((env) => {
+          if (!env?.success) throw new ApiError(400, 'ADMIN_ERROR', env?.error?.message ?? 'Usage request failed');
+          return env.data as {
+            days: number;
+            rows: Array<{ day: string; tool: string; calls: number; errors: number; keyPrefix: string; tier: string; email: string | null; dailyQuota: number }>;
+          };
+        }),
+  },
+
   licenseMe: (apiKey?: string) =>
     apiKey
       ? fetch(`/api/license/me`, { headers: { 'X-API-Key': apiKey } })

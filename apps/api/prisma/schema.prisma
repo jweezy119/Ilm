@@ -543,6 +543,9 @@ model License {
   requestsUsed    Int       @default(0) @map("requests_used")
   /// MCP tool calls allowed per UTC day. Zero means unlimited.
   dailyQuota      Int       @default(10000) @map("daily_quota")
+  /// Square subscription that pays for this key, once the operator links it.
+  squareSubscriptionId String? @unique @map("square_subscription_id")
+  squareCustomerId     String? @map("square_customer_id")
   expiresAt       DateTime? @map("expires_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
