@@ -203,4 +203,111 @@ describe('share-export', () => {
     expect(md).toContain('> And be ye kind one to another, forgiving one another.');
     expect(md).toContain('**Link:** https://ilm.pabandi.com/en/weigh?input=x');
   });
+
+  it('quotes scripture verbatim in every Markdown exporter', () => {
+    const sources: string[] = [];
+    const collect = (passage: Passage) => sources.push(passage.translation, passage.originalText ?? '');
+
+    for (const corpus of Object.values(sampleCrossExamine.resultsByCorpus)) {
+      for (const hit of corpus?.passages ?? []) collect(hit.passage);
+    }
+
+    const p1 = mockPassage({
+      passageKey: 'torah:Genesis:1:1',
+      textId: 'torah',
+      originalText: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים',
+      translation: 'In the beginning God created the heaven and the earth.',
+    });
+    const p2 = mockPassage({
+      passageKey: 'nt:John:1:1',
+      textId: 'nt',
+      book: 'John',
+      translation: 'In the beginning was the Word, and the Word was with God.',
+    });
+    collect(p1);
+    collect(p2);
+
+    const weigh = weighToMarkdown({
+      input: 'The Word was with God',
+      inputKind: 'statement',
+      overall: 'supported',
+      source: 'jev',
+      tookMs: 1,
+      traditions: [
+        {
+          textId: 'nt',
+          verdict: 'addressed',
+          addressed: 0.9,
+          counts: { supports: 1 },
+          evidence: [
+            {
+              passageKey: p2.passageKey,
+              textId: 'nt',
+              reference: 'John 1:1',
+              translation: p2.translation,
+              originalText: '',
+              stance: 'supports',
+              strength: 0.8,
+              source: 'jev',
+            },
+          ],
+        },
+      ],
+    });
+
+    const comparison: ComparisonResult = {
+      passages: [p1, p2],
+      alignments: [],
+      sharedThemes: [],
+      crossReferences: [],
+      shareUrl: '',
+      metadata: {
+        textCount: 2,
+        totalVerses: 2,
+        totalPairs: 1,
+        jevConfigured: false,
+        cachedPairs: 0,
+        generatedAt: '2026-12-05T00:00:00.000Z',
+      },
+    };
+
+    const quoted = (md: string) =>
+      md
+        .split('\n')
+        .filter((line) => line.startsWith('> '))
+        .map((line) => line.slice(2).trim())
+        .filter(Boolean);
+
+    const documents = [
+      crossExamineToMarkdown(sampleCrossExamine),
+      comparisonToMarkdown(comparison),
+      weigh,
+    ];
+
+    for (const md of documents) {
+      for (const quote of quoted(md)) {
+        expect(
+          sources.some((source) => source.includes(quote)),
+          `not verbatim scripture: ${quote}`
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('keeps BibTeX notes a faithful prefix of the stored text', () => {
+    const passage = mockPassage({
+      passageKey: 'quran:2:1:255',
+      textId: 'quran',
+      translation: 'Allah — there is no deity except Him, the Ever-Living, the Sustainer of existence.',
+    });
+
+    const bib = passagesToBibtex([passage]);
+    const note = /note = \{(.*)\},/.exec(bib)?.[1] ?? '';
+    const normalized = passage.translation.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+
+    expect(note.length).toBeGreaterThan(0);
+    // Shorter notes are truncated, never paraphrased: the stored text must start
+    // with exactly what the citation claims to quote.
+    expect(normalized.startsWith(note)).toBe(true);
+  });
 });
