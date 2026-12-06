@@ -240,7 +240,11 @@ export function PricingClient() {
               Order Study Pack
               <ExternalLink className="h-3.5 w-3.5" aria-hidden />
             </a>
-          ) : null}
+          ) : (
+            <Link href="/contact" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">
+              Contact to order →
+            </Link>
+          )}
         </section>
 
         <section className="rounded-2xl border border-line bg-panel/40 p-6">

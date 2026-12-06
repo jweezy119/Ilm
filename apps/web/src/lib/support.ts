@@ -1,7 +1,10 @@
 /**
  * Configured Square / Stripe checkout URLs, accepting HTTPS only.
- * Tier-specific links fall back to `NEXT_PUBLIC_SUPPORT_URL` when unset so
- * every checkout CTA works immediately out of the box.
+ *
+ * Tier links deliberately do NOT fall back to the donation link: a donation
+ * delivers no license and no study pack, so sending a buyer there would take
+ * their money for something they never receive. An unset tier link hides or
+ * redirects its CTA to contact instead.
  */
 function httpsOrEmpty(raw: string | undefined): string {
   const value = (raw ?? '').trim();
@@ -13,13 +16,13 @@ export function supportUrl(): string {
 }
 
 export function scholarUrl(): string {
-  return httpsOrEmpty(process.env.NEXT_PUBLIC_SCHOLAR_URL) || supportUrl();
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_SCHOLAR_URL);
 }
 
 export function apiTierUrl(): string {
-  return httpsOrEmpty(process.env.NEXT_PUBLIC_API_TIER_URL) || supportUrl();
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_API_TIER_URL);
 }
 
 export function studyPackUrl(): string {
-  return httpsOrEmpty(process.env.NEXT_PUBLIC_STUDY_PACK_URL) || supportUrl();
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_STUDY_PACK_URL);
 }
