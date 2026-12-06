@@ -14,6 +14,7 @@
 
 import { HTTPFacilitatorClient, x402ResourceServer } from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
+import { ExactSvmScheme } from '@x402/svm/exact/server';
 import { createPaymentWrapper, isPaymentRequiredError, type PaymentRequirements } from '@x402/mcp';
 
 /** Tools that may be sold per call, with the description shown to buyers. */
@@ -24,7 +25,8 @@ export const PAID_TOOLS: Record<string, string> = {
 
 export interface X402Config {
   payTo: string;
-  network: `eip155:${string}`;
+  /** CAIP-2: an EVM chain (`eip155:...`) or Solana (`solana:...`). */
+  network: string;
   facilitatorUrl: string;
   price: string;
 }
@@ -34,11 +36,12 @@ export function x402Config(): X402Config | null {
   if (!payTo) return null;
 
   const rawNetwork = process.env.X402_NETWORK?.trim() || 'eip155:84532';
-  if (!rawNetwork.startsWith('eip155:')) return null;
+  // Only the families we register a scheme for; anything else cannot be priced.
+  if (!rawNetwork.startsWith('eip155:') && !rawNetwork.startsWith('solana:')) return null;
 
   return {
     payTo,
-    network: rawNetwork as `eip155:${string}`,
+    network: rawNetwork,
     facilitatorUrl: process.env.X402_FACILITATOR_URL?.trim() || 'https://x402.org/facilitator',
     price: process.env.X402_PRICE?.trim() || '$0.01',
   };
@@ -64,14 +67,19 @@ export async function getPaidToolWrapper(toolName: string, description: string):
 
   const facilitator = new HTTPFacilitatorClient({ url: config.facilitatorUrl });
   const server = new x402ResourceServer(facilitator);
-  server.register(config.network, new ExactEvmScheme());
+  const network = config.network as `${string}:${string}`;
+  // One scheme per chain family: an EVM address is 0x…, a Solana one is base58.
+  server.register(
+    network,
+    config.network.startsWith('solana:') ? new ExactSvmScheme() : new ExactEvmScheme()
+  );
   // Fetches the facilitator's supported kinds; building requirements before
   // this throws "Facilitator does not support exact on <network>".
   await server.initialize();
 
   const accepts: PaymentRequirements[] = await server.buildPaymentRequirements({
     scheme: 'exact',
-    network: config.network,
+    network,
     payTo: config.payTo,
     price: config.price,
   });

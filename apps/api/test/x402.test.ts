@@ -40,9 +40,15 @@ describe('x402Config', () => {
     });
   });
 
-  it('refuses a network the EVM scheme cannot price', () => {
-    process.env.X402_PAY_TO = '0x0000000000000000000000000000000000000001';
+  it('accepts Solana as well as EVM', () => {
+    process.env.X402_PAY_TO = 'YourSolanaAddress';
     process.env.X402_NETWORK = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
+    expect(x402Config()?.network).toBe('solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1');
+  });
+
+  it('refuses a chain family it cannot price', () => {
+    process.env.X402_PAY_TO = 'addr';
+    process.env.X402_NETWORK = 'cosmos:theta-testnet';
     expect(x402Config()).toBeNull();
   });
 });
