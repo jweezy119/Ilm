@@ -5,7 +5,7 @@
  * metadata generation never stalls page paint or breaks static builds.
  */
 
-import type { CrossExaminationResponse, Passage, WeighResponse } from '@ilm/shared';
+import type { CrossExaminationResponse, Passage, SearchResponse, WeighResponse } from '@ilm/shared';
 
 const INTERNAL_API = (process.env.NEXT_INTERNAL_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 const SSR_TIMEOUT_MS = 1500;
@@ -39,6 +39,39 @@ export async function fetchCrossExamineForMeta(query: string): Promise<CrossExam
     });
     if (!res.ok) return null;
     const envelope = (await res.json()) as { success?: boolean; data?: CrossExaminationResponse };
+    return envelope?.success && envelope.data ? envelope.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Search for an embed.
+ *
+ * Semantic re-ranking is off on purpose: an iframe can be loaded many times
+ * and there is no reader waiting on an intent judgement, so the widget shows
+ * literal matches (and says so) rather than spending a judge call per load.
+ */
+export async function fetchSearchForMeta(query: string, texts?: string[]): Promise<SearchResponse | null> {
+  const q = query.trim();
+  if (!q) return null;
+  try {
+    const res = await fetch(`${INTERNAL_API}/api/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: q,
+        limit: 5,
+        offset: 0,
+        semantic: false,
+        expand: false,
+        ...(texts && texts.length > 0 ? { filters: { texts } } : {}),
+      }),
+      signal: AbortSignal.timeout(3500),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return null;
+    const envelope = (await res.json()) as { success?: boolean; data?: SearchResponse };
     return envelope?.success && envelope.data ? envelope.data : null;
   } catch {
     return null;

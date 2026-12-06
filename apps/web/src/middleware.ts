@@ -47,7 +47,24 @@ function authorized(request: NextRequest): boolean {
 
 export default function middleware(request: NextRequest) {
   if (!authorized(request)) return unauthorized();
-  return intlMiddleware(request);
+
+  /*
+   * /embed is deliberately outside the locale tree: a teacher pastes one
+   * iframe and it should not gain a language segment or the site chrome.
+   *
+   * It is the one path allowed to be framed. Everything else says DENY, which
+   * is why this is set here rather than as a blanket header in next.config.js.
+   */
+  if (request.nextUrl.pathname === '/embed' || request.nextUrl.pathname.startsWith('/embed/')) {
+    const response = NextResponse.next();
+    response.headers.set('Content-Security-Policy', 'frame-ancestors *');
+    return response;
+  }
+
+  const response = intlMiddleware(request);
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  return response;
 }
 
 export const config = {
@@ -56,5 +73,8 @@ export const config = {
   // would make the browser ask the API for /en/api/health, and a redirected
   // /health is not a health check — Fly and Docker both need a 200 from the
   // rewrite to the API, not a 307 to /en/health.
+  //
+  // /embed is intentionally still matched: the middleware grants it a framable
+  // policy, but the function returns before the locale redirect runs.
   matcher: ['/((?!api|health|mcp|og|opengraph-image|twitter-image|_next|_vercel|.*\\..*).*)'],
 };
