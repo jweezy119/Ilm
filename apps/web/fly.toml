@@ -16,6 +16,8 @@ primary_region = "iad"
     NEXT_PUBLIC_SITE_URL = "https://ilm.pabandi.com"
     NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
     NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/QE4inlEt"
+    # Square subscription: Ilm Developer API key, $29/month (cadence MONTHLY).
+    NEXT_PUBLIC_API_TIER_URL = "https://square.link/u/muUHL5Vh"
     ILM_DEPLOY = "true"
 
 [env]
@@ -26,6 +28,7 @@ primary_region = "iad"
   NEXT_PUBLIC_SITE_URL = "https://ilm.pabandi.com"
   NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
   NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/QE4inlEt"
+  NEXT_PUBLIC_API_TIER_URL = "https://square.link/u/muUHL5Vh"
   ILM_DEPLOY = "true"
 
 [http_service]

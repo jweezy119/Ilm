@@ -13,10 +13,17 @@ export function PricingClient() {
   const [keyInput, setKeyInput] = useState('');
   const [activating, setActivating] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [justPurchased, setJustPurchased] = useState(false);
 
   const scholarCheckout = scholarUrl();
   const apiCheckout = apiTierUrl();
   const packCheckout = studyPackUrl();
+
+  // Square redirects here with ?purchased=1 after checkout. Read it after
+  // mount so the page stays statically renderable.
+  useEffect(() => {
+    setJustPurchased(new URLSearchParams(window.location.search).get('purchased') === '1');
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +70,14 @@ export function PricingClient() {
         title="Ilm Scholar, API & Study Packs"
         description="Reading, search, comparison, and lexicons stay free forever — with zero ads and zero generated prose. Paid tiers fund independent hosting and unlock cross-device sync, academic exports, and high-rate API access."
       />
+
+      {justPurchased ? (
+        <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
+          Payment received. Your API key is issued manually after checkout and sent to the email on the
+          Square receipt. If it has not arrived, reply to that receipt or contact{' '}
+          <a href="mailto:jay@pabandi.com" className="underline underline-offset-4">jay@pabandi.com</a>.
+        </div>
+      ) : null}
 
       {activeLicense ? (
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
@@ -194,10 +209,13 @@ export function PricingClient() {
                 rel="noreferrer"
                 className="btn btn-secondary w-full justify-center"
               >
-                Get API Key
+                Subscribe · $29/mo
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden />
               </a>
             ) : null}
+            <p className="text-center text-[11px] text-fg-faint">
+              Monthly subscription · key issued after payment
+            </p>
             <Link href="/developers" className="text-center text-xs text-accent hover:underline">
               Read API documentation →
             </Link>
