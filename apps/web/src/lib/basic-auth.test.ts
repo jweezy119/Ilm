@@ -19,7 +19,7 @@ describe('tunnel basic auth', () => {
     expect(middleware).toContain('status: 401');
     expect(middleware).toContain('atob(');
     // The locale middleware still runs for authenticated requests.
-    expect(middleware).toContain('return intlMiddleware(request)');
+    expect(middleware).toContain('intlMiddleware(request)');
   });
 
   it('is disabled unless both values are set', () => {

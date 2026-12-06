@@ -91,6 +91,17 @@ describe('api proxy', () => {
     expect(middleware).toContain('opengraph-image|');
   });
 
+  it('lets only /embed be framed', () => {
+    const middleware = readFileSync(join(__dirname, '../middleware.ts'), 'utf8');
+    // The widgets exist to be iframed; every other page must refuse it.
+    expect(middleware).toContain("startsWith('/embed/')");
+    expect(middleware).toContain("'frame-ancestors *'");
+    expect(middleware).toContain("\"frame-ancestors 'none'\"");
+    expect(middleware).toContain("'X-Frame-Options', 'DENY'");
+    // A blanket DENY header would win over the per-path policy.
+    expect(config).not.toContain("key: 'X-Frame-Options'");
+  });
+
   it('proxies every path the client calls', () => {
     const prefixes = proxiedPrefixes();
     const missing = clientPaths().filter(
