@@ -13,6 +13,7 @@ import { MCP_TOOLS, executeTool } from './tools';
 import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readResource } from './resources';
 import { MCP_PROMPTS, renderPrompt } from './prompts';
 import { recordTraffic } from '../traffic';
+import { recordMcpUsage } from '../mcp-usage';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
@@ -46,7 +47,12 @@ function rpcErr(id: string | number | null, code: number, message: string, data?
 }
 
 /** Handle one MCP JSON-RPC 2.0 request. Returns `null` for notifications (HTTP 202). */
-export async function handleMcpRequest(body: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+/** Identity carried from the HTTP layer, when the caller presented a key. */
+export interface McpContext {
+  licenseId?: string;
+}
+
+export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContext): Promise<JsonRpcResponse | null> {
   if (!body || typeof body !== 'object') {
     return rpcErr(null, -32600, 'Invalid Request');
   }
@@ -97,12 +103,14 @@ export async function handleMcpRequest(body: JsonRpcRequest): Promise<JsonRpcRes
     try {
       const result = await executeTool(toolName, args);
       recordTraffic('mcp', toolName, Date.now() - startedAt, !result);
+      recordMcpUsage(context?.licenseId, toolName, !result);
       if (!result) {
         return rpcErr(id, -32602, `Unknown tool: ${toolName}`);
       }
       return rpcOk(id, result);
     } catch (error) {
       recordTraffic('mcp', toolName, Date.now() - startedAt, true);
+      recordMcpUsage(context?.licenseId, toolName, true);
       const message = error instanceof Error ? error.message : 'Tool execution failed';
       return rpcOk(id, {
         content: [{ type: 'text', text: JSON.stringify({ error: message }) }],
@@ -161,7 +169,8 @@ export async function handleMcpRequest(body: JsonRpcRequest): Promise<JsonRpcRes
  * Returns `null` when all items were notifications.
  */
 export async function handleMcpPayload(
-  payload: unknown
+  payload: unknown,
+  context?: McpContext
 ): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
   if (Array.isArray(payload)) {
     if (payload.length === 0) {
@@ -169,12 +178,12 @@ export async function handleMcpPayload(
     }
     const capped = payload.slice(0, 20);
     const results = await Promise.all(
-      capped.map((item) => handleMcpRequest(item as JsonRpcRequest))
+      capped.map((item) => handleMcpRequest(item as JsonRpcRequest, context))
     );
     const responses = results.filter((r): r is JsonRpcResponse => r !== null);
     return responses.length > 0 ? responses : null;
   }
-  return handleMcpRequest(payload as JsonRpcRequest);
+  return handleMcpRequest(payload as JsonRpcRequest, context);
 }
 
 /**

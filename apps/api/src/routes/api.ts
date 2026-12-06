@@ -101,6 +101,7 @@ import {
 import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
+import { consumeMcpQuota } from '../services/mcp-usage';
 import { getWordConcordance } from '../services/concordance';
 
 import { HttpError } from '../lib/errors';
@@ -869,14 +870,51 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok(await importWorkspace(userId, bundle));
   });
 
-  app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number } }>, reply: FastifyReply) => {
+  app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; rateLimitPerMin?: number } }>, reply: FastifyReply) => {
     const denied = requireAdmin(request, reply);
     if (denied) return denied;
     const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
     const days = Number(request.body?.expiresInDays);
     const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
-    const minted = await mintLicense({ tier, email: request.body?.email ?? null, expiresAt });
+    const dailyQuota = Number(request.body?.dailyQuota);
+    const rateLimitPerMin = Number(request.body?.rateLimitPerMin);
+    const minted = await mintLicense({
+      tier,
+      email: request.body?.email ?? null,
+      expiresAt,
+      ...(Number.isFinite(dailyQuota) && dailyQuota >= 0 ? { dailyQuota } : {}),
+      ...(Number.isFinite(rateLimitPerMin) && rateLimitPerMin > 0 ? { rateLimitPerMin } : {}),
+    });
     return ok(minted);
+  });
+
+  /** Per-key MCP usage, the number a quota or an invoice should rest on. */
+  app.get('/api/admin/mcp-usage', async (request: FastifyRequest<{ Querystring: { days?: string } }>, reply: FastifyReply) => {
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
+
+    const days = Math.min(90, Math.max(1, Number(request.query.days ?? 7) || 7));
+    const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+    const rows = await prisma.mcpUsageDaily.findMany({
+      where: { day: { gte: since } },
+      orderBy: [{ day: 'desc' }, { calls: 'desc' }],
+      take: 2000,
+      include: { license: { select: { keyPrefix: true, tier: true, email: true, dailyQuota: true } } },
+    });
+
+    return ok({
+      days,
+      rows: rows.map((row) => ({
+        day: row.day,
+        tool: row.tool,
+        calls: row.calls,
+        errors: row.errors,
+        keyPrefix: row.license.keyPrefix,
+        tier: row.license.tier,
+        email: row.license.email,
+        dailyQuota: row.license.dailyQuota,
+      })),
+    });
   });
 
   app.get('/api/admin/licenses', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -929,7 +967,42 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
-    const response = await handleMcpPayload(request.body ?? {});
+
+    /*
+     * A key is optional for discovery but is the only identity an agent has.
+     * With one, the caller is metered per tool and held to the license's daily
+     * quota; without one it stays anonymous and only the aggregate traffic
+     * counters see it.
+     */
+    const rawKey = extractApiKey(request.headers);
+    const license = rawKey ? await verifyLicenseKey(rawKey) : null;
+    if (rawKey && (!license || license.status !== 'active')) {
+      return fail(reply, 401, 'INVALID_LICENSE', 'API key is invalid, expired, or revoked');
+    }
+
+    // Only tool calls cost quota; initialize/list/read are free.
+    const payload = request.body;
+    const items = Array.isArray(payload) ? payload.slice(0, 20) : [payload];
+    const toolCalls = items.filter(
+      (item) => (item as { method?: string } | null)?.method === 'tools/call'
+    ).length;
+
+    if (license) {
+      const allowed = await consumeMcpQuota(license.id, license.dailyQuota, toolCalls);
+      if (!allowed) {
+        return fail(
+          reply,
+          429,
+          'QUOTA_EXCEEDED',
+          `Daily MCP quota reached for this key (${license.dailyQuota} calls)`
+        );
+      }
+    }
+
+    const response = await handleMcpPayload(
+      request.body ?? {},
+      license ? { licenseId: license.id } : undefined
+    );
     if (response === null) {
       return reply.status(202).send();
     }

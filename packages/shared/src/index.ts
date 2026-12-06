@@ -1347,6 +1347,8 @@ export const LicenseInfoSchema = z.object({
   status: LicenseStatusSchema,
   rateLimitPerMin: z.number().int().positive(),
   requestsUsed: z.number().int().nonnegative(),
+  /** MCP tool calls allowed per UTC day; zero means unlimited. */
+  dailyQuota: z.number().int().nonnegative(),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
 });

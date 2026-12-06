@@ -541,13 +541,34 @@ model License {
   status          String    @default("active") // active | revoked
   rateLimitPerMin Int       @default(600) @map("rate_limit_per_min")
   requestsUsed    Int       @default(0) @map("requests_used")
+  /// MCP tool calls allowed per UTC day. Zero means unlimited.
+  dailyQuota      Int       @default(10000) @map("daily_quota")
   expiresAt       DateTime? @map("expires_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  mcpUsage McpUsageDaily[]
+
   @@index([workspaceUserId])
   @@index([status, tier])
   @@map("licenses")
+}
+
+/// Accurate per-key MCP call counts, so a quota or an invoice rests on a
+/// number rather than on the throttled lifetime counter in `licenses`.
+model McpUsageDaily {
+  id        String   @id @default(cuid())
+  licenseId String   @map("license_id")
+  license   License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  day       String // YYYY-MM-DD in UTC
+  tool      String
+  calls     Int      @default(0)
+  errors    Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([licenseId, day, tool])
+  @@index([licenseId, day])
+  @@map("mcp_usage_daily")
 }
 
 // ============================================================================

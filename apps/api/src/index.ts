@@ -22,6 +22,7 @@ import { getJevJudge } from './services/typesafe-client';
 import { isPackStorageEnabled, loadPackStore } from './lib/pack-store';
 import { verifyLicenseKey, recordApiKeyUsage } from './services/licenses';
 import { flushTraffic, recordTraffic } from './services/traffic';
+import { flushMcpUsage } from './services/mcp-usage';
 import {
   DEFAULT_BODY_LIMIT_BYTES,
   MAX_PARAM_LENGTH,
@@ -245,7 +246,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string) => {
     app.log.info(`${signal} received, shutting down`);
-    await flushTraffic();
+    await Promise.all([flushTraffic(), flushMcpUsage()]);
     await app.close();
     if (!packMode) await prisma.$disconnect();
     process.exit(0);
