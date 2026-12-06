@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check, Copy, Download, FileAudio, Image as ImageIcon, Loader2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -35,6 +36,7 @@ export function MediaShareButton({
   caption,
   className,
 }: MediaShareButtonProps) {
+  const t = useTranslations('share');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Kind | null>(null);
   const [done, setDone] = useState<Kind | null>(null);
@@ -159,7 +161,7 @@ export function MediaShareButton({
         className={cn('btn btn-secondary', className)}
       >
         <Share2 className="h-4 w-4" aria-hidden />
-        Media
+        {t('media')}
       </button>
 
       {open ? (
@@ -167,30 +169,30 @@ export function MediaShareButton({
           role="menu"
           className="glass-surface absolute end-0 top-full z-40 mt-2 w-64 rounded-2xl border border-line p-2 shadow-xl"
         >
-          <p className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Audio</p>
+          <p className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('audio')}</p>
           <div className="flex gap-1.5 px-1">
             <button type="button" role="menuitem" onClick={() => void share('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
               {busy === 'audio' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : done === 'audio' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <FileAudio className="h-3.5 w-3.5" aria-hidden />}
-              Share
+              {t('open')}
             </button>
             <button type="button" role="menuitem" onClick={() => void download('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
               <Download className="h-3.5 w-3.5" aria-hidden />
-              MP3
+              {t('downloadMp3')}
             </button>
           </div>
           {!audioUrl ? (
-            <p className="px-3 pt-1 text-[11px] text-fg-faint">Too long to speak in one piece.</p>
+            <p className="px-3 pt-1 text-[11px] text-fg-faint">{t('audioTooLong')}</p>
           ) : null}
 
-          <p className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Story card</p>
+          <p className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('storyCard')}</p>
           <div className="flex gap-1.5 px-1">
             <button type="button" role="menuitem" onClick={() => void share('story')} disabled={busy !== null} className={rowClass}>
               {busy === 'story' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : done === 'story' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <ImageIcon className="h-3.5 w-3.5" aria-hidden />}
-              Share
+              {t('open')}
             </button>
             <button type="button" role="menuitem" onClick={() => void download('story')} disabled={busy !== null} className={rowClass}>
               <Download className="h-3.5 w-3.5" aria-hidden />
-              PNG
+              {t('downloadPng')}
             </button>
           </div>
 
@@ -202,12 +204,12 @@ export function MediaShareButton({
             className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel"
           >
             {done === 'copy' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Copy className="h-3.5 w-3.5 text-fg-muted" aria-hidden />}
-            {done === 'copy' ? 'Copied citation & link' : 'Copy citation & link'}
+            {done === 'copy' ? t('copiedCitation') : t('copyCitation')}
           </button>
 
           {failed ? (
             <p className="px-3 pt-1 text-[11px] text-amber-700 dark:text-amber-300">
-              Could not prepare that file. Try the download instead.
+              {t('prepareFailed')}
             </p>
           ) : null}
         </div>

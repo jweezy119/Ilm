@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { AlertTriangle, ArrowRight, Check, FileText, Loader2, Scale } from 'lucide-react';
 import type { TextId, WeighEvidence, WeighResponse, WeighTradition } from '@ilm/shared';
@@ -13,16 +13,16 @@ import { ShareCardButton } from '@/components/ShareCardButton';
 import { weighToMarkdown } from '@/lib/share-export';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
-const STANCE_LABEL: Record<string, string> = {
-  supports: 'Supports',
-  contradicts: 'Contradicts',
-  qualifies: 'Qualifies',
-  mentions: 'Mentions',
-  unrelated: 'Unrelated',
-  affirms: 'Affirms',
-  denies: 'Denies',
-  answers: 'Answers',
-  partial: 'Partly answers',
+const STANCE_KEY: Record<string, string> = {
+  supports: 'stanceSupports',
+  contradicts: 'stanceContradicts',
+  qualifies: 'stanceQualifies',
+  mentions: 'stanceMentions',
+  unrelated: 'stanceUnrelated',
+  affirms: 'stanceAffirms',
+  denies: 'stanceDenies',
+  answers: 'stanceAnswers',
+  partial: 'stancePartial',
 };
 
 const STANCE_STYLE: Record<string, string> = {
@@ -44,13 +44,20 @@ const VERDICT_STYLE: Record<string, string> = {
   unknown: 'border-line bg-panel text-fg-muted',
 };
 
-const OVERALL_LABEL: Record<string, string> = {
-  supported: 'Supported',
-  mixed: 'Mixed',
-  contradicted: 'Contradicted',
-  addressed: 'Addressed',
-  unaddressed: 'Not addressed',
-  unknown: 'Undecided',
+const OVERALL_KEY: Record<string, string> = {
+  supported: 'overallSupported',
+  mixed: 'overallMixed',
+  contradicted: 'overallContradicted',
+  addressed: 'overallAddressed',
+  unaddressed: 'overallUnaddressed',
+  unknown: 'overallUnknown',
+};
+
+const VERDICT_KEY: Record<string, string> = {
+  addressed: 'verdictAddressed',
+  partial: 'verdictPartial',
+  unaddressed: 'verdictUnaddressed',
+  unknown: 'verdictUnknown',
 };
 
 const STARTERS = [
@@ -78,6 +85,7 @@ function passageHref(key: string): string {
 }
 
 function EvidenceRow({ item }: { item: WeighEvidence }) {
+  const t = useTranslations('weigh');
   return (
     <li className="space-y-1.5 border-t border-line-soft pt-3 first:border-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -86,9 +94,9 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
         </Link>
         <div className="flex items-center gap-1.5">
           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', STANCE_STYLE[item.stance])}>
-            {STANCE_LABEL[item.stance] ?? item.stance}
+            {t(STANCE_KEY[item.stance] ?? 'stanceUnrelated')}
           </span>
-          <span className="font-mono text-[11px] text-fg-faint" title="Strength">
+          <span className="font-mono text-[11px] text-fg-faint" title={t('strength')}>
             {percent(item.strength)}
           </span>
           <SourceBadge source={item.source} />
@@ -110,6 +118,7 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
 }
 
 function TraditionSection({ tradition }: { tradition: WeighTradition }) {
+  const t = useTranslations('weigh');
   const shown = useMemo(
     () =>
       [...tradition.evidence]
@@ -123,11 +132,11 @@ function TraditionSection({ tradition }: { tradition: WeighTradition }) {
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <span className={getTextChipClass(tradition.textId)}>{getTextLabel(tradition.textId)}</span>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] text-fg-faint" title="Probability this tradition addresses the input">
+          <span className="font-mono text-[11px] text-fg-faint" title={t('addressedTitle')}>
             {percent(tradition.addressed)}
           </span>
           <span className={cn('rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest', VERDICT_STYLE[tradition.verdict])}>
-            {tradition.verdict}
+            {t(VERDICT_KEY[tradition.verdict] ?? 'verdictUnknown')}
           </span>
         </div>
       </header>
@@ -139,9 +148,7 @@ function TraditionSection({ tradition }: { tradition: WeighTradition }) {
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-fg-muted">
-          {tradition.evidence.length} passages examined, none support or oppose it.
-        </p>
+        <p className="text-sm text-fg-muted">{t('examinedNone', { count: tradition.evidence.length })}</p>
       )}
     </section>
   );
@@ -151,6 +158,7 @@ function WeighInner() {
   const router = useRouter();
   const params = useSearchParams();
   const locale = useLocale();
+  const t = useTranslations('weigh');
 
   const urlInput = (params.get('input') ?? '').trim();
   const urlTexts = useMemo(
@@ -187,7 +195,7 @@ function WeighInner() {
     } catch (caught) {
       if (seq !== seqRef.current) return;
       setResult(null);
-      setError(caught instanceof ApiError ? caught.message : 'Could not reach the API. Try again.');
+      setError(caught instanceof ApiError ? caught.message : t('failed'));
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
@@ -264,14 +272,14 @@ function WeighInner() {
   return (
     <Page wide>
       <PageHeader
-        title="Weigh a claim"
-        description="Type a statement or a question. Ilm reports, tradition by tradition, which passages support it, which oppose it, and where the texts say nothing."
+        title={t('title')}
+        description={t('intro')}
         action={
           result && shareUrl ? (
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => void copyMarkdown()} className="btn btn-secondary">
                 {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
-                {copiedMd ? 'Copied Markdown' : 'Markdown'}
+                {copiedMd ? t('copiedMarkdown') : t('markdown')}
               </button>
               <ShareCardButton
                 cardUrl={`/og/weigh?input=${encodeURIComponent(result.input)}${textsParam}`}
@@ -297,19 +305,19 @@ function WeighInner() {
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="e.g. Forgiving others is required, or: Is fasting required?"
-            aria-label="Statement or question"
+            placeholder={t('placeholder')}
+            aria-label={t('inputLabel')}
             className="h-11 w-full rounded-xl border border-line bg-panel ps-10 pe-4 text-sm text-fg outline-none transition-colors focus:border-accent focus:ring-1 focus:ring-accent"
           />
         </div>
         <button type="submit" disabled={loading || input.trim().length < 2} className="btn btn-primary h-11 px-5">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="h-4 w-4" aria-hidden />}
-          Weigh
+          {t('submit')}
         </button>
       </form>
 
       <fieldset className="mb-6">
-        <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-faint">Traditions</legend>
+        <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-faint">{t('traditions')}</legend>
         <div className="flex flex-wrap gap-1.5">
           {TEXT_IDS.map((textId) => {
             const on = selected.has(textId);
@@ -340,7 +348,7 @@ function WeighInner() {
 
       {!result && !loading ? (
         <section className="rounded-2xl border border-line bg-panel/40 p-6">
-          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-fg-faint">Try one</p>
+          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-fg-faint">{t('starters')}</p>
           <div className="flex flex-wrap gap-2">
             {STARTERS.map((starter) => (
               <button
@@ -362,7 +370,7 @@ function WeighInner() {
       {loading ? (
         <div className="flex items-center gap-2 py-4 text-sm text-fg-muted" aria-live="polite" aria-busy="true">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
-          Reading each tradition…
+          {t('analyzing')}
         </div>
       ) : null}
 
@@ -373,7 +381,7 @@ function WeighInner() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold">“{result.input}”</span>
                 <span className={cn('rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest', VERDICT_STYLE[result.overall] ?? VERDICT_STYLE.unknown)}>
-                  {OVERALL_LABEL[result.overall] ?? result.overall}
+                  {t(OVERALL_KEY[result.overall] ?? 'overallUnknown')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-xs text-fg-faint">
@@ -397,7 +405,7 @@ function WeighInner() {
                     {Object.entries(tradition.counts)
                       .filter(([stance]) => stance !== 'unrelated')
                       .map(([stance, count]) => (
-                        <span key={stance} title={STANCE_LABEL[stance] ?? stance}>
+                        <span key={stance} title={t(STANCE_KEY[stance] ?? 'stanceUnrelated')}>
                           {stance[0].toUpperCase()}
                           {count}
                         </span>
@@ -409,7 +417,7 @@ function WeighInner() {
                 <span
                   key={textId}
                   className="inline-flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1 text-xs font-medium text-fg-faint"
-                  title="No matching passage was found in this tradition"
+                  title={t('silentTitle')}
                 >
                   {getTextLabel(textId)}
                   <span className="font-mono text-[10px]">0</span>
@@ -419,9 +427,7 @@ function WeighInner() {
           </section>
 
           {result.traditions.length === 0 ? (
-            <p className="rounded-2xl border border-line bg-panel/40 p-6 text-sm text-fg-muted">
-              No passage in the selected traditions matched. Try different wording or fewer traditions.
-            </p>
+            <p className="rounded-2xl border border-line bg-panel/40 p-6 text-sm text-fg-muted">{t('noMatchBody')}</p>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {result.traditions.map((tradition) => (

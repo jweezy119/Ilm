@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { AlertTriangle, ArrowRight, GitCompareArrows, Loader2, Lock } from 'lucide-react';
 import type { Passage } from '@ilm/shared';
@@ -17,6 +17,7 @@ import { getTextChipClass, getTextLabel } from '@/lib/utils';
 function SharedInner() {
   const params = useSearchParams();
   const locale = useLocale();
+  const t = useTranslations('sharedStudy');
   const router = useRouter();
   const createJourney = useJourneysStore((s) => s.create);
 
@@ -42,7 +43,7 @@ function SharedInner() {
       .catch((caught) => {
         if (cancelled) return;
         setPassages([]);
-        setError(caught instanceof ApiError ? caught.message : 'Could not load the shared passages.');
+        setError(caught instanceof ApiError ? caught.message : t('loadFailed'));
       });
     return () => {
       cancelled = true;
@@ -71,7 +72,7 @@ function SharedInner() {
       const journey = await createJourney(payload.name, payload.description, payload.keys, payload.notes);
       router.push(`/journeys/${journey.id}`);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'Could not import this study set.');
+      setError(caught instanceof ApiError ? caught.message : t('importFailed'));
     } finally {
       setImporting(false);
     }
@@ -88,10 +89,10 @@ function SharedInner() {
   if (!payload) {
     return (
       <Page>
-        <PageHeader title="Shared study set" description="Nothing to open." />
+        <PageHeader title={t('title')} description={t('nothingToOpen')} />
         <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          This link is incomplete or malformed. Ask the sender for a fresh one.
+          {t('invalid')}
         </p>
       </Page>
     );
@@ -102,24 +103,23 @@ function SharedInner() {
       <PageHeader
         title={payload.name}
         description={
-          payload.description ??
-          `A shared ${kind} of ${payload.keys.length} passages. Read-only: nothing here needs an account.`
+          payload.description ?? t('defaultDescription', { count: payload.keys.length })
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
             {shareUrl ? <ShareButton url={shareUrl} title={payload.name} /> : null}
             <button type="button" onClick={() => void copyBibtex()} disabled={ordered.length === 0} className="btn btn-secondary">
-              Copy BibTeX
+              {t('copyBibtex')}
             </button>
             {payload.keys.length >= 2 && payload.keys.length <= 8 ? (
               <Link href={`/compare?keys=${payload.keys.map(encodeURIComponent).join(',')}`} className="btn btn-secondary">
                 <GitCompareArrows className="h-4 w-4" aria-hidden />
-                Compare
+                {t('compare')}
               </Link>
             ) : null}
             <button type="button" onClick={() => void importJourney()} disabled={importing} className="btn btn-primary">
               {importing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="h-4 w-4" aria-hidden />}
-              Import as journey
+              {t('importJourney')}
             </button>
           </div>
         }
@@ -128,10 +128,12 @@ function SharedInner() {
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
         <span className="inline-flex items-center gap-1 rounded-full border border-line bg-panel px-2.5 py-0.5 font-medium uppercase tracking-wider">
           <Lock className="h-3 w-3" aria-hidden />
-          read-only
+          {t('readOnly')}
         </span>
-        <span>{payload.keys.length} passages</span>
-        {missing > 0 ? <span className="text-amber-700 dark:text-amber-300">{missing} no longer in the corpus</span> : null}
+        <span>{t('passages', { count: payload.keys.length })}</span>
+        {missing > 0 ? (
+          <span className="text-amber-700 dark:text-amber-300">{t('missing', { count: missing })}</span>
+        ) : null}
       </div>
 
       {error ? (
@@ -144,7 +146,7 @@ function SharedInner() {
       {passages === null ? (
         <div className="flex items-center gap-2 py-6 text-sm text-fg-muted" aria-live="polite" aria-busy="true">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
-          Loading the shared passages…
+          {t('loading')}
         </div>
       ) : (
         <ol className="space-y-4">
@@ -173,7 +175,7 @@ function SharedInner() {
                 <p className="text-sm leading-relaxed text-fg">{passage.translation}</p>
                 {note ? (
                   <p className="mt-2 border-s-2 border-accent/40 ps-2.5 text-xs text-fg-muted">
-                    <span className="font-medium text-fg">Note:</span> {note}
+                    <span className="font-medium text-fg">{t('note')}</span> {note}
                   </p>
                 ) : null}
               </li>
@@ -183,7 +185,7 @@ function SharedInner() {
       )}
 
       <p className="mt-6 text-center text-xs text-fg-faint">
-        Encoded in the link itself · no account, no stored copy · {locale.toUpperCase()}
+        {t('footer', { locale: locale.toUpperCase() })}
       </p>
     </Page>
   );

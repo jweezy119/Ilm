@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check, Code2, Copy } from 'lucide-react';
 
 /**
@@ -10,6 +11,7 @@ import { Check, Code2, Copy } from 'lucide-react';
  * snippet pointing at itself rather than at production.
  */
 export function EmbedButton({ passageKey }: { passageKey: string }) {
+  const t = useTranslations('embed');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [origin, setOrigin] = useState('https://ilm.pabandi.com');
@@ -40,9 +42,9 @@ export function EmbedButton({ passageKey }: { passageKey: string }) {
     `<iframe src="${src}" width="100%" height="${height}" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy" title="${title}"></iframe>`;
 
   const snippets = [
-    { id: 'passage', label: 'This passage', code: frame(`${origin}/embed/passage/${path}`, 320, 'Ilm passage') },
-    { id: 'search', label: 'Search widget', code: frame(`${origin}/embed/search?q=mercy`, 480, 'Ilm search') },
-    { id: 'weigh', label: 'Weigh widget', code: frame(`${origin}/embed/weigh?input=Mercy%20is%20required`, 480, 'Ilm weighing') },
+    { id: 'passage', label: t('thisPassage'), code: frame(`${origin}/embed/passage/${path}`, 320, 'Ilm passage') },
+    { id: 'search', label: t('searchWidget'), code: frame(`${origin}/embed/search?q=mercy`, 480, 'Ilm search') },
+    { id: 'weigh', label: t('weighWidget'), code: frame(`${origin}/embed/weigh?input=Mercy%20is%20required`, 480, 'Ilm weighing') },
   ];
 
   const copy = async (id: string, code: string) => {
@@ -65,7 +67,7 @@ export function EmbedButton({ passageKey }: { passageKey: string }) {
         className="btn btn-secondary"
       >
         <Code2 className="h-4 w-4" aria-hidden />
-        Embed
+        {t('label')}
       </button>
 
       {open ? (
@@ -74,7 +76,7 @@ export function EmbedButton({ passageKey }: { passageKey: string }) {
           className="glass-surface absolute end-0 top-full z-40 mt-2 w-[24rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-line p-2 shadow-xl"
         >
           <p className="px-2 pb-1 pt-1 text-[11px] text-fg-faint">
-            Paste into any page that allows iframes. No key, no tracking.
+            {t('hint')}
           </p>
           {snippets.map((snippet) => (
             <div key={snippet.id} className="px-1 py-1.5">
@@ -86,7 +88,7 @@ export function EmbedButton({ passageKey }: { passageKey: string }) {
                   className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[10px] font-medium text-fg-muted transition-colors hover:text-fg"
                 >
                   {copied === snippet.id ? <Check className="h-3 w-3 text-emerald-600" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />}
-                  {copied === snippet.id ? 'Copied' : 'Copy'}
+                  {copied === snippet.id ? t('copied') : t('copy')}
                 </button>
               </div>
               <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-line bg-bg p-2 font-mono text-[10px] leading-relaxed text-fg-muted">

@@ -147,7 +147,7 @@ export function DevelopersClient() {
                   {status.license.tier.toUpperCase()} · {status.license.status}
                 </p>
                 <p className="mt-1 font-mono">
-                  Limit: {status.license.rateLimitPerMin}/min · Used: {status.license.requestsUsed.toLocaleString()}
+                  Limit: {status.license.rateLimitPerMin}/min · MCP: {status.license.dailyQuota.toLocaleString()}/day · Used: {status.license.requestsUsed.toLocaleString()}
                 </p>
               </div>
             ) : status?.error ? (

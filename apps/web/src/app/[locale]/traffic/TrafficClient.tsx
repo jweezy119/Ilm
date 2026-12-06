@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 import { Activity, AlertTriangle, Bot, Loader2, Server } from 'lucide-react';
 import { api, ApiError, type TrafficStats } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
@@ -62,6 +63,7 @@ function Breakdown({
 }
 
 export function TrafficClient() {
+  const t = useTranslations('traffic');
   const [days, setDays] = useState<number>(14);
   const [stats, setStats] = useState<TrafficStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,7 +76,7 @@ export function TrafficClient() {
       setStats(await api.traffic(range));
     } catch (caught) {
       setStats(null);
-      setError(caught instanceof ApiError ? caught.message : 'Could not reach the API. Try again.');
+      setError(caught instanceof ApiError ? caught.message : t('failed'));
     } finally {
       setLoading(false);
     }
@@ -89,8 +91,8 @@ export function TrafficClient() {
   return (
     <Page wide>
       <PageHeader
-        title="Traffic"
-        description="Aggregate request counts for the API and the MCP tools. Counts only: no prompts, addresses or identities are stored."
+        title={t('title')}
+        description={t('intro')}
         action={
           <div className="inline-flex rounded-full border border-line bg-bg p-0.5 text-xs">
             {RANGES.map((range) => (
@@ -121,24 +123,24 @@ export function TrafficClient() {
       {loading && !stats ? (
         <div className="flex items-center gap-2 py-8 text-sm text-fg-muted" aria-live="polite" aria-busy="true">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden />
-          Counting…
+          {t('counting')}
         </div>
       ) : null}
 
       {stats ? (
         <div className={cn('space-y-5', loading && 'opacity-60')}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Stat label="Requests" value={stats.totals.calls.toLocaleString()} hint={`${stats.days} days`} />
-            <Stat label="MCP calls" value={stats.totals.mcpCalls.toLocaleString()} hint="agent tools" />
-            <Stat label="API calls" value={stats.totals.apiCalls.toLocaleString()} hint="HTTP routes" />
-            <Stat label="Errors" value={stats.totals.errors.toLocaleString()} hint="4xx + 5xx" />
-            <Stat label="Avg latency" value={`${stats.totals.avgMs} ms`} hint="all requests" />
+            <Stat label={t('requests')} value={stats.totals.calls.toLocaleString()} hint={t('hintDays', { days: stats.days })} />
+            <Stat label={t('mcpCalls')} value={stats.totals.mcpCalls.toLocaleString()} hint={t('hintAgentTools')} />
+            <Stat label={t('apiCalls')} value={stats.totals.apiCalls.toLocaleString()} hint={t('hintHttpRoutes')} />
+            <Stat label={t('errors')} value={stats.totals.errors.toLocaleString()} hint={t('hintErrors')} />
+            <Stat label={t('avgLatency')} value={`${stats.totals.avgMs} ms`} hint={t('hintAll')} />
           </div>
 
           <section className="rounded-2xl border border-line bg-panel/40 p-4">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
               <Activity className="h-4 w-4 text-accent" aria-hidden />
-              Per day
+              {t('perDay')}
             </h2>
             <div className="space-y-1.5">
               {stats.byDay.map((day) => {
@@ -162,26 +164,26 @@ export function TrafficClient() {
             </div>
             <div className="mt-3 flex items-center gap-4 text-[11px] text-fg-faint">
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-sm bg-accent" aria-hidden /> MCP
+                <span className="h-2 w-2 rounded-sm bg-accent" aria-hidden /> {t('mcp')}
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-sm bg-fg-muted/40" aria-hidden /> API
+                <span className="h-2 w-2 rounded-sm bg-fg-muted/40" aria-hidden /> {t('api')}
               </span>
             </div>
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Breakdown
-              title="MCP tools"
+              title={t('mcpTools')}
               icon={<Bot className="h-4 w-4 text-accent" aria-hidden />}
               rows={stats.mcp}
-              empty="No MCP tool calls in this window."
+              empty={t('emptyMcp')}
             />
             <Breakdown
-              title="API routes"
+              title={t('apiRoutes')}
               icon={<Server className="h-4 w-4 text-accent" aria-hidden />}
               rows={stats.api}
-              empty="No API requests in this window."
+              empty={t('emptyApi')}
             />
           </div>
         </div>

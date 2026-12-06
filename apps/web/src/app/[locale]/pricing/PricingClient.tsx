@@ -71,7 +71,7 @@ export function PricingClient() {
             <span>
               Active <strong className="capitalize">{activeLicense.tier}</strong> license (
               <code className="font-mono text-xs">{activeLicense.keyPrefix}…</code>) ·{' '}
-              {activeLicense.rateLimitPerMin.toLocaleString()} req/min · Workspace synced
+              {activeLicense.rateLimitPerMin.toLocaleString()} req/min · {activeLicense.dailyQuota.toLocaleString()} MCP calls/day · Workspace synced
             </span>
           </div>
           <Link href="/library" className="text-xs font-medium underline underline-offset-4">
