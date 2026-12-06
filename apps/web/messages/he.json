@@ -517,7 +517,7 @@
     "playFromHere": "נגן מכאן",
     "compareJourney": "השוו זה לצד זה",
     "shareAndExport": "שיתוף ו־QR",
-    "shareHeading": "שתפו את המסלול הזה",
+    "viewOnly": "עמוד לצפייה בלבד", "shareHeading": "שתפו את המסלול הזה",
     "shareBody": "כל מי שפותח את הקישור או סורק את קוד ה־QR יכול לייבא את המסלול בלחיצה אחת — ללא חשבון.",
     "shareText": "{name} — {count} פסוקים ב־Ilm",
     "qrAlt": "קוד QR לשיתוף {name}",

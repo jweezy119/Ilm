@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Check, Copy, Download, FileText, QrCode, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, FileText, QrCode, Share2, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import type { JourneyGraph } from '@ilm/shared';
 import { buildJourneyShareUrl, journeyToMarkdown } from '@/lib/journey-export';
@@ -64,6 +64,22 @@ export function JourneySharePanel({
       cancelled = true;
     };
   }, [shareInfo]);
+
+  /**
+   * The same payload as a read-only page rather than an import prompt.
+   *
+   * A recipient who just wants to read the study set should not have to create
+   * a journey first; the token is identical, only the destination differs.
+   */
+  const viewOnlyUrl = useMemo(() => {
+    try {
+      const url = new URL(shareInfo.url);
+      const token = url.searchParams.get('import');
+      return token ? `${url.origin}/${locale}/shared?kind=journey&data=${token}` : '';
+    } catch {
+      return '';
+    }
+  }, [shareInfo.url, locale]);
 
   const copyLink = useCallback(async () => {
     try {
@@ -215,6 +231,17 @@ export function JourneySharePanel({
               <Download className="h-3.5 w-3.5" aria-hidden />
               {t('downloadMarkdown')}
             </button>
+            {viewOnlyUrl ? (
+              <a
+                href={viewOnlyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary px-3 py-1.5 text-xs"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                {t('viewOnly')}
+              </a>
+            ) : null}
           </div>
         </div>
       </div>

@@ -517,7 +517,7 @@
     "playFromHere": "تشغيل من هنا",
     "compareJourney": "قارن جنبًا إلى جنب",
     "shareAndExport": "مشاركة ورمز QR",
-    "shareHeading": "شارك هذه الرحلة",
+    "viewOnly": "صفحة للعرض فقط", "shareHeading": "شارك هذه الرحلة",
     "shareBody": "يمكن لأي شخص يفتح هذا الرابط أو يمسح رمز QR استيراد رحلتك بنقرة واحدة — دون حساب.",
     "shareText": "{name} — {count} آيات على علم",
     "qrAlt": "رمز QR لمشاركة {name}",

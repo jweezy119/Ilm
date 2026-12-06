@@ -517,7 +517,7 @@
     "playFromHere": "Play from here",
     "compareJourney": "Compare side by side",
     "shareAndExport": "Share & QR",
-    "shareHeading": "Share this journey",
+    "viewOnly": "View-only page", "shareHeading": "Share this journey",
     "shareBody": "Anyone who opens this link or scans the QR code can import your journey in one click — no account required.",
     "shareText": "{name} — {count} passages on Ilm",
     "qrAlt": "QR code to share {name}",

@@ -1,9 +1,9 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { Bookmark, Trash2, ExternalLink, FolderPlus, FileText, Check, Printer, X, Download, Upload, KeyRound } from 'lucide-react';
+import { Bookmark, Trash2, ExternalLink, FolderPlus, FileText, Check, Printer, X, Download, Upload, KeyRound, Share2 } from 'lucide-react';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { CopyCitation } from '@/components/CopyCitation';
 import { AddToJourney } from '@/components/AddToJourney';
@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { useLibraryStore } from '@/store';
 import { getTextLabel } from '@/lib/utils';
 import { passagesToBibtex } from '@/lib/share-export';
+import { encodeJourneyShare } from '@/lib/journey-export';
 import type { LibraryEntry, WorkspaceBundle } from '@ilm/shared';
 
 interface CollectionItem {
@@ -23,6 +24,7 @@ interface CollectionItem {
 
 function LibraryView() {
   const t = useTranslations('library');
+  const locale = useLocale();
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null);
   const [collections, setCollections] = useState<CollectionItem[]>([]);
   const [activeCollection, setActiveCollection] = useState<string>('all');
@@ -30,6 +32,7 @@ function LibraryView() {
   const [creatingCol, setCreatingCol] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedBib, setCopiedBib] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useLibraryStore((s) => s.load);
@@ -144,6 +147,29 @@ function LibraryView() {
       setTimeout(() => setCopiedBib(false), 2000);
     } catch {
       // Clipboard unavailable
+    }
+  };
+
+  /**
+   * Copy a read-only link for the collection in view.
+   *
+   * The passages are encoded into the link itself, so a recipient needs no
+   * account and Ilm stores no second copy of the collection.
+   */
+  const shareCollection = async () => {
+    if (activeCollection === 'all' || activeCollection === 'unfiled') return;
+    const name = collections.find((c) => c.id === activeCollection)?.name ?? 'Shared collection';
+    const keys = visibleEntries.map((entry) => entry.passageKey);
+    if (keys.length === 0) return;
+
+    const token = encodeJourneyShare({ name, keys });
+    const url = `${window.location.origin}/${locale}/shared?kind=collection&data=${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    } catch {
+      // Clipboard unavailable.
     }
   };
 
@@ -302,7 +328,18 @@ function LibraryView() {
           ))}
         </div>
 
-        <form onSubmit={(e) => void handleCreateCollection(e)} className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void shareCollection()}
+            disabled={activeCollection === 'all' || activeCollection === 'unfiled' || visibleEntries.length === 0}
+            title="Copy a read-only link to this collection"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-bg px-2.5 text-xs font-medium text-fg hover:border-accent/50 disabled:opacity-40"
+          >
+            {copiedShare ? <Check className="h-3.5 w-3.5 text-accent" aria-hidden /> : <Share2 className="h-3.5 w-3.5" aria-hidden />}
+            {copiedShare ? 'Copied' : 'Share'}
+          </button>
+          <form onSubmit={(e) => void handleCreateCollection(e)} className="flex items-center gap-1.5">
           <input
             type="text"
             value={newCollectionName}
@@ -319,7 +356,8 @@ function LibraryView() {
             <FolderPlus className="h-3.5 w-3.5" aria-hidden />
             Add
           </button>
-        </form>
+          </form>
+        </div>
       </section>
 
       {error ? <p className="text-sm text-fg-muted">{t('loadFailed')}</p> : null}
