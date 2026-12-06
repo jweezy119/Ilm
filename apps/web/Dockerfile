@@ -26,6 +26,14 @@ ENV NEXT_PUBLIC_CONTACT_EMAIL=$NEXT_PUBLIC_CONTACT_EMAIL
 # Optional donation link shown by the support page. HTTPS only.
 ARG NEXT_PUBLIC_SUPPORT_URL=
 ENV NEXT_PUBLIC_SUPPORT_URL=$NEXT_PUBLIC_SUPPORT_URL
+# Tier checkout links. Each falls back to the donation link when unset, so a
+# missing ARG here silently sells the wrong thing rather than failing the build.
+ARG NEXT_PUBLIC_SCHOLAR_URL=
+ENV NEXT_PUBLIC_SCHOLAR_URL=$NEXT_PUBLIC_SCHOLAR_URL
+ARG NEXT_PUBLIC_API_TIER_URL=
+ENV NEXT_PUBLIC_API_TIER_URL=$NEXT_PUBLIC_API_TIER_URL
+ARG NEXT_PUBLIC_STUDY_PACK_URL=
+ENV NEXT_PUBLIC_STUDY_PACK_URL=$NEXT_PUBLIC_STUDY_PACK_URL
 # Marks a real deploy so next.config.js refuses to ship without its required env.
 ARG ILM_DEPLOY=
 ENV ILM_DEPLOY=$ILM_DEPLOY
