@@ -26,9 +26,10 @@ import {
   WeighTradition,
 } from '@ilm/shared';
 import { searchPassages } from './search';
+import { getPassagesByKeys } from './passage';
 import { askJev, clamp01, passageView, significantTerms, verdictFromSilence } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
-import { rememberQueryJudgments } from './brain';
+import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
 const TEXT_IDS = TextIdSchema.options;
 const DEFAULT_TEXTS = 3;
@@ -294,7 +295,41 @@ export async function weighInput(input: {
   const perText = input.limit ?? DEFAULT_TEXTS;
 
   const { kind } = await classifyInput(statement);
-  const candidatesByText = await retrieve(statement, texts, perText);
+
+  /*
+   * Reuse remembered (claim, passage) stances.
+   *
+   * The key is prefixed so a weigh memory is never confused with a plain
+   * search memory for the same words, and a hit only skips the per-passage
+   * stance questions — the corpus gate still runs, because it is what produces
+   * the honest "do these texts address this at all" probability. Reusing the
+   * stances without re-deriving that number would mean inventing it.
+   */
+  const memoryKey = `weigh:${statement}`;
+  const remembered = await recallQueryMemory(memoryKey, { textIds: texts, requireNeural: true });
+  const rememberedByText = new Map<TextId, NonNullable<typeof remembered>['passages']>();
+  for (const row of remembered?.passages ?? []) {
+    const textId = row.textId as TextId;
+    rememberedByText.set(textId, [...(rememberedByText.get(textId) ?? []), row]);
+  }
+
+  const rememberedPassages = new Map(
+    (
+      await getPassagesByKeys([...rememberedByText.values()].flat().map((row) => row.passageKey))
+    ).map((passage) => [passage.passageKey, passage])
+  );
+
+  const freshTexts = texts.filter((textId) => !rememberedByText.has(textId));
+  const candidatesByText = await retrieve(statement, freshTexts, perText);
+
+  // The gate question reads the same candidates whether they were just found
+  // or remembered, so both are put in one place.
+  for (const [textId, rows] of rememberedByText) {
+    const passages = rows
+      .map((row) => rememberedPassages.get(row.passageKey))
+      .filter((passage): passage is Passage => Boolean(passage));
+    if (passages.length > 0) candidatesByText[textId] = passages;
+  }
 
   const questions: JevQuestion[] = [];
   const docsByText: Partial<Record<TextId, ReturnType<typeof passageView>[]>> = {};
@@ -320,17 +355,21 @@ export async function weighInput(input: {
       },
     });
 
-    candidates.forEach((_candidate, i) => {
-      questions.push({
-        kind: 'choice',
-        id: `s_${textId}_${i}`,
-        instructions: {
-          question: `What does this passage do to the reader's ${kind === 'statement' ? 'statement' : 'question'}: "${statement}"? Judge only what the passage itself says.`,
-          candidate: docs[i],
-        },
-        criteria: STANCE_OPTIONS[kind],
+    // Stances already remembered for this text are reused; only the gate is
+    // re-asked. New texts get the full battery.
+    if (!rememberedByText.has(textId)) {
+      candidates.forEach((_candidate, i) => {
+        questions.push({
+          kind: 'choice',
+          id: `s_${textId}_${i}`,
+          instructions: {
+            question: `What does this passage do to the reader's ${kind === 'statement' ? 'statement' : 'question'}: "${statement}"? Judge only what the passage itself says.`,
+            candidate: docs[i],
+          },
+          criteria: STANCE_OPTIONS[kind],
+        });
       });
-    });
+    }
   }
 
   const traditions: WeighTradition[] = [];
@@ -341,32 +380,35 @@ export async function weighInput(input: {
     const candidates = candidatesByText[textId] ?? [];
     if (candidates.length === 0) continue;
 
-    let addressed = 0;
-    let verdict: CorpusVerdict = 'unknown';
-    let source: ScoreSource = 'derived';
-    let evidence: WeighEvidence[] = [];
+    const gate = judged?.answers[`gate_${textId}`]?.value;
+    let addressed = gate !== undefined ? clamp01(gate) : 0;
+    let verdict: CorpusVerdict =
+      gate !== undefined
+        ? verdictFromSilence(clamp01(1 - addressed))
+        : rememberedByText.has(textId)
+          ? (remembered?.corpusVerdicts[textId] ?? 'unknown')
+          : 'unknown';
+    const source: ScoreSource = judged?.source ?? remembered?.source ?? 'derived';
+    let evidence: WeighEvidence[];
 
-    if (judged) {
-      source = judged.source;
-      const gate = judged.answers[`gate_${textId}`]?.value;
-      if (gate !== undefined) {
-        addressed = clamp01(gate);
-        verdict = verdictFromSilence(clamp01(1 - addressed));
-      }
-
+    const recalled = rememberedByText.get(textId);
+    if (recalled && recalled.length > 0) {
+      evidence = recalled
+        .map((row) => {
+          const passage = rememberedPassages.get(row.passageKey);
+          if (!passage) return null;
+          return toEvidence(passage, { stance: row.stance as WeighPassageStance, strength: row.score }, row.source);
+        })
+        .filter((item): item is WeighEvidence => Boolean(item));
+      // No judge answered the gate: the stored strengths are the only evidence
+      // of addressing we have, so report their maximum as a floor.
+      if (gate === undefined) addressed = evidence.length > 0 ? Math.max(...evidence.map((e) => e.strength)) : 0;
+    } else if (judged) {
       evidence = candidates
         .map((passage, i) => {
           const answer = judged!.answers[`s_${textId}_${i}`];
           const scored = answer ? stanceFromChoice(answer) : localStance(kind, statement, passage);
-          /*
-           * A stance cannot be stronger than the chance that the passage
-           * addresses the input at all. When the corpus gate is firmly silent,
-           * a per-passage "contradicts" is the model answering a question about
-           * a passage that is not on the subject, so the honest label is
-           * unrelated rather than opposition.
-           */
-          const gated = verdict === 'unaddressed' ? { stance: 'unrelated' as const, strength: 0 } : scored;
-          return toEvidence(passage, gated, answer ? judged!.source : 'derived');
+          return toEvidence(passage, scored, answer ? judged!.source : 'derived');
         })
         .sort((a, b) => b.strength - a.strength);
     } else {
@@ -377,6 +419,17 @@ export async function weighInput(input: {
         .sort((a, b) => b.strength - a.strength);
       addressed = evidence.length > 0 ? Math.max(...evidence.map((e) => e.strength)) * 0.5 : 0;
       verdict = 'unknown';
+    }
+
+    /*
+     * A stance cannot be stronger than the chance that the passage addresses
+     * the input at all. When the corpus gate is firmly silent, a per-passage
+     * "contradicts" is the model answering a question about a passage that is
+     * not on the subject, so the honest label is unrelated rather than
+     * opposition.
+     */
+    if (verdict === 'unaddressed') {
+      evidence = evidence.map((item) => ({ ...item, stance: 'unrelated', strength: 0 }));
     }
 
     traditions.push({
@@ -396,7 +449,7 @@ export async function weighInput(input: {
   const corpusVerdicts: Partial<Record<TextId, CorpusVerdict>> = {};
   for (const tradition of traditions) corpusVerdicts[tradition.textId] = tradition.verdict;
   await rememberQueryJudgments({
-    query: statement,
+    query: memoryKey,
     verdict: traditions.some((t) => t.verdict === 'addressed') ? 'addressed' : traditions[0]?.verdict ?? 'unknown',
     corpusVerdicts,
     source,
