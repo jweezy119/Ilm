@@ -14,6 +14,7 @@ import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readResource } from './resources
 import { MCP_PROMPTS, renderPrompt } from './prompts';
 import { recordTraffic } from '../traffic';
 import { recordMcpUsage } from '../mcp-usage';
+import { getPaidToolWrapper, isPaymentRequiredError, PAID_TOOLS } from '../x402';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
@@ -100,15 +101,44 @@ export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContex
       : {}) as Record<string, unknown>;
 
     const startedAt = Date.now();
-    try {
-      const result = await executeTool(toolName, args);
+
+    const execute = async (callArgs: Record<string, unknown>) => {
+      const result = await executeTool(toolName, callArgs);
       recordTraffic('mcp', toolName, Date.now() - startedAt, !result);
       recordMcpUsage(context?.licenseId, toolName, !result);
+      return result;
+    };
+
+    try {
+      /*
+       * A licensed caller has already paid by subscription, so only anonymous
+       * agents are offered the per-call x402 option. When x402 is not
+       * configured the wrapper is null and behaviour is unchanged.
+       */
+      const paid = context?.licenseId
+        ? null
+        : await getPaidToolWrapper(toolName, PAID_TOOLS[toolName] ?? toolName);
+
+      if (paid) {
+        const handler = paid(async (callArgs) => {
+          const result = await execute(callArgs);
+          if (!result) throw new Error(`Unknown tool: ${toolName}`);
+          return result as unknown as { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
+        });
+        const meta = (params._meta && typeof params._meta === 'object' ? params._meta : {}) as Record<string, unknown>;
+        return rpcOk(id, await handler(args, { _meta: meta }));
+      }
+
+      const result = await execute(args);
       if (!result) {
         return rpcErr(id, -32602, `Unknown tool: ${toolName}`);
       }
       return rpcOk(id, result);
     } catch (error) {
+      // A payment challenge is a normal reply, not a failed tool call.
+      if (isPaymentRequiredError(error)) {
+        return rpcErr(id, error.code, error.message, error.data);
+      }
       recordTraffic('mcp', toolName, Date.now() - startedAt, true);
       recordMcpUsage(context?.licenseId, toolName, true);
       const message = error instanceof Error ? error.message : 'Tool execution failed';

@@ -95,6 +95,12 @@ that first request.
 | `SAVANT_BUDGET_USD` | no | in-process spend cap for Savant; `0` (default) is uncapped |
 | `SAVANT_TIMEOUT_MS` / `SAVANT_MAX_RETRIES` | no | defaults to 60 s and 2 retries on 429/5xx |
 | `SAVANT_MAX_OUTPUT_TOKENS` | no | defaults to 2000 |
+| `X402_PAY_TO` | no | EVM receiving address; enables per-call x402 payment for `ilm_research` and `ilm_weigh` when no API key is presented. Unset means those tools stay free/anonymous |
+| `X402_NETWORK` | no | CAIP-2 EVM network; defaults to `eip155:84532` (Base Sepolia). Use `eip155:8453` for real USDC |
+| `X402_FACILITATOR_URL` | no | defaults to the free testnet facilitator `https://x402.org/facilitator`. Mainnet needs a production facilitator |
+| `X402_PRICE` | no | price per paid tool call; defaults to `$0.01` |
+| `SQUARE_WEBHOOK_SIGNATURE_KEY` / `SQUARE_WEBHOOK_URL` | no | enables `POST /api/webhooks/square`; the URL must exactly match the Notification URL configured in Square |
+| `SQUARE_ACCESS_TOKEN` / `SQUARE_LOCATION_ID` | no | reserved for automated Square order verification |
 | `OPENROUTER_API_KEY` or `OPENAI_API_KEY` | no | without it, no vector similarity |
 | `ADMIN_TOKEN` | recommended in production | required for every `/api/admin/*` route; send as `x-admin-token` or `Authorization: Bearer` |
 | `TTS_CACHE_DIR` | no | where spoken audio is cached; default `<cwd>/data/tts-cache` |
