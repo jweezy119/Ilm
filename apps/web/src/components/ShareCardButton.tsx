@@ -158,6 +158,10 @@ export function ShareCardButton({
   const encodedText = encodeURIComponent(shareText);
   const xIntent = `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`;
   const whatsappIntent = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${resolvedUrl()}`)}`;
+  const telegramIntent = `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`;
+  const redditIntent = `https://www.reddit.com/submit?url=${encodedUrl}&title=${encodedText}`;
+  // A mailto has no length limit, so the quote travels with the link.
+  const emailIntent = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\n\n${resolvedUrl()}`)}`;
 
   return (
     <div ref={containerRef} className="relative inline-block">
@@ -250,6 +254,40 @@ export function ShareCardButton({
             className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
           >
             <span>Share on WhatsApp</span>
+            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+          </a>
+
+          <a
+            role="menuitem"
+            href={telegramIntent}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
+          >
+            <span>Share on Telegram</span>
+            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+          </a>
+
+          <a
+            role="menuitem"
+            href={redditIntent}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
+          >
+            <span>Share on Reddit</span>
+            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+          </a>
+
+          <a
+            role="menuitem"
+            href={emailIntent}
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
+          >
+            <span>Share by email</span>
             <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
           </a>
         </div>
