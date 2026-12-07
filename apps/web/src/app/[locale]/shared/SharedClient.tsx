@@ -109,6 +109,7 @@ function SharedInner() {
           <div className="flex flex-wrap items-center gap-2">
             {shareUrl ? (
               <ShareCardButton
+                cardUrl={`/og/shared?data=${encodeURIComponent(token ?? '')}`}
                 filename="ilm-shared-study-set.png"
                 title={payload.name}
                 shareText={payload.description ?? `${payload.keys.length} passages shared from Ilm.`}

@@ -718,7 +718,8 @@
     "copiedLink": "نُسخ الرابط",
     "shareX": "مشاركة على X",
     "shareWhatsapp": "مشاركة على WhatsApp",
-    "qrAlt": "رمز QR لـ {title}"
+    "qrAlt": "رمز QR لـ {title}",
+    "export": "تصدير"
   },
   "compareTray": {
     "label": "سلة المقارنة",

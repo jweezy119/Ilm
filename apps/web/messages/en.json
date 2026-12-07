@@ -718,7 +718,8 @@
     "copiedLink": "Link copied",
     "shareX": "Share on X",
     "shareWhatsapp": "Share on WhatsApp",
-    "qrAlt": "QR code for {title}"
+    "qrAlt": "QR code for {title}",
+    "export": "Export"
   },
   "compareTray": {
     "label": "Comparison tray",

@@ -10,6 +10,7 @@ import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
 import { ShareCardButton } from '@/components/ShareCardButton';
+import { ExportMenu } from '@/components/ExportMenu';
 import { weighToMarkdown } from '@/lib/share-export';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
@@ -243,6 +244,12 @@ function WeighInner() {
     return [...selected].filter((textId) => !seen.has(textId));
   }, [result, selected]);
 
+  // The strongest passage that actually took a position is the one worth hearing.
+  const audioEvidence = useMemo(
+    () => result?.traditions.flatMap((tradition) => tradition.evidence).find((item) => item.stance !== 'unrelated'),
+    [result]
+  );
+
   const textsParam = selected.size === TEXT_IDS.length ? '' : `&texts=${[...selected].join(',')}`;
 
   const shareUrl = useMemo(() => {
@@ -281,6 +288,14 @@ function WeighInner() {
                 {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
                 {copiedMd ? t('copiedMarkdown') : t('markdown')}
               </button>
+              {audioEvidence ? (
+                <ExportMenu
+                  audioText={audioEvidence.translation}
+                  filenameBase={`ilm-weigh-${result.input.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`}
+                  title={`Weigh: “${result.input}” · Ilm`}
+                  caption={`“${audioEvidence.translation.slice(0, 200)}” — ${audioEvidence.reference}`}
+                />
+              ) : null}
               <ShareCardButton
                 cardUrl={`/og/weigh?input=${encodeURIComponent(result.input)}${textsParam}`}
                 filename={`ilm-weigh-${result.input.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.png`}

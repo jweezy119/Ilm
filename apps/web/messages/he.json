@@ -718,7 +718,8 @@
     "copiedLink": "הקישור הועתק",
     "shareX": "שיתוף ב־X",
     "shareWhatsapp": "שיתוף ב־WhatsApp",
-    "qrAlt": "קוד QR עבור {title}"
+    "qrAlt": "קוד QR עבור {title}",
+    "export": "ייצוא"
   },
   "compareTray": {
     "label": "מגש ההשוואה",
