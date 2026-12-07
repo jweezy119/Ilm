@@ -813,7 +813,11 @@
     "metaTitle": "Weigh a Claim Against the Scriptures",
     "metaDescription": "Type a statement or question and see, tradition by tradition, which passages support it, which oppose it, and where the texts are silent. Passage keys and calibrated scores only, no generated commentary.",
     "metaShareTitle": "Weigh: {input}",
-    "metaShareDescription": "Weigh “{input}” against the sacred texts: per-passage stance and strength, with a per-tradition rollup. Zero generated prose."
+    "metaShareDescription": "Weigh “{input}” against the sacred texts: per-passage stance and strength, with a per-tradition rollup. Zero generated prose.",
+    "addCompare": "Add to compare",
+    "removeCompare": "Remove from compare",
+    "copyQuote": "Copy quote",
+    "copiedQuote": "Quote copied"
   },
   "sharedStudy": {
     "title": "Shared study set",

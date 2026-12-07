@@ -107,6 +107,7 @@ function CompareInner() {
                 </>
               ) : null}
               <ShareCardButton
+                cardUrl={`/og/compare?keys=${keys.map(encodeURIComponent).join(',')}`}
                 filename={`ilm-compare-${keys.map((key) => key.replace(/[^a-z0-9]+/gi, '-')).join('-').slice(0, 60)}.png`}
                 title="Ilm comparison"
                 shareText={`Comparing ${keys.length} passages across traditions on Ilm.`}

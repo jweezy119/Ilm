@@ -11,6 +11,9 @@ import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { ExportMenu } from '@/components/ExportMenu';
+import { SaveButton } from '@/components/SaveButton';
+import { PassageContextDrawer } from '@/components/PassageContextDrawer';
+import { useComparisonStore } from '@/store';
 import { weighToMarkdown } from '@/lib/share-export';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
@@ -87,6 +90,35 @@ function passageHref(key: string): string {
 
 function EvidenceRow({ item }: { item: WeighEvidence }) {
   const t = useTranslations('weigh');
+  const { toggle, has } = useComparisonStore();
+  const [copied, setCopied] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const inTray = has(item.passageKey);
+
+  const copyQuote = async () => {
+    try {
+      await navigator.clipboard.writeText(`“${item.translation}” — ${item.reference} (${item.passageKey})`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable.
+    }
+  };
+
+  // The tray holds full passages; the weighing only carries the keys, so the
+  // passage is fetched once when the reader asks to compare it.
+  const toggleCompare = async () => {
+    if (picking) return;
+    setPicking(true);
+    try {
+      toggle(await api.passageByKey(item.passageKey));
+    } catch {
+      // Leave the tray unchanged if the passage cannot be loaded.
+    } finally {
+      setPicking(false);
+    }
+  };
+
   return (
     <li className="space-y-1.5 border-t border-line-soft pt-3 first:border-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -102,6 +134,32 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
           </span>
           <SourceBadge source={item.source} />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SaveButton passageKey={item.passageKey} />
+        <button
+          type="button"
+          onClick={() => void toggleCompare()}
+          disabled={picking}
+          aria-pressed={inTray}
+          title={inTray ? t('removeCompare') : t('addCompare')}
+          className={cn(
+            'rounded border px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-40',
+            inTray ? 'border-accent bg-accent-soft text-accent' : 'border-line text-fg-muted hover:bg-panel'
+          )}
+        >
+          {picking ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Scale className="h-3 w-3" aria-hidden />}
+        </button>
+        <button
+          type="button"
+          onClick={() => void copyQuote()}
+          title={copied ? t('copiedQuote') : t('copyQuote')}
+          className="rounded border border-line px-1.5 py-0.5 text-[11px] text-fg-muted transition-colors hover:bg-panel"
+        >
+          {copied ? <Check className="h-3 w-3 text-emerald-600" aria-hidden /> : <FileText className="h-3 w-3" aria-hidden />}
+        </button>
+        <PassageContextDrawer passageKey={item.passageKey} windowSize={2} compact />
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-line-soft" aria-hidden>
         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(item.strength * 100)}%` }} />
