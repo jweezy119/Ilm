@@ -1,0 +1,4 @@
+node_modules/
+.bin/
+renders/
+verse-clip/.hyperframes/

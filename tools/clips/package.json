@@ -1,0 +1,14 @@
+{
+  "name": "ilm-clips",
+  "private": true,
+  "type": "module",
+  "description": "Local, zero-cost vertical clip renderer for Ilm passages (HyperFrames + ffmpeg-static).",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "latest",
+    "ffprobe-static": "^3.1.0",
+    "hyperframes": "latest"
+  }
+}

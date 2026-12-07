@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #0c0a09;
+        --ink: #fafaf9;
+        --muted: #a8a29e;
+        --accent: #34d399;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        color: var(--ink);
+        font-family: 'EB Garamond', Georgia, serif;
+      }
+      #glow {
+        position: absolute;
+        inset: 0;
+      }
+      #glow-inner {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(60% 45% at 50% 42%, rgba(52, 211, 153, 0.16), rgba(12, 10, 9, 0) 70%);
+        transform-origin: 50% 42%;
+      }
+      /* Kept inside the 288–1248px band every short-form app leaves clear. */
+      #stage {
+        position: absolute;
+        top: 300px;
+        left: 130px;
+        width: 820px;
+        height: 940px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand {
+        font-family: Inter, Helvetica, sans-serif;
+        font-size: 30px;
+        letter-spacing: 10px;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .chip {
+        font-family: Inter, Helvetica, sans-serif;
+        font-size: 28px;
+        letter-spacing: 2px;
+        color: #a7f3d0;
+        border: 1px solid #059669;
+        background: #064e3b;
+        padding: 8px 18px;
+        border-radius: 999px;
+      }
+      .verse {
+        font-size: 58px;
+        line-height: 1.28;
+        max-width: 780px;
+        font-weight: 400;
+      }
+      .ref {
+        font-family: Inter, Helvetica, sans-serif;
+        font-size: 28px;
+        color: var(--muted);
+        margin-top: 30px;
+      }
+      .key {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 28px;
+        color: #a8a29e;
+        margin-top: 10px;
+      }
+      .foot {
+        display: flex;
+        justify-content: space-between;
+        font-family: Inter, Helvetica, sans-serif;
+        font-size: 28px;
+        color: #a8a29e;
+        border-top: 1px solid #292524;
+        padding-top: 18px;
+      }
+      .url {
+        color: var(--accent);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="11"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+    >
+      <div id="glow" class="clip" data-start="0" data-duration="11" data-track-index="0">
+        <div id="glow-inner"></div>
+      </div>
+
+      <div id="stage" class="clip" data-start="0" data-duration="11" data-track-index="1">
+        <div class="head">
+          <div id="brand" class="brand">ILM</div>
+          <div id="chip" class="chip">NEW TESTAMENT</div>
+        </div>
+
+        <div>
+          <p id="verse" class="verse">
+            “For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him
+            should not perish, but have everlasting life.”
+          </p>
+          <div id="ref" class="ref">John 3:16</div>
+          <div id="key" class="key">nt:John:3:16</div>
+        </div>
+
+        <div id="foot" class="foot">
+          <span>Primary source · no commentary</span>
+          <span class="url">ilm.pabandi.com</span>
+        </div>
+      </div>
+
+      <audio
+        id="voice"
+        data-start="0"
+        data-duration="9.9"
+        data-track-index="2"
+        data-volume="1"
+        src="assets/voice.mp3"
+      ></audio>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      // The glow is the only thing moving for the whole clip, so the frame is
+      // never static but nothing distracts from the text.
+      tl.fromTo('#glow-inner', { opacity: 0, scale: 1 }, { opacity: 1, scale: 1.08, duration: 11, ease: 'none' }, 0);
+      // Frame 0 is the thumbnail: the wordmark and corpus are already on screen,
+      // so the clip never opens on an empty background.
+      tl.fromTo('#verse', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.1, ease: 'power2.out' }, 0.35);
+      tl.fromTo('#ref', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, 1.35);
+      tl.fromTo('#key', { opacity: 0 }, { opacity: 1, duration: 0.5 }, 1.6);
+      tl.fromTo('#foot', { opacity: 0 }, { opacity: 1, duration: 0.7 }, 1.9);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
