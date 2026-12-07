@@ -1,28 +1,31 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { decodeJourneyShare } from '@/lib/journey-export';
 import { SharedClient } from './SharedClient';
 
 export async function generateMetadata({
+  params,
   searchParams,
 }: {
-  searchParams: Promise<{ data?: string; import?: string; kind?: string }>;
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ data?: string; import?: string }>;
 }): Promise<Metadata> {
-  const { data, import: legacy, kind } = await searchParams;
+  const { locale } = await params;
+  const { data, import: legacy } = await searchParams;
+  const t = await getTranslations({ locale, namespace: 'sharedStudy' });
   const payload = decodeJourneyShare(data ?? legacy);
 
   if (!payload) {
-    return { title: 'Shared Study Set', description: 'A read-only set of sacred-text passages shared through Ilm.' };
+    return { title: t('metaTitle'), description: t('metaDescription') };
   }
 
-  const description =
-    payload.description ??
-    `A shared ${kind === 'collection' ? 'collection' : 'journey'} of ${payload.keys.length} passages. Read-only, no account required.`;
+  const description = payload.description ?? t('defaultDescription', { count: payload.keys.length });
 
   return {
-    title: `${payload.name} · Shared`,
+    title: payload.name,
     description,
-    openGraph: { title: `${payload.name} · Ilm`, description },
-    twitter: { card: 'summary', title: `${payload.name} · Ilm`, description },
+    openGraph: { title: payload.name, description },
+    twitter: { card: 'summary', title: payload.name, description },
   };
 }
 

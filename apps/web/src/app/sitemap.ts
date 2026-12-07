@@ -41,6 +41,7 @@ const PAGES = [
   { path: '', priority: 1, changeFrequency: 'weekly' as const },
   { path: '/read', priority: 0.9, changeFrequency: 'weekly' as const },
   { path: '/ask', priority: 0.9, changeFrequency: 'weekly' as const },
+  { path: '/weigh', priority: 0.9, changeFrequency: 'weekly' as const },
   { path: '/topics', priority: 0.8, changeFrequency: 'weekly' as const },
   { path: '/figures', priority: 0.8, changeFrequency: 'weekly' as const },
   { path: '/journeys', priority: 0.7, changeFrequency: 'monthly' as const },

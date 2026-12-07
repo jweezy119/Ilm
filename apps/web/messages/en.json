@@ -808,7 +808,11 @@
     "silentTitle": "No matching passage was found in this tradition",
     "addressedTitle": "Probability this tradition addresses the input",
     "clear": "Clear",
-    "traditionHint": "Changing a tradition reruns the weighing."
+    "traditionHint": "Changing a tradition reruns the weighing.",
+    "metaTitle": "Weigh a Claim Against the Scriptures",
+    "metaDescription": "Type a statement or question and see, tradition by tradition, which passages support it, which oppose it, and where the texts are silent. Passage keys and calibrated scores only, no generated commentary.",
+    "metaShareTitle": "Weigh: {input}",
+    "metaShareDescription": "Weigh “{input}” against the sacred texts: per-passage stance and strength, with a per-tradition rollup. Zero generated prose."
   },
   "sharedStudy": {
     "title": "Shared study set",
@@ -825,7 +829,9 @@
     "footer": "Encoded in the link itself · no account, no stored copy · {locale}",
     "defaultDescription": "A shared study set of {count} passages. Read-only: nothing here needs an account.",
     "importFailed": "Could not import this study set.",
-    "nothingToOpen": "Nothing to open."
+    "nothingToOpen": "Nothing to open.",
+    "metaTitle": "Shared Study Set",
+    "metaDescription": "A read-only set of sacred-text passages shared through Ilm."
   },
   "embed": {
     "label": "Embed",
@@ -857,7 +863,9 @@
     "emptyMcp": "No MCP tool calls in this window.",
     "emptyApi": "No API requests in this window.",
     "counting": "Counting…",
-    "failed": "Could not reach the API. Try again."
+    "failed": "Could not reach the API. Try again.",
+    "metaTitle": "Traffic Dashboard",
+    "metaDescription": "Aggregate request counts for the Ilm API and MCP tools, per day and per route or tool. Counts only, no prompts or identities."
   },
   "pricing": {
     "title": "Ilm Scholar, API & Study Packs",
