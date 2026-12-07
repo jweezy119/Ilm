@@ -708,7 +708,17 @@
     "reddit": "مشاركة على Reddit",
     "email": "مشاركة بالبريد",
     "audioTooLong": "طويل جدًا ليُقرأ دفعة واحدة.",
-    "prepareFailed": "تعذّر تجهيز الملف. جرّب التنزيل."
+    "prepareFailed": "تعذّر تجهيز الملف. جرّب التنزيل.",
+    "shareSave": "مشاركة وحفظ",
+    "saveCard": "حفظ البطاقة (PNG)",
+    "cardSaved": "حُفظت البطاقة",
+    "copyQuote": "نسخ الاقتباس والرابط",
+    "copiedQuote": "نُسخ الاقتباس والرابط",
+    "copyLink": "نسخ الرابط",
+    "copiedLink": "نُسخ الرابط",
+    "shareX": "مشاركة على X",
+    "shareWhatsapp": "مشاركة على WhatsApp",
+    "qrAlt": "رمز QR لـ {title}"
   },
   "compareTray": {
     "label": "سلة المقارنة",

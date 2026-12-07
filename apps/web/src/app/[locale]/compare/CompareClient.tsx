@@ -4,11 +4,11 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
-import { Scale, X, Loader2, AlertTriangle, Copy, Check as CheckIcon, Link2, FileText, Printer } from 'lucide-react';
+import { Scale, X, Loader2, AlertTriangle, Check as CheckIcon, Link2, FileText, Printer } from 'lucide-react';
 import type { Alignment, Passage } from '@ilm/shared';
 import { api, ApiError, type ComparisonResult } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
-import { ShareButton } from '@/components/ShareButton';
+import { ShareCardButton } from '@/components/ShareCardButton';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { AddToJourney } from '@/components/AddToJourney';
 import { SupportBanner } from '@/components/SupportBanner';
@@ -28,7 +28,6 @@ function CompareInner() {
   const [result, setResult] = useState<ComparisonResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [showOriginal, setShowOriginal] = useState(true);
   const [syncScroll, setSyncScroll] = useState(false);
@@ -59,16 +58,6 @@ function CompareInner() {
   }, [keys, runCompare]);
 
   const shareUrl = useMemo(() => (typeof window === 'undefined' ? '' : `${window.location.origin}/${locale}/compare?keys=${keys.map(encodeURIComponent).join(',')}`), [keys, locale]);
-
-  const copyShare = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError('Could not copy to the clipboard.');
-    }
-  };
 
   const copyMarkdown = async () => {
     if (!result) return;
@@ -117,11 +106,12 @@ function CompareInner() {
                   </button>
                 </>
               ) : null}
-              <ShareButton url={shareUrl} title="Ilm comparison" />
-              <button type="button" onClick={() => void copyShare()} className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 px-3 py-1.5 text-sm hover:border-ink-500 dark:border-ink-700">
-                {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
+              <ShareCardButton
+                filename={`ilm-compare-${keys.map((key) => key.replace(/[^a-z0-9]+/gi, '-')).join('-').slice(0, 60)}.png`}
+                title="Ilm comparison"
+                shareText={`Comparing ${keys.length} passages across traditions on Ilm.`}
+                shareUrl={shareUrl}
+              />
               {sharedKeys.length === 0 ? (
                 <button type="button" onClick={clear} className="rounded-lg border border-ink-300 px-3 py-1.5 text-sm hover:border-ink-500 dark:border-ink-700">
                   Clear

@@ -708,7 +708,17 @@
     "reddit": "שיתוף ב־Reddit",
     "email": "שיתוף בדואר",
     "audioTooLong": "ארוך מכדי להיאמר ברצף אחד.",
-    "prepareFailed": "לא ניתן היה להכין את הקובץ. נסו להוריד אותו."
+    "prepareFailed": "לא ניתן היה להכין את הקובץ. נסו להוריד אותו.",
+    "shareSave": "שיתוף ושמירה",
+    "saveCard": "שמירת כרטיס (PNG)",
+    "cardSaved": "הכרטיס נשמר",
+    "copyQuote": "העתקת ציטוט וקישור",
+    "copiedQuote": "הציטוט והקישור הועתקו",
+    "copyLink": "העתקת קישור",
+    "copiedLink": "הקישור הועתק",
+    "shareX": "שיתוף ב־X",
+    "shareWhatsapp": "שיתוף ב־WhatsApp",
+    "qrAlt": "קוד QR עבור {title}"
   },
   "compareTray": {
     "label": "מגש ההשוואה",

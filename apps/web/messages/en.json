@@ -708,7 +708,17 @@
     "reddit": "Share on Reddit",
     "email": "Share by email",
     "audioTooLong": "Too long to speak in one piece.",
-    "prepareFailed": "Could not prepare that file. Try the download instead."
+    "prepareFailed": "Could not prepare that file. Try the download instead.",
+    "shareSave": "Share & save",
+    "saveCard": "Save card (PNG)",
+    "cardSaved": "Card saved",
+    "copyQuote": "Copy quote & link",
+    "copiedQuote": "Copied quote & link",
+    "copyLink": "Copy link",
+    "copiedLink": "Link copied",
+    "shareX": "Share on X",
+    "shareWhatsapp": "Share on WhatsApp",
+    "qrAlt": "QR code for {title}"
   },
   "compareTray": {
     "label": "Comparison tray",

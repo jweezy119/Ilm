@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowRight, GitCompareArrows, Loader2, Lock } from 'luci
 import type { Passage } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
-import { ShareButton } from '@/components/ShareButton';
+import { ShareCardButton } from '@/components/ShareCardButton';
 import { decodeJourneyShare } from '@/lib/journey-export';
 import { passagesToBibtex } from '@/lib/share-export';
 import { useJourneysStore } from '@/store';
@@ -107,7 +107,14 @@ function SharedInner() {
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {shareUrl ? <ShareButton url={shareUrl} title={payload.name} /> : null}
+            {shareUrl ? (
+              <ShareCardButton
+                filename="ilm-shared-study-set.png"
+                title={payload.name}
+                shareText={payload.description ?? `${payload.keys.length} passages shared from Ilm.`}
+                shareUrl={shareUrl}
+              />
+            ) : null}
             <button type="button" onClick={() => void copyBibtex()} disabled={ordered.length === 0} className="btn btn-secondary">
               {t('copyBibtex')}
             </button>

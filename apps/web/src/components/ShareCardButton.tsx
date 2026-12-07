@@ -1,13 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Loader2, Share2, ExternalLink, QrCode } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { Check, Copy, Download, Loader2, Share2, ExternalLink, Link2, QrCode } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useQrCode } from '@/lib/useQrCode';
 
 export interface ShareCardButtonProps {
-  /** Path to the dynamic PNG card endpoint, e.g. `/og/passage?key=...` or `/og/ask?q=...`. */
-  cardUrl: string;
+  /**
+   * Path to the dynamic PNG card endpoint, e.g. `/og/passage?key=...`.
+   * Omit it on pages with no card: the menu still offers link, QR and social.
+   */
+  cardUrl?: string;
   /** Filename used when saving the PNG or sharing it as a File. */
   filename: string;
   /** Title passed to Web Share API and social share intents. */
@@ -16,18 +20,19 @@ export interface ShareCardButtonProps {
   shareText: string;
   /** Optional explicit share URL (defaults to current window.location.href). */
   shareUrl?: string;
-  /** Button label, defaults to "Share & Save". */
+  /** Button label override. */
   label?: string;
   className?: string;
 }
 
 /**
- * Frictionless Share & Save Card control for /passage and /ask.
+ * The one share control, used on passage, ask, weigh, compare and shared pages.
  *
- * - On mobile / Web Share Level 2 devices: 1 tap opens the native OS share sheet
- *   with the generated PNG card + quote + link attached.
- * - On desktop (or if native share is unavailable): opens a crisp frosted-glass
- *   popover with 1-click Save PNG, Copy Quote & Link, Share on X, and WhatsApp.
+ * - On mobile / Web Share Level 2 devices: one tap opens the OS share sheet with
+ *   the generated PNG card, quote and link (or just quote and link when the page
+ *   has no card).
+ * - On desktop: a grouped popover with save/copy actions, the QR code, and the
+ *   social targets.
  */
 export function ShareCardButton({
   cardUrl,
@@ -35,25 +40,21 @@ export function ShareCardButton({
   title,
   shareText,
   shareUrl,
-  label = 'Share & Save',
+  label,
   className,
 }: ShareCardButtonProps) {
+  const t = useTranslations('share');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [qrSaved, setQrSaved] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  // Only encode while the menu is open: a QR is the one item here that costs
-  // real work, and most shares never look at it.
+  // Only encode while the menu is open: most shares never look at the QR.
   const qrUrl = useQrCode(open ? resolvedUrl() : '', 240);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -71,7 +72,13 @@ export function ShareCardButton({
     return typeof window !== 'undefined' ? window.location.href : '';
   }
 
+  const flash = (key: string) => {
+    setDone(key);
+    setTimeout(() => setDone(null), 1800);
+  };
+
   async function fetchCardBlob(): Promise<Blob | null> {
+    if (!cardUrl) return null;
     try {
       const res = await fetch(cardUrl);
       if (!res.ok) return null;
@@ -85,7 +92,6 @@ export function ShareCardButton({
     const url = resolvedUrl();
     const nav = typeof navigator !== 'undefined' ? navigator : undefined;
 
-    // On touch/mobile devices where Web Share API is available, launch native share directly.
     if (nav && typeof nav.share === 'function') {
       setBusy(true);
       try {
@@ -103,12 +109,12 @@ export function ShareCardButton({
         return;
       } catch (err) {
         setBusy(false);
-        // If user dismissed native share, do nothing; otherwise fall back to menu.
+        // A cancelled sheet is an ordinary outcome; anything else falls back.
         if (err instanceof Error && err.name === 'AbortError') return;
       }
     }
 
-    setOpen((v) => !v);
+    setOpen((value) => !value);
   }
 
   async function handleDownloadPng() {
@@ -124,21 +130,18 @@ export function ShareCardButton({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1800);
+      flash('card');
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleCopyTextAndLink() {
-    const url = resolvedUrl();
+  async function copy(value: string, key: string) {
     try {
-      await navigator.clipboard.writeText(`${shareText}\n${url}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(value);
+      flash(key);
     } catch {
-      // Clipboard unavailable
+      // Clipboard unavailable.
     }
   }
 
@@ -150,8 +153,7 @@ export function ShareCardButton({
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setQrSaved(true);
-    setTimeout(() => setQrSaved(false), 1800);
+    flash('qr');
   }
 
   const encodedUrl = encodeURIComponent(resolvedUrl());
@@ -163,6 +165,18 @@ export function ShareCardButton({
   // A mailto has no length limit, so the quote travels with the link.
   const emailIntent = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\n\n${resolvedUrl()}`)}`;
 
+  const itemClass =
+    'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel';
+  const headingClass = 'px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint';
+
+  const socialTargets = [
+    { href: xIntent, label: t('shareX'), external: true },
+    { href: whatsappIntent, label: t('shareWhatsapp'), external: true },
+    { href: telegramIntent, label: t('telegram'), external: true },
+    { href: redditIntent, label: t('reddit'), external: true },
+    { href: emailIntent, label: t('email'), external: false },
+  ];
+
   return (
     <div ref={containerRef} className="relative inline-block">
       <button
@@ -173,123 +187,62 @@ export function ShareCardButton({
         aria-haspopup="menu"
         className={cn('btn btn-secondary text-xs', className)}
       >
-        {busy ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        ) : (
-          <Share2 className="h-3.5 w-3.5" aria-hidden />
-        )}
-        <span>{label}</span>
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Share2 className="h-3.5 w-3.5" aria-hidden />}
+        <span>{label ?? t('shareSave')}</span>
       </button>
 
       {open ? (
         <div
           role="menu"
-          className="glass-surface absolute end-0 top-full z-40 mt-2 w-60 rounded-2xl border border-line p-2 shadow-xl"
+          className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void handleDownloadPng()}
-            disabled={busy}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel"
-          >
-            {saved ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
-            ) : (
-              <Download className="h-3.5 w-3.5 text-accent" aria-hidden />
-            )}
-            <span>{saved ? 'Card saved (PNG)' : 'Save shareable card (PNG)'}</span>
+          {cardUrl ? (
+            <button type="button" role="menuitem" onClick={() => void handleDownloadPng()} disabled={busy} className={itemClass}>
+              {done === 'card' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Download className="h-3.5 w-3.5 text-accent" aria-hidden />}
+              <span>{done === 'card' ? t('cardSaved') : t('saveCard')}</span>
+            </button>
+          ) : null}
+
+          <button type="button" role="menuitem" onClick={() => void copy(`${shareText}\n${resolvedUrl()}`, 'quote')} className={itemClass}>
+            {done === 'quote' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Copy className="h-3.5 w-3.5 text-fg-muted" aria-hidden />}
+            <span>{done === 'quote' ? t('copiedQuote') : t('copyQuote')}</span>
           </button>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void handleCopyTextAndLink()}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel"
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
-            )}
-            <span>{copied ? 'Copied quote & link' : 'Copy quote & link'}</span>
+          <button type="button" role="menuitem" onClick={() => void copy(resolvedUrl(), 'link')} className={itemClass}>
+            {done === 'link' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Link2 className="h-3.5 w-3.5 text-fg-muted" aria-hidden />}
+            <span>{done === 'link' ? t('copiedLink') : t('copyLink')}</span>
           </button>
 
           {qrUrl ? (
-            <div className="mt-1 flex flex-col items-center gap-1.5 border-t border-line pt-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrUrl} width={160} height={160} alt={`QR code for ${title}`} className="rounded-lg bg-white" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleDownloadQr}
-                className="flex items-center gap-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:text-fg"
-              >
-                {qrSaved ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden /> : <QrCode className="h-3 w-3" aria-hidden />}
-                {qrSaved ? 'QR saved (PNG)' : 'Download QR PNG'}
-              </button>
-            </div>
+            <>
+              <div className="mx-2 my-1.5 border-t border-line" />
+              <div className="flex flex-col items-center gap-1.5 pb-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrUrl} width={160} height={160} alt={t('qrAlt', { title })} className="rounded-lg bg-white" />
+                <button type="button" role="menuitem" onClick={handleDownloadQr} className="flex items-center gap-1.5 text-[11px] font-medium text-fg-muted transition-colors hover:text-fg">
+                  {done === 'qr' ? <Check className="h-3 w-3 text-emerald-600" aria-hidden /> : <QrCode className="h-3 w-3" aria-hidden />}
+                  {done === 'qr' ? t('qrSaved') : t('downloadQr')}
+                </button>
+              </div>
+            </>
           ) : null}
 
-          <div className="my-1.5 border-t border-line" />
+          <div className="mx-2 my-1.5 border-t border-line" />
+          <p className={headingClass}>{t('open')}</p>
 
-          <a
-            role="menuitem"
-            href={xIntent}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
-          >
-            <span>Share on X / Twitter</span>
-            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-          </a>
-
-          <a
-            role="menuitem"
-            href={whatsappIntent}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
-          >
-            <span>Share on WhatsApp</span>
-            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-          </a>
-
-          <a
-            role="menuitem"
-            href={telegramIntent}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
-          >
-            <span>Share on Telegram</span>
-            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-          </a>
-
-          <a
-            role="menuitem"
-            href={redditIntent}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
-          >
-            <span>Share on Reddit</span>
-            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-          </a>
-
-          <a
-            role="menuitem"
-            href={emailIntent}
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
-          >
-            <span>Share by email</span>
-            <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
-          </a>
+          {socialTargets.map((target) => (
+            <a
+              key={target.label}
+              role="menuitem"
+              href={target.href}
+              {...(target.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-fg-muted transition-colors hover:bg-panel hover:text-fg"
+            >
+              <span>{target.label}</span>
+              {target.external ? <ExternalLink className="h-3 w-3 opacity-60" aria-hidden /> : null}
+            </a>
+          ))}
         </div>
       ) : null}
     </div>
