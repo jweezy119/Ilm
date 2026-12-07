@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Local, zero-cost vertical clip renderer for Ilm passages (HyperFrames + ffmpeg-static).",
   "scripts": {
-    "render": "node render.mjs"
+    "clip": "node make-clip.mjs"
   },
   "dependencies": {
     "ffmpeg-static": "latest",

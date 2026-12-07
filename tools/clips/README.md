@@ -40,12 +40,23 @@ Rules that matter (enforced by `check`): every timed element needs
 288–1248 px safe band; never fetch the network or use `Date.now()` at render
 time.
 
-## Next step
+## Any passage
 
-The composition is still hand-written for one verse. The obvious follow-up is a
-small script that takes a `passageKey`, fetches the passage and TTS from the
-Ilm API, and writes a fresh composition folder, so any verse can be rendered
-without editing HTML.
+```bash
+npm run clip -- nt:John:3:16
+./render.sh check clips/nt-john-3-16
+./render.sh render clips/nt-john-3-16 -o renders/nt-john-3-16.mp4 --quality draft
+```
+
+`make-clip.mjs` fetches the verbatim passage and its TTS audio from the Ilm API
+(`ILM_API_URL`, default production), writes a self-contained project under
+`clips/<slug>/` (gitignored), and prints the render commands. Long verses are
+split for TTS and the MP3 frames concatenated, the same way the API serves them.
+The card shows only the stored text, citation and passageKey.
+
+Possible next steps: render the original script with a bundled RTL font,
+batch several passages into one clip, or add a "Recite" variant using the Quran
+recitation audio instead of TTS.
 
 ## Why not AutoClip
 
