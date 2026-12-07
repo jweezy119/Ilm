@@ -100,7 +100,11 @@ that first request.
 | `X402_FACILITATOR_URL` | no | defaults to the free testnet facilitator `https://x402.org/facilitator`. Mainnet needs a production facilitator |
 | `X402_PRICE` | no | price per paid tool call; defaults to `$0.01` |
 | `SQUARE_WEBHOOK_SIGNATURE_KEY` / `SQUARE_WEBHOOK_URL` | no | enables `POST /api/webhooks/square`; the URL must exactly match the Notification URL configured in Square |
-| `SQUARE_ACCESS_TOKEN` / `SQUARE_LOCATION_ID` | no | reserved for automated Square order verification |
+| `SQUARE_ACCESS_TOKEN` | no | enables the self-serve claim flow (`POST /api/license/claim`). The buyer supplies the subscription id and the email Square holds for them; nothing is minted until Square confirms both |
+| `SQUARE_LOCATION_ID` | no | reserved for order-level Square operations |
+| `SQUARE_ENVIRONMENT` | no | `production` (default) or `sandbox`; picks the API host unless overridden |
+| `SQUARE_API_BASE_URL` | no | explicit Square API host, e.g. `https://connect.squareupsandbox.com` |
+| `SQUARE_VERSION` | no | `Square-Version` header; defaults to `2026-09-16` |
 | `OPENROUTER_API_KEY` or `OPENAI_API_KEY` | no | without it, no vector similarity |
 | `ADMIN_TOKEN` | recommended in production | required for every `/api/admin/*` route; send as `x-admin-token` or `Authorization: Bearer` |
 | `TTS_CACHE_DIR` | no | where spoken audio is cached; default `<cwd>/data/tts-cache` |

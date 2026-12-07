@@ -44,19 +44,23 @@ time.
 
 ```bash
 npm run clip -- nt:John:3:16
-./render.sh check clips/nt-john-3-16
-./render.sh render clips/nt-john-3-16 -o renders/nt-john-3-16.mp4 --quality draft
+npm run clip -- nt:John:3:16 quran:1:1:1        # a batch, one project each
+npm run clip -- --recite quran:1:1:1            # Quran recitation instead of TTS
+./render.sh check clips/quran-1-1-1
+./render.sh render clips/quran-1-1-1 -o renders/quran-1-1-1.mp4 --quality draft
 ```
 
-`make-clip.mjs` fetches the verbatim passage and its TTS audio from the Ilm API
+`make-clip.mjs` fetches the verbatim passage and its audio from the Ilm API
 (`ILM_API_URL`, default production), writes a self-contained project under
 `clips/<slug>/` (gitignored), and prints the render commands. Long verses are
 split for TTS and the MP3 frames concatenated, the same way the API serves them.
-The card shows only the stored text, citation and passageKey.
+The card shows the stored original script, the stored translation, the citation
+and the passageKey. `--recite` uses Al-Fatiha-style Quran recitation audio from
+everyayah for Quran passages and falls back to TTS elsewhere.
 
-Possible next steps: render the original script with a bundled RTL font,
-batch several passages into one clip, or add a "Recite" variant using the Quran
-recitation audio instead of TTS.
+The original script relies on the machine's RTL fonts (Noto Arabic / Noto
+Hebrew here). A cloud render without those fonts needs them bundled as
+`@font-face` assets, or the glyphs come out as boxes.
 
 ## Why not AutoClip
 

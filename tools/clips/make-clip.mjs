@@ -77,8 +77,11 @@ function audioSeconds(file) {
   }
 }
 
-function composition({ text, reference, passageKey, corpus, audioDuration, videoDuration }) {
-  const fontSize = text.length > 380 ? 44 : text.length > 260 ? 50 : text.length > 160 ? 56 : 62;
+function composition({ text, original, originalLang, reference, passageKey, corpus, audioDuration, videoDuration }) {
+  const baseFont = text.length > 380 ? 44 : text.length > 260 ? 50 : text.length > 160 ? 56 : 62;
+  // Leave room for the original script above the translation.
+  const fontSize = original ? baseFont - 6 : baseFont;
+  const originalFont = original && original.length > 140 ? 34 : 40;
 
   return `<!doctype html>
 <html lang="en">
@@ -98,6 +101,10 @@ function composition({ text, reference, passageKey, corpus, audioDuration, video
       .brand { font-family: Inter, Helvetica, sans-serif; font-size: 30px; letter-spacing: 10px; color: var(--accent); font-weight: 700; }
       .chip { font-family: Inter, Helvetica, sans-serif; font-size: 28px; letter-spacing: 2px; color: #a7f3d0; border: 1px solid #059669; background: #064e3b; padding: 8px 18px; border-radius: 999px; }
       .verse { font-size: ${fontSize}px; line-height: 1.28; max-width: 780px; font-weight: 400; }
+      /* dir=auto plus font fallback: the headless browser picks the RTL face
+         for Arabic/Hebrew glyphs. A cloud render without those fonts would
+         need them bundled, which the local path does not. */
+      .original { font-size: ${originalFont}px; line-height: 1.5; max-width: 780px; color: #d6d3d1; margin-bottom: 22px; }
       .ref { font-family: Inter, Helvetica, sans-serif; font-size: 28px; color: var(--muted); margin-top: 30px; }
       .key { font-family: 'JetBrains Mono', monospace; font-size: 28px; color: #a8a29e; margin-top: 10px; }
       .foot { display: flex; justify-content: space-between; font-family: Inter, Helvetica, sans-serif; font-size: 28px; color: #a8a29e; border-top: 1px solid #292524; padding-top: 18px; }
@@ -117,6 +124,7 @@ function composition({ text, reference, passageKey, corpus, audioDuration, video
         </div>
 
         <div>
+          ${original ? `<p id="original" class="original" dir="auto" lang="${esc(originalLang)}">${esc(original)}</p>` : ''}
           <p id="verse" class="verse">“${esc(text)}”</p>
           <div id="ref" class="ref">${esc(reference)}</div>
           <div id="key" class="key">${esc(passageKey)}</div>
@@ -158,7 +166,34 @@ async function fetchPassage(passageKey) {
   return envelope.data;
 }
 
-async function fetchAudio(text) {
+/** Language tag for the original script, used by the browser's font fallback. */
+const ORIGINAL_LANG = {
+  quran: 'ar', torah: 'he', talmud: 'he', ot: 'he', nt: 'grc',
+  enoch: 'en', gita: 'sa', dhammapada: 'pi', tao: 'zh',
+};
+
+/** Quran recitation URL: surah and verse, zero-padded to three digits. */
+function recitationUrl(passageKey) {
+  const parts = passageKey.split(':');
+  if (parts[0] !== 'quran' || parts.length < 4) return null;
+  const surah = String(Number(parts[1])).padStart(3, '0');
+  const verse = String(Number(parts[3])).padStart(3, '0');
+  return `https://everyayah.com/data/Alafasy_128kbps/${surah}${verse}.mp3`;
+}
+
+async function fetchAudio(passage, { recite = false } = {}) {
+  if (recite) {
+    const url = recitationUrl(passage.passageKey);
+    if (!url) {
+      console.warn('No recitation for that corpus; using TTS.');
+    } else {
+      const res = await fetch(url, { signal: AbortSignal.timeout(40_000) });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      console.warn(`Recitation unavailable (HTTP ${res.status}); using TTS.`);
+    }
+  }
+
+  const text = passage.translation;
   const pieces = [];
   for (const chunk of splitSpeech(text)) {
     const res = await fetch(`${API}/api/tts?text=${encodeURIComponent(chunk)}&lang=${encodeURIComponent(LANG)}`, {
@@ -171,20 +206,14 @@ async function fetchAudio(text) {
   return Buffer.concat(pieces);
 }
 
-async function main() {
-  const passageKey = process.argv[2]?.trim();
-  if (!passageKey || passageKey.split(':').length < 4) {
-    console.error('usage: node make-clip.mjs <textId:book:chapter:verse>');
-    process.exit(1);
-  }
-
+async function buildClip(passageKey, options) {
   console.log(`Fetching ${passageKey} from ${API}…`);
   const passage = await fetchPassage(passageKey);
   const text = passage.translation;
   if (!text) throw new Error('That passage has no translation text');
 
-  console.log('Synthesising audio…');
-  const audio = await fetchAudio(text);
+  console.log(options.recite && passage.textId === 'quran' ? 'Fetching recitation…' : 'Synthesising audio…');
+  const audio = await fetchAudio(passage, options);
 
   const slug = passageKey.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '');
   const dir = path.join(process.cwd(), 'clips', slug);
@@ -201,6 +230,8 @@ async function main() {
     path.join(dir, 'index.html'),
     composition({
       text,
+      original: passage.originalText ?? '',
+      originalLang: ORIGINAL_LANG[passage.textId] ?? 'und',
       reference: `${passage.book} ${passage.chapter}:${passage.verse}`,
       passageKey: passage.passageKey,
       corpus: CORPUS[passage.textId] ?? String(passage.textId).toUpperCase(),
@@ -212,6 +243,26 @@ async function main() {
   console.log(`\nWrote ${path.relative(process.cwd(), dir)} (${audioDuration}s audio, ${videoDuration}s video)`);
   console.log(`\n  ./render.sh check clips/${slug}`);
   console.log(`  ./render.sh render clips/${slug} -o renders/${slug}.mp4 --quality draft\n`);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const recite = args.includes('--recite');
+  const keys = args.filter((arg) => !arg.startsWith('--'));
+
+  if (keys.length === 0 || keys.some((key) => key.split(':').length < 4)) {
+    console.error('usage: node make-clip.mjs [--recite] <textId:book:chapter:verse> [...]');
+    process.exit(1);
+  }
+
+  // One bad key should not stop a batch.
+  for (const key of keys) {
+    try {
+      await buildClip(key, { recite });
+    } catch (error) {
+      console.error(`${key}: ${error instanceof Error ? error.message : error}`);
+    }
+  }
 }
 
 main().catch((error) => {
