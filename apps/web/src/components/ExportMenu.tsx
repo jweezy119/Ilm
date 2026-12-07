@@ -42,10 +42,14 @@ export function ExportMenu({
 
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState('https://ilm.pabandi.com');
+  const [searchQuery, setSearchQuery] = useState('mercy');
+  const [weighInput, setWeighInput] = useState('Mercy is required');
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -53,11 +57,16 @@ export function ExportMenu({
 
   useEffect(() => {
     if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>('button, a, input')?.focus();
+
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -153,11 +162,40 @@ export function ExportMenu({
   const frame = (src: string, height: number, frameTitle: string) =>
     `<iframe src="${src}" width="100%" height="${height}" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy" title="${frameTitle}"></iframe>`;
 
+  const snippetField =
+    'mb-1 h-7 w-full rounded-md border border-line bg-bg px-2 text-[11px] text-fg outline-none focus:border-accent';
+
   const snippets = passageKey
     ? [
-        { id: 'passage', label: te('thisPassage'), code: frame(`${origin}/embed/passage/${path}`, 320, 'Ilm passage') },
-        { id: 'search', label: te('searchWidget'), code: frame(`${origin}/embed/search?q=mercy`, 480, 'Ilm search') },
-        { id: 'weigh', label: te('weighWidget'), code: frame(`${origin}/embed/weigh?input=Mercy%20is%20required`, 480, 'Ilm weighing') },
+        { id: 'passage', label: te('thisPassage'), code: frame(`${origin}/embed/passage/${path}`, 320, 'Ilm passage'), control: null },
+        {
+          id: 'search',
+          label: te('searchWidget'),
+          code: frame(`${origin}/embed/search?q=${encodeURIComponent(searchQuery || 'mercy')}`, 480, 'Ilm search'),
+          control: (
+            <input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search query"
+              aria-label="Search query"
+              className={snippetField}
+            />
+          ),
+        },
+        {
+          id: 'weigh',
+          label: te('weighWidget'),
+          code: frame(`${origin}/embed/weigh?input=${encodeURIComponent(weighInput || 'Mercy is required')}`, 480, 'Ilm weighing'),
+          control: (
+            <input
+              value={weighInput}
+              onChange={(event) => setWeighInput(event.target.value)}
+              placeholder="Claim or question"
+              aria-label="Claim or question"
+              className={snippetField}
+            />
+          ),
+        },
       ]
     : [];
 
@@ -168,6 +206,7 @@ export function ExportMenu({
   return (
     <div ref={containerRef} className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
@@ -180,6 +219,7 @@ export function ExportMenu({
 
       {open ? (
         <div
+          ref={menuRef}
           role="menu"
           className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
         >
@@ -230,6 +270,7 @@ export function ExportMenu({
                       {done === snippet.id ? te('copied') : te('copy')}
                     </button>
                   </div>
+                  {snippet.control}
                   <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-line bg-bg p-2 font-mono text-[10px] leading-relaxed text-fg-muted">
                     {snippet.code}
                   </pre>

@@ -806,7 +806,9 @@
     "examinedNone": "{count} passages examined, none support or oppose it.",
     "noMatchBody": "No passage in the selected traditions matched. Try different wording or fewer traditions.",
     "silentTitle": "No matching passage was found in this tradition",
-    "addressedTitle": "Probability this tradition addresses the input"
+    "addressedTitle": "Probability this tradition addresses the input",
+    "clear": "Clear",
+    "traditionHint": "Changing a tradition reruns the weighing."
   },
   "sharedStudy": {
     "title": "Shared study set",

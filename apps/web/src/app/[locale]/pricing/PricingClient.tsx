@@ -224,7 +224,7 @@ export function PricingClient() {
         </section>
       </div>
 
-      <ClaimKeyForm />
+      <ClaimKeyForm onActivated={setActiveLicense} />
 
       {/* Study Packs & Commercial License */}
       <div className="mt-8 grid gap-5 md:grid-cols-2">

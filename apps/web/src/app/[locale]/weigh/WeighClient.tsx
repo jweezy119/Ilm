@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Check, FileText, Loader2, Scale } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, FileText, Loader2, Scale, X } from 'lucide-react';
 import type { TextId, WeighEvidence, WeighResponse, WeighTradition } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
@@ -229,6 +229,12 @@ function WeighInner() {
     [router]
   );
 
+  const clear = () => {
+    setInput('');
+    setResult(null);
+    router.push('/weigh', { scroll: false });
+  };
+
   const toggleText = (textId: TextId) => {
     const next = new Set(selected);
     if (next.has(textId)) next.delete(textId);
@@ -329,10 +335,26 @@ function WeighInner() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="h-4 w-4" aria-hidden />}
           {t('submit')}
         </button>
+        {input || result ? (
+          <button
+            type="button"
+            onClick={clear}
+            aria-label={t('clear')}
+            title={t('clear')}
+            className="btn btn-secondary h-11 px-3"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
       </form>
 
       <fieldset className="mb-6">
-        <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-faint">{t('traditions')}</legend>
+        <legend className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-fg-faint">
+          {t('traditions')}
+          <span className="font-mono text-[10px] normal-case tracking-normal">
+            {selected.size}/{TEXT_IDS.length}
+          </span>
+        </legend>
         <div className="flex flex-wrap gap-1.5">
           {TEXT_IDS.map((textId) => {
             const on = selected.has(textId);
@@ -352,6 +374,7 @@ function WeighInner() {
             );
           })}
         </div>
+        <p className="mt-2 text-[11px] text-fg-faint">{t('traditionHint')}</p>
       </fieldset>
 
       {error ? (

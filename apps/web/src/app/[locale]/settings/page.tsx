@@ -245,6 +245,14 @@ export default function SettingsPage() {
                     )}
                   </dd>
                 </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-fg-muted">Usage</dt>
+                  <dd>
+                    <Link href="/traffic" className="text-accent hover:underline">
+                      Traffic dashboard →
+                    </Link>
+                  </dd>
+                </div>
                 {corpus ? (
                   <div className="flex items-center justify-between">
                     <dt className="text-fg-muted">Embeddings</dt>

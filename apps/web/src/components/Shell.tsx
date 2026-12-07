@@ -59,7 +59,6 @@ import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
 const NAV = [
   { href: '/', key: 'search', icon: Search },
   { href: '/weigh', key: 'weigh', icon: Scale },
-  { href: '/traffic', key: 'traffic', icon: Activity },
   { href: '/read', key: 'read', icon: BookOpen },
   { href: '/library', key: 'library', icon: Bookmark },
   { href: '/journeys', key: 'journeys', icon: Route },

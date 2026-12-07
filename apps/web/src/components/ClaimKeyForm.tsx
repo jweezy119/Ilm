@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
+import { Check, Copy, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import type { LicenseInfo } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 
 /**
@@ -11,13 +12,30 @@ import { api, ApiError } from '@/lib/api';
  * plainly to keep it. The subscription id is the one Square shows on the
  * receipt and the confirmation page.
  */
-export function ClaimKeyForm() {
+export function ClaimKeyForm({ onActivated }: { onActivated?: (license: LicenseInfo) => void }) {
   const [subscriptionId, setSubscriptionId] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [rawKey, setRawKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [activated, setActivated] = useState(false);
+
+  const activate = async () => {
+    if (!rawKey || activating || activated) return;
+    setActivating(true);
+    setError(null);
+    try {
+      const result = await api.activateLicense(rawKey);
+      setActivated(true);
+      onActivated?.(result.license);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not activate the key.');
+    } finally {
+      setActivating(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -74,6 +92,16 @@ export function ClaimKeyForm() {
             <button type="button" onClick={() => void copy()} className="btn btn-secondary h-9 shrink-0">
               {copied ? <Check className="h-4 w-4 text-emerald-600" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
               {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button type="button" onClick={() => void activate()} disabled={activating || activated} className="btn btn-primary h-9 shrink-0">
+              {activating ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : activated ? (
+                <Check className="h-4 w-4" aria-hidden />
+              ) : (
+                <ShieldCheck className="h-4 w-4" aria-hidden />
+              )}
+              {activated ? 'Activated' : 'Activate here'}
             </button>
           </div>
           <p className="mt-2 text-xs text-emerald-800/80 dark:text-emerald-300/80">

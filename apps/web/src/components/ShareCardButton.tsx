@@ -48,16 +48,24 @@ export function ShareCardButton({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   // Only encode while the menu is open: most shares never look at the QR.
   const qrUrl = useQrCode(open ? resolvedUrl() : '', 240);
 
   useEffect(() => {
     if (!open) return;
+    // A menu that opens without focus is unreachable by keyboard.
+    menuRef.current?.querySelector<HTMLElement>('button, a')?.focus();
+
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -180,6 +188,7 @@ export function ShareCardButton({
   return (
     <div ref={containerRef} className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => void handlePrimaryClick()}
         disabled={busy}
@@ -193,6 +202,7 @@ export function ShareCardButton({
 
       {open ? (
         <div
+          ref={menuRef}
           role="menu"
           className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
         >
