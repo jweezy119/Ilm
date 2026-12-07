@@ -16,11 +16,34 @@ import { HTTPFacilitatorClient, x402ResourceServer } from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { ExactSvmScheme } from '@x402/svm/exact/server';
 import { createPaymentWrapper, isPaymentRequiredError, type PaymentRequirements } from '@x402/mcp';
+import { declareDiscoveryExtension } from '@x402/extensions/bazaar';
 
 /** Tools that may be sold per call, with the description shown to buyers. */
 export const PAID_TOOLS: Record<string, string> = {
   ilm_research: 'Long-context research over the sacred-text corpus',
   ilm_weigh: 'Weigh a claim or question against chosen traditions',
+};
+
+/** Advertised to the Bazaar so an agent knows what each paid tool accepts. */
+const PAID_TOOL_SCHEMAS: Record<string, Record<string, unknown>> = {
+  ilm_research: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'What to investigate across the corpus' },
+      texts: { type: 'array', items: { type: 'string' } },
+      limit: { type: 'integer', minimum: 5, maximum: 40 },
+    },
+    required: ['query'],
+  },
+  ilm_weigh: {
+    type: 'object',
+    properties: {
+      input: { type: 'string', description: 'A statement to check or a question to ask' },
+      texts: { type: 'array', items: { type: 'string' } },
+      limit: { type: 'integer', minimum: 1, maximum: 5 },
+    },
+    required: ['input'],
+  },
 };
 
 export interface X402Config {
@@ -87,6 +110,13 @@ export async function getPaidToolWrapper(toolName: string, description: string):
   const wrapper = createPaymentWrapper(server, {
     accepts,
     resource: { url: `mcp://tool/${toolName}`, description },
+    // Discovery metadata: without it the paid tools work but no agent can
+    // find them in the Bazaar.
+    extensions: declareDiscoveryExtension({
+      toolName,
+      description,
+      inputSchema: PAID_TOOL_SCHEMAS[toolName] ?? { type: 'object', properties: {} },
+    }),
   });
 
   wrappers.set(cacheKey, wrapper);

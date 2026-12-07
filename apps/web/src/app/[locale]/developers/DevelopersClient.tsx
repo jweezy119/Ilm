@@ -26,6 +26,10 @@ const EXAMPLES = [
     title: 'List all 11 shared figures across traditions',
     curl: `curl -s "${BASE}/api/figures" \\\n  -H "X-API-Key: ilm_dev_your_key"`,
   },
+  {
+    title: 'Weigh a claim against chosen traditions',
+    curl: `curl -s -X POST "${BASE}/api/weigh" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: ilm_dev_your_key" \\\n  -d '{"input":"Forgiving others is required","texts":["nt","quran"],"limit":2}'`,
+  },
 ];
 
 export function DevelopersClient() {
@@ -78,7 +82,7 @@ export function DevelopersClient() {
               </div>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-              Connect Claude, Cursor, Windsurf, OpenAI Agents, or any MCP client directly to Ilm&rsquo;s Streamable HTTP MCP v2 server (<code className="font-mono">/.well-known/mcp.json</code>) for grounded, zero-hallucination citations across 6 corpora. Exposes 9 read-only annotated tools:{' '}
+              Connect Claude, Cursor, Windsurf, OpenAI Agents, or any MCP client directly to Ilm&rsquo;s Streamable HTTP MCP v2 server (<code className="font-mono">/.well-known/mcp.json</code>) for grounded, zero-hallucination citations across 9 traditions. Exposes 11 read-only annotated tools:{' '}
               <code className="font-mono">ilm_search_passages</code>,{' '}
               <code className="font-mono">ilm_cross_examine_corpora</code>,{' '}
               <code className="font-mono">ilm_compare_passages</code>,{' '}
@@ -87,7 +91,9 @@ export function DevelopersClient() {
               <code className="font-mono">ilm_get_figure</code>,{' '}
               <code className="font-mono">ilm_verify_citation</code> (anti-hallucination fact-checker),{' '}
               <code className="font-mono">ilm_get_chapter_context</code> (±N verse window), and{' '}
-              <code className="font-mono">ilm_find_related_passages</code> — plus{' '}
+              <code className="font-mono">ilm_find_related_passages</code>,{' '}
+              <code className="font-mono">ilm_research</code> (long-context verdict + evidence keys), and{' '}
+              <code className="font-mono">ilm_weigh</code> (per-passage stance and strength) — plus{' '}
               <code className="font-mono">ilm://</code> Resources and 4 scholarly Prompts.
             </p>
             <pre className="mt-3 overflow-x-auto rounded-xl bg-bg p-3.5 font-mono text-xs leading-relaxed text-fg">
@@ -127,6 +133,13 @@ export function DevelopersClient() {
               Send <code className="font-mono">X-API-Key</code> or{' '}
               <code className="font-mono">Authorization: Bearer ilm_…</code> on any request.
             </p>
+            <p className="mt-1 text-[11px] text-fg-faint">
+              Already subscribed?{' '}
+              <Link href="/pricing" className="text-accent hover:underline">
+                Claim your key
+              </Link>
+              .
+            </p>
             <form onSubmit={(e) => void checkKey(e)} className="mt-3 space-y-2">
               <input
                 type="text"
@@ -164,6 +177,8 @@ export function DevelopersClient() {
               <li>• Free anonymous: 600 req/min (shared IP)</li>
               <li>• Developer API ($29/mo): 1,200 req/min</li>
               <li>• Institutional: 2,400 req/min</li>
+              <li>• MCP calls per key are capped per day (<code className="font-mono">dailyQuota</code>); over-quota calls return 429.</li>
+              <li>• Anonymous agents can pay per call for the expensive tools via x402 when enabled.</li>
               <li>• Every response carries explicit <code className="font-mono">source</code> provenance (<code className="font-mono">jev</code>, <code className="font-mono">laya</code>, <code className="font-mono">local</code>, or <code className="font-mono">derived</code>).</li>
             </ul>
           </section>
