@@ -27,7 +27,15 @@ import {
 } from '@ilm/shared';
 import { searchPassages } from './search';
 import { getPassagesByKeys } from './passage';
-import { askJev, clamp01, passageView, significantTerms, verdictFromSilence } from './typesafe';
+import {
+  askJev,
+  clamp01,
+  expandQueryTheme,
+  passageView,
+  significantTerms,
+  themeSearchTerms,
+  verdictFromSilence,
+} from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
@@ -126,7 +134,19 @@ async function retrieve(
   perText: number
 ): Promise<Partial<Record<TextId, Passage[]>>> {
   const out: Partial<Record<TextId, Passage[]>> = {};
-  const terms = [...significantTerms(input)].slice(0, 5);
+  /*
+   * Widen with the theme the input reaches for, when the judge is confident.
+   *
+   * "Forgiving others is required" shares no literal word with a verse about
+   * mercy, so term search alone misses the passages a reader means. One
+   * classification call buys the taxonomy's own vocabulary. With no judge the
+   * expansion is local (or empty) and nothing is spent.
+   */
+  const expansion = await expandQueryTheme(input);
+  const themedTerms =
+    expansion.theme && expansion.confidence >= 0.5 ? themeSearchTerms(expansion.theme).slice(0, 3) : [];
+
+  const terms = [...new Set([...themedTerms, ...significantTerms(input)])].slice(0, 6);
 
   if (terms.length > 0) {
     const queue = [...texts];
