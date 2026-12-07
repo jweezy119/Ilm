@@ -719,7 +719,8 @@
     "shareX": "مشاركة على X",
     "shareWhatsapp": "مشاركة على WhatsApp",
     "qrAlt": "رمز QR لـ {title}",
-    "export": "تصدير"
+    "export": "تصدير",
+    "ready": "الملف جاهز"
   },
   "compareTray": {
     "label": "سلة المقارنة",

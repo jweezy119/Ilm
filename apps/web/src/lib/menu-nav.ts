@@ -20,3 +20,14 @@ export function nextMenuIndex(
   if (current < 0) return delta === 1 ? 0 : count - 1;
   return (current + delta + count) % count;
 }
+
+/**
+ * Tab inside an open menu wraps instead of leaving it, so keyboard focus does
+ * not escape into the page behind a popover that is still visible.
+ */
+export function trapTabIndex(current: number, count: number, shift: boolean): number | null {
+  if (count <= 0) return null;
+  const delta = shift ? -1 : 1;
+  if (current < 0) return delta === 1 ? 0 : count - 1;
+  return (current + delta + count) % count;
+}

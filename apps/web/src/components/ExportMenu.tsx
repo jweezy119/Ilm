@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Code2, Copy, Download, FileAudio, Image as ImageIcon, Loader2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { nextMenuIndex } from '@/lib/menu-nav';
+import { nextMenuIndex, trapTabIndex } from '@/lib/menu-nav';
 
 export interface ExportMenuProps {
   /** Verbatim text to speak. The TTS route accepts at most 500 characters. */
@@ -74,7 +74,10 @@ export function ExportMenu({
         (element) => !element.hasAttribute('disabled')
       );
       const index = items.indexOf(document.activeElement as HTMLElement);
-      const next = nextMenuIndex(index, items.length, event.key);
+      const next =
+        event.key === 'Tab'
+          ? trapTabIndex(index, items.length, event.shiftKey)
+          : nextMenuIndex(index, items.length, event.key);
       if (next !== null) {
         event.preventDefault();
         items[next]?.focus();
@@ -211,6 +214,16 @@ export function ExportMenu({
       ]
     : [];
 
+  // Announced to screen readers when a file is prepared or a snippet copied.
+  const doneLabel =
+    done === 'citation'
+      ? t('copiedCitation')
+      : done === 'audio' || done === 'story'
+        ? t('ready')
+        : done
+          ? te('copied')
+          : '';
+
   const rowClass =
     'flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line px-2 py-2 text-[11px] font-medium text-fg transition-colors hover:bg-panel disabled:opacity-40';
   const headingClass = 'px-1 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-fg-faint';
@@ -232,16 +245,25 @@ export function ExportMenu({
       {open ? (
         <div
           ref={menuRef}
-          role="menu"
+          /*
+           * A dialog, not a menu: it holds text inputs for the embed snippets,
+           * and a menu may only contain menu items.
+           */
+          role="dialog"
+          aria-label={t('export')}
           className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
         >
+          <span className="sr-only" role="status" aria-live="polite">
+            {doneLabel}
+          </span>
+
           <p className={headingClass}>{t('audio')}</p>
           <div className="flex gap-1.5 px-1">
-            <button type="button" role="menuitem" onClick={() => void share('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
+            <button type="button" onClick={() => void share('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
               {busy === 'audio' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : done === 'audio' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <FileAudio className="h-3.5 w-3.5" aria-hidden />}
               {t('open')}
             </button>
-            <button type="button" role="menuitem" onClick={() => void download('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
+            <button type="button" onClick={() => void download('audio')} disabled={!audioUrl || busy !== null} className={rowClass}>
               <Download className="h-3.5 w-3.5" aria-hidden />
               {t('downloadMp3')}
             </button>
@@ -252,11 +274,11 @@ export function ExportMenu({
             <>
               <p className="px-1 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('storyCard')}</p>
               <div className="flex gap-1.5 px-1">
-                <button type="button" role="menuitem" onClick={() => void share('story')} disabled={busy !== null} className={rowClass}>
+                <button type="button" onClick={() => void share('story')} disabled={busy !== null} className={rowClass}>
                   {busy === 'story' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : done === 'story' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <ImageIcon className="h-3.5 w-3.5" aria-hidden />}
                   {t('open')}
                 </button>
-                <button type="button" role="menuitem" onClick={() => void download('story')} disabled={busy !== null} className={rowClass}>
+                <button type="button" onClick={() => void download('story')} disabled={busy !== null} className={rowClass}>
                   <Download className="h-3.5 w-3.5" aria-hidden />
                   {t('downloadPng')}
                 </button>
@@ -294,7 +316,7 @@ export function ExportMenu({
           <div className="mx-2 my-1.5 border-t border-line" />
           <button
             type="button"
-            role="menuitem"
+           
             onClick={() => void copy(`${caption}\n${window.location.href}`, 'citation')}
             className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel"
           >

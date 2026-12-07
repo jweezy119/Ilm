@@ -719,7 +719,8 @@
     "shareX": "Share on X",
     "shareWhatsapp": "Share on WhatsApp",
     "qrAlt": "QR code for {title}",
-    "export": "Export"
+    "export": "Export",
+    "ready": "File ready"
   },
   "compareTray": {
     "label": "Comparison tray",

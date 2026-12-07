@@ -719,7 +719,8 @@
     "shareX": "שיתוף ב־X",
     "shareWhatsapp": "שיתוף ב־WhatsApp",
     "qrAlt": "קוד QR עבור {title}",
-    "export": "ייצוא"
+    "export": "ייצוא",
+    "ready": "הקובץ מוכן"
   },
   "compareTray": {
     "label": "מגש ההשוואה",

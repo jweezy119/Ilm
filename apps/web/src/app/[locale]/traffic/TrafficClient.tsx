@@ -149,7 +149,7 @@ export function TrafficClient() {
                 return (
                   <div key={day.day} className="flex items-center gap-2 text-[11px]">
                     <span className="w-12 shrink-0 font-mono text-fg-faint">{day.day.slice(5)}</span>
-                    <div className="h-4 flex-1 overflow-hidden rounded bg-line-soft">
+                    <div className="h-4 flex-1 overflow-hidden rounded bg-line-soft" aria-hidden>
                       <div className="flex h-full items-stretch" style={{ width: `${width}%` }}>
                         <div className="bg-accent" style={{ width: `${mcpShare * 100}%` }} title={`${day.mcpCalls} MCP`} />
                         <div className="flex-1 bg-fg-muted/40" title={`${day.apiCalls} API`} />

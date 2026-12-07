@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Check, Copy, Download, Loader2, Share2, ExternalLink, Link2, QrCode } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useQrCode } from '@/lib/useQrCode';
-import { nextMenuIndex } from '@/lib/menu-nav';
+import { nextMenuIndex, trapTabIndex } from '@/lib/menu-nav';
 
 export interface ShareCardButtonProps {
   /**
@@ -73,7 +73,10 @@ export function ShareCardButton({
         (element) => !element.hasAttribute('disabled')
       );
       const index = items.indexOf(document.activeElement as HTMLElement);
-      const next = nextMenuIndex(index, items.length, event.key);
+      const next =
+        event.key === 'Tab'
+          ? trapTabIndex(index, items.length, event.shiftKey)
+          : nextMenuIndex(index, items.length, event.key);
       if (next !== null) {
         event.preventDefault();
         items[next]?.focus();
@@ -185,6 +188,18 @@ export function ShareCardButton({
   // A mailto has no length limit, so the quote travels with the link.
   const emailIntent = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\n\n${resolvedUrl()}`)}`;
 
+  // Copied/downloaded states are announced, not just re-rendered.
+  const doneLabel =
+    done === 'quote'
+      ? t('copiedQuote')
+      : done === 'link'
+        ? t('copiedLink')
+        : done === 'card'
+          ? t('cardSaved')
+          : done === 'qr'
+            ? t('qrSaved')
+            : '';
+
   const itemClass =
     'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-fg transition-colors hover:bg-panel';
   const headingClass = 'px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint';
@@ -218,6 +233,10 @@ export function ShareCardButton({
           role="menu"
           className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
         >
+          <span className="sr-only" role="status" aria-live="polite">
+            {doneLabel}
+          </span>
+
           {cardUrl ? (
             <button type="button" role="menuitem" onClick={() => void handleDownloadPng()} disabled={busy} className={itemClass}>
               {done === 'card' ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Download className="h-3.5 w-3.5 text-accent" aria-hidden />}
