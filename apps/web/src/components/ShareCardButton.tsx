@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Check, Copy, Download, Loader2, Share2, ExternalLink, Link2, QrCode } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useQrCode } from '@/lib/useQrCode';
+import { nextMenuIndex } from '@/lib/menu-nav';
 
 export interface ShareCardButtonProps {
   /**
@@ -65,6 +66,17 @@ export function ShareCardButton({
       if (event.key === 'Escape') {
         setOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+
+      const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('button, a') ?? [])].filter(
+        (element) => !element.hasAttribute('disabled')
+      );
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      const next = nextMenuIndex(index, items.length, event.key);
+      if (next !== null) {
+        event.preventDefault();
+        items[next]?.focus();
       }
     };
     document.addEventListener('mousedown', onPointerDown);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Code2, Copy, Download, FileAudio, Image as ImageIcon, Loader2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { nextMenuIndex } from '@/lib/menu-nav';
 
 export interface ExportMenuProps {
   /** Verbatim text to speak. The TTS route accepts at most 500 characters. */
@@ -66,6 +67,17 @@ export function ExportMenu({
       if (event.key === 'Escape') {
         setOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+
+      const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('button, a, input') ?? [])].filter(
+        (element) => !element.hasAttribute('disabled')
+      );
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      const next = nextMenuIndex(index, items.length, event.key);
+      if (next !== null) {
+        event.preventDefault();
+        items[next]?.focus();
       }
     };
     document.addEventListener('mousedown', onPointerDown);
