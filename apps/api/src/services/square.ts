@@ -12,7 +12,9 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { LicenseInfo } from '@ilm/shared';
 import { prisma } from './passage';
+import { mintLicense } from './licenses';
 
 export interface SquareSubscriptionState {
   subscriptionId: string;
@@ -86,6 +88,173 @@ export function expiryForSubscription(state: SquareSubscriptionState, now: Date 
   }
   // PAUSED, or a status we do not recognise: do not extend access.
   return now;
+}
+
+// ============================================================================
+// Claiming a key after subscribing
+// ============================================================================
+
+export interface SquareConfig {
+  accessToken: string;
+  baseUrl: string;
+}
+
+export function squareConfig(): SquareConfig | null {
+  const accessToken = process.env.SQUARE_ACCESS_TOKEN?.trim();
+  if (!accessToken) return null;
+
+  const sandbox = (process.env.SQUARE_ENVIRONMENT ?? 'production').toLowerCase() === 'sandbox';
+  const baseUrl = (
+    process.env.SQUARE_API_BASE_URL?.trim() ||
+    (sandbox ? 'https://connect.squareupsandbox.com' : 'https://connect.squareup.com')
+  ).replace(/\/+$/, '');
+
+  return { accessToken, baseUrl };
+}
+
+export interface SquareSubscription {
+  id: string;
+  status: string;
+  customerId: string | null;
+  /** YYYY-MM-DD, the last day already paid for. */
+  chargedThroughDate: string | null;
+}
+
+export interface SquareCustomer {
+  id: string;
+  email: string | null;
+}
+
+async function squareGet<T>(path: string): Promise<T | null> {
+  const config = squareConfig();
+  if (!config) return null;
+
+  try {
+    const res = await fetch(`${config.baseUrl}${path}`, {
+      headers: {
+        Authorization: `Bearer ${config.accessToken}`,
+        'Square-Version': process.env.SQUARE_VERSION?.trim() || '2026-09-16',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function getSquareSubscription(id: string): Promise<SquareSubscription | null> {
+  const data = await squareGet<{ subscription?: Record<string, unknown> }>(
+    `/v2/subscriptions/${encodeURIComponent(id)}`
+  );
+  const raw = data?.subscription;
+  if (!raw || typeof raw.id !== 'string') return null;
+
+  return {
+    id: raw.id,
+    status: typeof raw.status === 'string' ? raw.status : 'UNKNOWN',
+    customerId: typeof raw.customer_id === 'string' ? raw.customer_id : null,
+    chargedThroughDate: typeof raw.charged_through_date === 'string' ? raw.charged_through_date : null,
+  };
+}
+
+export async function getSquareCustomer(id: string): Promise<SquareCustomer | null> {
+  const data = await squareGet<{ customer?: Record<string, unknown> }>(
+    `/v2/customers/${encodeURIComponent(id)}`
+  );
+  const raw = data?.customer;
+  if (!raw || typeof raw.id !== 'string') return null;
+
+  return {
+    id: raw.id,
+    email: typeof raw.email_address === 'string' ? raw.email_address : null,
+  };
+}
+
+export type ClaimReason =
+  | 'ok'
+  | 'not_configured'
+  | 'unknown_subscription'
+  | 'not_active'
+  | 'email_mismatch'
+  | 'already_claimed';
+
+/**
+ * Whether a subscription may be turned into a key.
+ *
+ * Pure so the rules are testable without Square or a database. The email must
+ * match the one Square holds for the customer: the subscription id alone is a
+ * bearer secret, and pairing it with the email keeps a leaked id from being
+ * enough to claim someone else's key.
+ */
+export function evaluateClaim(input: {
+  subscription: SquareSubscription | null;
+  customer: SquareCustomer | null;
+  requestedEmail: string;
+  existingLicenseId: string | null;
+}): ClaimReason {
+  if (!input.subscription) return 'unknown_subscription';
+  if (input.subscription.status !== 'ACTIVE') return 'not_active';
+  if (input.existingLicenseId) return 'already_claimed';
+  if (!input.customer?.email) return 'email_mismatch';
+  if (input.customer.email.trim().toLowerCase() !== input.requestedEmail.trim().toLowerCase()) {
+    return 'email_mismatch';
+  }
+  return 'ok';
+}
+
+/**
+ * Verify a Square subscription and mint its key exactly once.
+ *
+ * The unique `square_subscription_id` column is the real guard: two claims
+ * racing past `evaluateClaim` still leave one license.
+ */
+export async function claimSquareLicense(input: {
+  subscriptionId: string;
+  email: string;
+}): Promise<{ ok: true; rawKey: string; license: LicenseInfo } | { ok: false; reason: ClaimReason }> {
+  if (!squareConfig()) return { ok: false, reason: 'not_configured' };
+
+  const subscription = await getSquareSubscription(input.subscriptionId);
+  const customer = subscription?.customerId ? await getSquareCustomer(subscription.customerId) : null;
+  const existing = await prisma.license.findUnique({
+    where: { squareSubscriptionId: input.subscriptionId },
+    select: { id: true },
+  });
+
+  const reason = evaluateClaim({
+    subscription,
+    customer,
+    requestedEmail: input.email,
+    existingLicenseId: existing?.id ?? null,
+  });
+  if (reason !== 'ok') return { ok: false, reason };
+
+  const chargedThrough = subscription!.chargedThroughDate;
+  const expiresAt = chargedThrough
+    ? new Date(`${chargedThrough}T23:59:59.999Z`)
+    : new Date(Date.now() + 31 * 86_400_000);
+
+  try {
+    const minted = await mintLicense({
+      tier: 'developer',
+      email: customer!.email,
+      squareSubscriptionId: input.subscriptionId,
+      rateLimitPerMin: 1200,
+      dailyQuota: 10_000,
+      expiresAt,
+    });
+    await prisma.license.update({
+      where: { id: minted.license.id },
+      data: { squareCustomerId: customer!.id },
+    });
+    return { ok: true, ...minted };
+  } catch {
+    // A unique-constraint loss means another request claimed it first.
+    return { ok: false, reason: 'already_claimed' };
+  }
 }
 
 /** Apply an event to the license linked to its subscription. */

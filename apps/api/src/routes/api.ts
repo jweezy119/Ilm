@@ -102,7 +102,7 @@ import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
 import { consumeMcpQuota } from '../services/mcp-usage';
-import { applySquareSubscriptionEvent, subscriptionFromEvent, verifySquareSignature } from '../services/square';
+import { applySquareSubscriptionEvent, claimSquareLicense, subscriptionFromEvent, verifySquareSignature } from '../services/square';
 import { getWordConcordance } from '../services/concordance';
 
 import { HttpError } from '../lib/errors';
@@ -839,6 +839,36 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const userId = identityOf(request, reply);
     const info = await getActiveLicenseForWorkspace(userId);
     return ok({ license: info, authenticatedVia: info ? 'workspace' : 'none' });
+  });
+
+  /*
+   * Self-serve key for a Square subscription.
+   *
+   * The buyer supplies the subscription id and the email Square has on the
+   * customer. Both are checked against Square before anything is minted, and
+   * the subscription can be claimed once.
+   */
+  app.post('/api/license/claim', {
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request: FastifyRequest<{ Body: { subscriptionId?: string; email?: string } }>, reply: FastifyReply) => {
+    const subscriptionId = boundedString(request.body?.subscriptionId, 128);
+    const email = boundedString(request.body?.email, 200);
+    if (!subscriptionId || !email) {
+      return fail(reply, 400, 'INVALID_INPUT', 'Subscription id and email are required');
+    }
+
+    const result = await claimSquareLicense({ subscriptionId, email });
+    if (result.ok) return ok({ rawKey: result.rawKey, license: result.license });
+
+    const status = result.reason === 'not_configured' ? 503 : result.reason === 'already_claimed' ? 409 : 422;
+    const messages: Record<string, string> = {
+      not_configured: 'Key claiming is not available right now.',
+      unknown_subscription: 'No Square subscription was found with that id.',
+      not_active: 'That subscription is not active.',
+      email_mismatch: 'That email does not match the subscription.',
+      already_claimed: 'A key has already been issued for that subscription.',
+    };
+    return fail(reply, status, result.reason.toUpperCase(), messages[result.reason] ?? 'Could not claim a key.');
   });
 
   app.post('/api/license/activate', {

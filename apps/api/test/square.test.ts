@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  evaluateClaim,
   expiryForSubscription,
   squareSignature,
   subscriptionFromEvent,
@@ -72,6 +73,24 @@ describe('Square subscription events', () => {
       now
     );
     expect(expires.toISOString()).toBe('2027-01-05T23:59:59.999Z');
+  });
+
+  it('claims an active subscription whose email matches, once', () => {
+    const subscription = {
+      id: 'sub_1',
+      status: 'ACTIVE',
+      customerId: 'cust_1',
+      chargedThroughDate: '2027-01-05',
+    };
+    const customer = { id: 'cust_1', email: 'Buyer@Example.com' };
+    const base = { subscription, customer, requestedEmail: 'buyer@example.com', existingLicenseId: null };
+
+    expect(evaluateClaim(base)).toBe('ok');
+    expect(evaluateClaim({ ...base, existingLicenseId: 'lic_1' })).toBe('already_claimed');
+    expect(evaluateClaim({ ...base, subscription: { ...subscription, status: 'CANCELED' } })).toBe('not_active');
+    expect(evaluateClaim({ ...base, customer: { id: 'cust_1', email: 'other@example.com' } })).toBe('email_mismatch');
+    expect(evaluateClaim({ ...base, customer: null })).toBe('email_mismatch');
+    expect(evaluateClaim({ ...base, subscription: null })).toBe('unknown_subscription');
   });
 
   it('keeps the paid period when cancelled but cuts access when paused', () => {

@@ -7,6 +7,7 @@ import type { LicenseInfo } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
 import { scholarUrl, apiTierUrl, studyPackUrl } from '@/lib/support';
+import { ClaimKeyForm } from '@/components/ClaimKeyForm';
 
 export function PricingClient() {
   const [activeLicense, setActiveLicense] = useState<LicenseInfo | null>(null);
@@ -222,6 +223,8 @@ export function PricingClient() {
           </div>
         </section>
       </div>
+
+      <ClaimKeyForm />
 
       {/* Study Packs & Commercial License */}
       <div className="mt-8 grid gap-5 md:grid-cols-2">

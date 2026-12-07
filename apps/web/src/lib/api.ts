@@ -622,6 +622,10 @@ export const api = {
           })
       : get<{ license: LicenseInfo | null; authenticatedVia: string }>('/api/license/me'),
 
+  /** Turn a paid Square subscription into an API key, once. */
+  claimLicense: (body: { subscriptionId: string; email: string }) =>
+    post<{ rawKey: string; license: LicenseInfo }>('/api/license/claim', body),
+
   activateLicense: (key: string) => {
     invalidateCache('/api/library');
     invalidateCache('/api/library/collections');
