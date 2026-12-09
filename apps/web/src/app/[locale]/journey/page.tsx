@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Compass, ArrowLeft, Layers } from 'lucide-react';
@@ -137,7 +137,10 @@ function JourneyView() {
 
   // A corpus filter is part of the URL so a narrowed journey can be shared, and
   // survives a reload, the same way the reader's query params already do.
-  const texts = (textsParam?.split(',').filter(Boolean) ?? []) as TextId[];
+  const texts = useMemo(
+    () => (textsParam?.split(',').filter(Boolean) ?? []) as TextId[],
+    [textsParam]
+  );
 
   const load = useCallback(async () => {
     if (!passageId) {

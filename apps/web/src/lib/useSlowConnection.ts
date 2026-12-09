@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 interface NetworkInformation {
   effectiveType?: string;
@@ -31,7 +31,5 @@ const isSlow = () => {
  * a deep-linked first search sees the same connection state the checkbox does.
  */
 export function useSlowConnection(): boolean {
-  const subscribeToConnection = useCallback(subscribe, []);
-  const snapshot = useCallback(isSlow, []);
-  return useSyncExternalStore(subscribeToConnection, snapshot, () => false);
+  return useSyncExternalStore(subscribe, isSlow, () => false);
 }

@@ -12,7 +12,9 @@ import { useEffect, useRef } from 'react';
  */
 export function usePauseOnHidden(pause: () => void): void {
   const latest = useRef(pause);
-  latest.current = pause;
+  useEffect(() => {
+    latest.current = pause;
+  }, [pause]);
 
   useEffect(() => {
     const onVisibilityChange = () => {

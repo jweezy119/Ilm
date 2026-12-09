@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
   "name": "io.github.jweezy119/ilm-mcp",
-  "description": "Zero-prose sacred text grounding MCP server across 46,464 passages (Quran, Torah, Talmud, OT, NT, Enoch) with anti-hallucination citation verification, silence verdicts, chapter context windows, 11 shared figures, and 4-script lexicons.",
+  "description": "Zero-prose sacred text grounding MCP server across 47,669 passages in 9 traditions (Quran, Torah, Talmud, OT, NT, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching) with 11 tools including anti-hallucination citation verification, statement weighing, long-context research, silence verdicts, chapter context windows, 11 shared figures, and 4-script lexicons.",
   "status": "active",
   "repository": {
     "url": "https://github.com/jweezy119/Ilm",

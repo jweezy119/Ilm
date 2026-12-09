@@ -94,9 +94,11 @@ export function RecitationPlayer({
   const repeatRef = useRef<RepeatMode>(repeat);
   const speedRef = useRef<number>(speed);
   const playingRef = useRef<boolean>(playing);
-  repeatRef.current = repeat;
-  speedRef.current = speed;
-  playingRef.current = playing;
+  useEffect(() => {
+    repeatRef.current = repeat;
+    speedRef.current = speed;
+    playingRef.current = playing;
+  });
 
   /**
    * The English half: a recording where one exists, the reader's own voice

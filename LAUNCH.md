@@ -10,21 +10,23 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > Show HN: Ilm – Compare sacred texts side by side with System-1 models and zero generated prose
 
 **Body:**
-> I built Ilm (علم, "knowledge") to search, compare, and trace themes across 46,000+ passages from the Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, and Book of Enoch — without generating a single sentence of AI commentary.
+> I built Ilm (علم, "knowledge") to search, weigh, compare, and trace themes across 47,669 passages from 9 sacred traditions — the Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching — without generating a single sentence of AI commentary.
 >
-> Live app: https://ilm-web.fly.dev
+> Live app: https://ilm.pabandi.com
 > Source (AGPL-3.0): https://github.com/jweezy119/Ilm
 >
 > A few technical choices that were fun to build:
 > - **Zero generated prose:** Instead of asking an LLM to summarize scripture (and hallucinate theology), Ilm uses non-autoregressive System-1 decision models (Laya / Jev / local ONNX cross-encoder) that return calibrated `choice`, `score`, and `noul` probabilities. Every score is labeled with its provenance (`jev`, `laya`, `local`, or `derived`).
-> - **Corpus-level silence verdicts:** Standard vector/BM25 search always returns a "top 5" even when a corpus doesn't discuss your question. Ilm asks a corpus-level `noul` question so `/en/ask` can honestly say a corpus is unaddressed rather than forcing a weak match.
+> - **Corpus-level silence verdicts & statement weighing:** Standard vector/BM25 search always returns a "top 5" even when a corpus doesn't discuss your question. Ilm asks a corpus-level `noul` question so `/en/ask` and `/en/weigh` can honestly say a corpus is unaddressed rather than forcing a weak match.
 > - **Cross-lingual & 4-script + English lexicon:** Postgres full-text search handles folded Arabic, Hebrew, and Greek (with Snowball Greek stemming alongside surface forms), and tapping words opens cached published dictionary entries (Sefaria BDB/Jastrow/Klein, Wiktionary, archaic KJV senses, plus attested Semitic trilateral root cognates).
+> - **MCP v2 + Teacher Embeds:** 11 MCP tools (`ilm_verify_citation`, `ilm_weigh`, `ilm_research`, etc.) with optional x402 per-call agent payments, plus frame-scoped `/embed/*` widgets for syllabi and study guides.
 > - **Frugal by design:** Runs on a 1 GB Fly.io API + Postgres with LRU/HTTP caching, a circuit-breaker-protected Laya sidecar option, and full deterministic fallbacks with zero API keys.
 >
 > Example live links to try:
-> - Cross-examine all corpora on "forgiveness of enemies": https://ilm-web.fly.dev/en/ask?q=forgiveness%20of%20enemies
-> - Shared figures across scripts (Abraham, Moses, Jesus, Mary, Noah…): https://ilm-web.fly.dev/en/figures
-> - Ayat al-Kursi with lexicon & cross-references: https://ilm-web.fly.dev/en/passage/quran/2/1/255
+> - Cross-examine all 9 traditions on "forgiveness of enemies": https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies
+> - Weigh a claim across traditions: https://ilm.pabandi.com/en/weigh
+> - Shared figures across scripts (Abraham, Moses, Jesus, Mary, Noah…): https://ilm.pabandi.com/en/figures
+> - Ayat al-Kursi with lexicon & cross-references: https://ilm.pabandi.com/en/passage/quran/2/1/255
 >
 > Would love feedback on the search ranking, lexicon coverage, and architecture!
 
@@ -34,27 +36,28 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 
 ### r/SideProject & r/opensource
 **Title:**
-> I built an open-source comparative scripture engine (46k passages, 6 corpora) that uses calibrated System-1 AI scoring instead of generated prose
+> I built an open-source comparative scripture engine (47.6k passages, 9 traditions) that uses calibrated System-1 AI scoring instead of generated prose
 
 **Body:**
 > Most AI tools around religious texts generate summaries that quietly inject bias or hallucinate citations. I wanted the opposite: a fast, trilingual (EN/AR/HE) research tool that shows **only primary sources, weighted scores, and provenance** so readers draw their own conclusions.
 >
-> - **Ask all 6 corpora at once** (`/en/ask?q=charity+to+the+poor`) with per-corpus verdicts and one-click side-by-side comparison
+> - **Ask or weigh across all 9 traditions at once** (`/en/ask?q=charity+to+the+poor`, `/en/weigh`) with per-corpus verdicts and one-click side-by-side comparison
 > - **Figures across traditions** (`/en/figures`): see how Abraham, Moses, Jesus, Mary, Noah, David, Joseph, Solomon, Gabriel, and Enoch appear across Arabic, Hebrew, and Greek
 > - **Tap any word** in Hebrew, Aramaic, Arabic, Greek, or English for published dictionary definitions + Semitic cognate roots
-> - **Journeys** (`/en/journeys`): build shareable study paths with QR codes and Markdown exports
+> - **Journeys & Teacher Embeds** (`/en/journeys`, `/embed/*`): build shareable study paths with QR codes, vertical story cards, and Markdown exports
+> - **MCP Server v2** (`/en/developers`): 11 tools so AI agents can verify citations instead of hallucinating verses
 > - **100% open-source (AGPL-3.0)** and runs locally without any paid API keys using ONNX / Laya.
 >
-> Live: https://ilm-web.fly.dev | Code: https://github.com/jweezy119/Ilm
+> Live: https://ilm.pabandi.com | Code: https://github.com/jweezy119/Ilm
 
 ### r/AcademicBiblical / Comparative Religion Communities (Check subreddit rules first!)
 **Title:**
-> Free open-source tool for side-by-side primary-source comparison across Torah, Mishnah, OT, NT, Quran, and 1 Enoch (with Sefaria/Wiktionary lexicon & Semitic cognates)
+> Free open-source tool for side-by-side primary-source comparison across 9 traditions (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching)
 
 **Body:**
-> Sharing a free, ad-free, open-source tool I built for side-by-side primary-source reading across six corpora (Torah, Mishnah, OT, NT, Quran, 1 Enoch). It deliberately generates zero commentary — every connection is a scored primary-source link with explicit provenance, and tapping words in Hebrew/Aramaic/Arabic/Greek/English opens published dictionary entries (BDB, Jastrow, Klein, Wiktionary, plus Semitic root cognates).
+> Sharing a free, ad-free, open-source tool I built for side-by-side primary-source reading across nine corpora (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching). It deliberately generates zero commentary — every connection is a scored primary-source link with explicit provenance, and tapping words in Hebrew/Aramaic/Arabic/Greek/English opens published dictionary entries (BDB, Jastrow, Klein, Wiktionary, plus Semitic root cognates).
 >
-> Example — tracking surface forms of Abraham across scripts: https://ilm-web.fly.dev/en/figure/abraham
+> Example — tracking surface forms of Abraham across scripts: https://ilm.pabandi.com/en/figure/abraham
 >
 > Feedback from scholars and students on missing corpora, verse-mapping edge cases, or lexicon sources is very welcome.
 
@@ -62,8 +65,8 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 
 ## 3. Short-Form Video Scripts (45–60s TikTok / YouTube Shorts / Reels)
 
-### Script A — "One Question, Six Ancient Texts"
-- **0–5s (Hook):** Screen-record `/en/ask`. Type `forgiveness of enemies`. *"What happens when you ask the Torah, Gospels, Quran, Talmud, and Enoch the exact same question — with zero AI commentary?"*
+### Script A — "One Question, Nine Ancient Texts"
+- **0–5s (Hook):** Screen-record `/en/ask`. Type `forgiveness of enemies`. *"What happens when you ask nine ancient sacred texts the exact same question — with zero AI commentary?"*
 - **5–25s (Reveal):** Show the Verdict Strip lighting up across corpora. Click **Compare top passages**.
 - **25–45s (Depth):** Scroll the side-by-side columns with shared phrases highlighted. Tap one Hebrew or Arabic word to show the published dictionary + Semitic cognate root (`ر-ح-م ↔ ר-ח-ם`).
 - **45–55s (CTA):** *"No commentary, no ads, open-source. Read the texts and draw your own conclusion — link in bio."*
@@ -76,7 +79,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 ### Script C — "Words That Meant Something Different in 1611"
 - **0–5s (Hook):** Open a KJV verse containing *"suffer"* or *"charity"* or *"quick"*. *"When the 1611 Bible says 'suffer the little children', it didn't mean pain."*
 - **5–35s (Demo):** Tap the word directly in Ilm's passage view to pop open the published classical/KJV sense right beside the modern dictionary entry.
-- **35–45s (CTA):** *"Free to use at ilm-web.fly.dev — support link in bio if you want to help keep the servers running."*
+- **35–45s (CTA):** *"Free to use at ilm.pabandi.com — support link in bio if you want to help keep the servers running."*
 
 ---
 

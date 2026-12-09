@@ -97,7 +97,6 @@ describe('audio engine reliability', () => {
       onloadedmetadata: (() => void) | null = null;
       constructor(url: string) {
         this.src = url;
-        created = this;
       }
       pause() {}
       removeAttribute() {}
@@ -106,7 +105,13 @@ describe('audio engine reliability', () => {
       }
     }
 
-    vi.stubGlobal('window', { Audio: FakeAudio });
+    vi.stubGlobal('window', {
+      Audio: function Audio(url: string) {
+        const instance = new FakeAudio(url);
+        created = instance;
+        return instance;
+      },
+    });
 
     const engine = await createSpeechEngine('en');
     const done = engine.speakQueue([{ text: 'Mercy and peace' }], { rate: 1, volume: 0.8 });

@@ -16,7 +16,7 @@
  * it must never make it unable to speak.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -220,7 +220,7 @@ async function fetchUpstream(text: string, lang: string): Promise<Buffer> {
 async function writeThrough(file: string, audio: Buffer): Promise<void> {
   try {
     await fs.mkdir(CACHE_DIR, { recursive: true });
-    const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+    const temporary = `${file}.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`;
     await fs.writeFile(temporary, audio);
     await fs.rename(temporary, file);
     writtenSincePrune += audio.length;

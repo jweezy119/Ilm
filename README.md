@@ -6,14 +6,14 @@
 
 *Search, cross-examine, and compare **47,669 passages across nine sacred traditions** — with calibrated System-1 scoring, Search v2 concept bridging, a Zero-Prose Central Brain, an MCP v2 server, published multi-script lexicons, and **zero generated prose**.*
 
-[![Live App](https://img.shields.io/badge/Live%20App-ilm--web.fly.dev-065f46?style=flat-square)](https://ilm-web.fly.dev)
+[![Live App](https://img.shields.io/badge/Live%20App-ilm.pabandi.com-065f46?style=flat-square)](https://ilm.pabandi.com)
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
 [![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.0.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp.json)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-730%2B%20passing-16a34a?style=flat-square)](#scripts)
-[![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm-web.fly.dev/en/support)
+[![Tests](https://img.shields.io/badge/Tests-92%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
+[![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm.pabandi.com/en/support)
 
-[Try Live App](https://ilm-web.fly.dev) · [Cross-Examine 9 Traditions](https://ilm-web.fly.dev/en/ask?q=forgiveness%20of%20enemies) · [Figures Across Traditions](https://ilm-web.fly.dev/en/figures) · [Study Journeys](https://ilm-web.fly.dev/en/journeys) · [MCP Discovery](https://ilm-api.fly.dev/.well-known/mcp.json) · [Support Hosting](https://ilm-web.fly.dev/en/support)
+[Try Live App](https://ilm.pabandi.com) · [Cross-Examine 9 Traditions](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://ilm.pabandi.com/en/weigh) · [Figures Across Traditions](https://ilm.pabandi.com/en/figures) · [Study Journeys](https://ilm.pabandi.com/en/journeys) · [Developers & MCP](https://ilm.pabandi.com/en/developers) · [Pricing](https://ilm.pabandi.com/en/pricing)
 
 </div>
 
@@ -34,7 +34,7 @@ Ilm takes the opposite stance: **zero generated prose.** Every connection, verdi
 | **Provenance** | Opaque black-box answers | Every score tagged `jev` · `laya` · `local` · `derived` · `ngram` |
 | **Word definitions** | Model-invented glosses | Published dictionaries (Sefaria BDB/Jastrow/Klein, Wiktionary, 1611 KJV) + Semitic cognates |
 | **Running cost** | Expensive LLM tokens per query | Runs at **$0 AI spend** via Laya ONNX / MiniLM / deterministic fallback |
-| **Agent Access** | Unverified RAG prompts | Built-in **MCP Server v2** (`ilm-mcp@2.0.0`, 9 read-only tools + `ilm://` resources) |
+| **Agent Access** | Unverified RAG prompts | Built-in **MCP Server v2** (`ilm-mcp@2.0.0`, 11 tools + `ilm://` resources + optional x402 per-call payment) |
 | **Accounts & Ads** | Login walls, tracking, ad networks | Zero accounts, zero ads, open-source (**AGPL-3.0**) |
 
 ---
@@ -43,11 +43,12 @@ Ilm takes the opposite stance: **zero generated prose.** Every connection, verdi
 
 Click any link to see Ilm's primary-source workflows in action:
 
-- **Cross-Examine 9 Traditions:** [Ask all 9 traditions about *"forgiveness of enemies"*](https://ilm-web.fly.dev/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://ilm-web.fly.dev/en/ask?q=grief%20and%20suffering)
-- **Live 9-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://ilm-web.fly.dev/og/ask?q=grief+and+suffering)
-- **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://ilm-web.fly.dev/en/figure/abraham) · [Moses](https://ilm-web.fly.dev/en/figure/moses) · [Jesus](https://ilm-web.fly.dev/en/figure/jesus) · [All 11 Figures](https://ilm-web.fly.dev/en/figures)
-- **Deep Passage Reading + Lexicon + Context:** [Ayat al-Kursi (`quran:2:1:255`)](https://ilm-web.fly.dev/en/passage/quran/2/1/255) · [Bhagavad Gita 2:47 (`gita:bhagavad-gita:2:47`)](https://ilm-web.fly.dev/en/passage/gita/bhagavad-gita/2/47) · [Dhammapada 1:5 (`dhammapada:dhammapada:1:5`)](https://ilm-web.fly.dev/en/passage/dhammapada/dhammapada/1/5) · [Tao Te Ching Ch. 1 (`tao:tao-te-ching:1:1`)](https://ilm-web.fly.dev/en/passage/tao/tao-te-ching/1/1)
-- **Guided Multi-Tradition Walks:** [Explore 5 Curated World-Tradition Journeys](https://ilm-web.fly.dev/en/journeys)
+- **Cross-Examine 9 Traditions:** [Ask all 9 traditions about *"forgiveness of enemies"*](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://ilm.pabandi.com/en/ask?q=grief%20and%20suffering)
+- **Weigh a Statement Against 9 Traditions:** [Weigh claims or questions (`/weigh`)](https://ilm.pabandi.com/en/weigh)
+- **Live 9-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://ilm.pabandi.com/og/ask?q=grief+and+suffering)
+- **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://ilm.pabandi.com/en/figure/abraham) · [Moses](https://ilm.pabandi.com/en/figure/moses) · [Jesus](https://ilm.pabandi.com/en/figure/jesus) · [All 11 Figures](https://ilm.pabandi.com/en/figures)
+- **Deep Passage Reading + Lexicon + Context:** [Ayat al-Kursi (`quran:2:1:255`)](https://ilm.pabandi.com/en/passage/quran/2/1/255) · [Bhagavad Gita 2:47 (`gita:bhagavad-gita:2:47`)](https://ilm.pabandi.com/en/passage/gita/bhagavad-gita/2/47) · [Dhammapada 1:5 (`dhammapada:dhammapada:1:5`)](https://ilm.pabandi.com/en/passage/dhammapada/dhammapada/1/5) · [Tao Te Ching Ch. 1 (`tao:tao-te-ching:1:1`)](https://ilm.pabandi.com/en/passage/tao/tao-te-ching/1/1)
+- **Guided Multi-Tradition Walks:** [Explore 5 Curated World-Tradition Journeys](https://ilm.pabandi.com/en/journeys)
 
 ---
 
@@ -79,9 +80,15 @@ Tap any word in a passage to open published reference definitions — cached acr
 - **English:** Published Wiktionary definitions paired with a `0 ms` bundled **1611 KJV / Classical Scripture Glossary**.
 - **Semitic Cognate Root Bridges:** `0 ms` curated philological cross-links between attested Arabic and Hebrew/Aramaic trilateral roots (`س-ل-م ↔ ש-ל-ם`, `ر-ح-م ↔ ר-ח-ם`, `ك-ت-ب ↔ כ-ת-ב`, `ق-د-س ↔ ק-ד-ש`).
 
-### 7. MCP Server v2 (`ilm-mcp@2.0.0`) for AI Agents
-Ilm ships a first-class, zero-prose Model Context Protocol server (`POST /api/mcp`, `GET /.well-known/mcp.json`, plus a local stdio bridge in `packages/ilm-mcp/`):
-- **9 Read-Only Annotated Tools:** `ilm_search`, `ilm_cross_examine`, `ilm_get_passage`, `ilm_compare_passages`, `ilm_lookup_lexicon`, `ilm_list_figures`, `ilm_verify_citation`, `ilm_get_chapter_context`, `ilm_find_related_passages`.
+### 7. Statement Weighing (`/weigh`), Embeddable Widgets (`/embed/*`) & Shared Study Sets (`/shared/*`)
+- **Statement Weighing (`/weigh`):** Submit a claim or question and weigh it per tradition with closed-set stance labels (`supports`, `contradicts`, `qualifies`, `unrelated`), corpus-level silence gating, side-by-side comparison cards, and shareable `/og/weigh` cards.
+- **Teacher Embeds (`/embed/passage/...`, `/embed/search`, `/embed/weigh`):** Frame-scoped embeddable widgets for syllabi, blogs, and study guides.
+- **Public Shared Study Sets & Vertical Clips:** Share read-only study collections (`/shared/*`), vertical story cards (`/og/story`), MP3 audio, QR codes, or render vertical short-form clips locally via `tools/clips/`.
+
+### 8. MCP Server v2 (`ilm-mcp@2.0.0`) & x402 Agent Payments
+Ilm ships a first-class, zero-prose Model Context Protocol server (`POST /mcp`, `GET /.well-known/mcp.json`, plus a local stdio bridge in `packages/ilm-mcp/`):
+- **9 Free Read-Only Annotated Tools:** `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_get_passage`, `ilm_compare_passages`, `ilm_lookup_lexicon`, `ilm_get_figure`, `ilm_verify_citation`, `ilm_get_chapter_context`, `ilm_find_related_passages`.
+- **2 Advanced Research Tools:** `ilm_weigh` (statement weighing) and `ilm_research` (long-context research via SubQ Savant with ranked-search fallback) — included with Developer API keys (`/en/pricing`, with self-serve Square key claiming) or payable per call by autonomous agents via **x402** (EVM & Solana, advertised to the Bazaar).
 - **`ilm://` Resources & 4 Research Prompts** with JSON-RPC batching so Claude, Cursor, Windsurf, and custom agents can verify citations and cross-examine all 9 traditions without hallucinating verses.
 
 ---
@@ -182,7 +189,10 @@ All routes return `{ success: true, data }` or `{ success: false, error: { code,
 ```
 GET    /health                                    liveness, judge chain, Laya circuit/cache, budget
 GET    /.well-known/mcp.json                      MCP Server v2 discovery metadata
-POST   /api/mcp                                   MCP JSON-RPC endpoint (9 tools, resources, prompts)
+POST   /mcp                                       MCP JSON-RPC endpoint (11 tools, resources, prompts, optional x402)
+POST   /api/weigh                                 weigh a statement or question against chosen traditions
+POST   /api/license/claim                         self-serve API key claim for Square subscriptions
+GET    /api/traffic                               aggregate anonymized daily API & MCP call counts
 
 POST   /api/search                                unified Search v2 (FTS + Concept Bridge + Brain + silence verdict)
 GET    /api/search/suggest?q=                     autocomplete
@@ -211,7 +221,10 @@ GET    /api/texts                                 corpus summary, books & chapte
 GET    /api/tts?text=&lang=                       cached text-to-speech audio
 
 GET    /og/ask?q=                                 dynamic 9-tradition verdict OpenGraph PNG card (web)
+GET    /og/weigh?q=                               dynamic statement-weighing OpenGraph PNG card (web)
 GET    /og/passage?key=                           dynamic passage citation OpenGraph PNG card (web)
+GET    /og/compare?keys=                          dynamic comparison OpenGraph PNG card (web)
+GET    /og/story?key=                             vertical story card PNG (web)
 ```
 
 ---
@@ -222,7 +235,7 @@ GET    /og/passage?key=                           dynamic passage citation OpenG
 npm run dev                     # web + api with file watching
 npm run build:shared            # compile @ilm/shared to dist/
 npm run typecheck               # tsc --noEmit across shared, api, web
-npm test                        # vitest across api (50 test files) & web (33 test files)
+npm test                        # vitest across api (57 test files) & web (35 test files)
 npm run build                   # full production build (shared -> api -> web)
 npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 ```
@@ -242,9 +255,9 @@ npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 
 ## Support & Licensing
 
-- **Keep Ilm Free & Ad-Free:** Ilm has no ads, no accounts, and no investors. Support server hosting via [ilm-web.fly.dev/en/support](https://ilm-web.fly.dev/en/support) or GitHub Sponsors (`jweezy119`).
+- **Keep Ilm Free & Ad-Free:** Ilm has no ads, no accounts, and no investors. Support server hosting via [ilm.pabandi.com/en/support](https://ilm.pabandi.com/en/support) or GitHub Sponsors (`jweezy119`).
 - **License:** Source code is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE)**. Underlying scripture texts and translations retain their original respective licenses (Public Domain, Creative Commons, Sefaria, etc.).
-- **Commercial / Institutional Licensing:** Organizations wishing to embed Ilm's comparison engine or API in closed-source products, or sponsor custom classroom/syllabus hosting, can reach out via [ilm-web.fly.dev/en/contact](https://ilm-web.fly.dev/en/contact).
+- **Commercial / Institutional Licensing & Developer API:** Organizations wishing to embed Ilm's comparison engine or API in closed-source products, subscribe to a Developer API key, or sponsor custom classroom/syllabus hosting can visit [ilm.pabandi.com/en/pricing](https://ilm.pabandi.com/en/pricing) or [ilm.pabandi.com/en/contact](https://ilm.pabandi.com/en/contact).
 
 ### Acknowledgments
 Scripture texts and reference dictionaries come from [api.quran.com](https://api.quran.com), [thiagobodruk/bible](https://github.com/thiagobodruk/bible), [Sefaria](https://www.sefaria.org), public-domain translations of the Bhagavad Gita, Dhammapada, and Tao Te Ching, and [Wiktionary](https://en.wiktionary.org). Non-autoregressive System-1 decision models are powered by [Laya (`@receptron/laya`)](https://github.com/receptron/laya) and [TypeSafe](https://typesafe.ai).

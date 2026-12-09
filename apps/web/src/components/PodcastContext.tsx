@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import type { TextId } from '@ilm/shared';
 
 export interface SpeechSegment {
@@ -63,7 +63,9 @@ export function PodcastProvider({ children }: { children: React.ReactNode }) {
   const [prevChapterUrl, setPrevChapterUrl] = useState<string | null>(null);
 
   const queueIdRef = useRef<string | null>(null);
-  queueIdRef.current = queueId;
+  useEffect(() => {
+    queueIdRef.current = queueId;
+  }, [queueId]);
 
   const playQueue = useCallback(
     (newSegments: SpeechSegment[], newTextId: TextId, options?: PlayQueueOptions | number) => {

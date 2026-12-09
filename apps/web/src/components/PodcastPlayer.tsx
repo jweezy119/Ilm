@@ -170,18 +170,20 @@ export function PodcastPlayer({
   const hasNextRef = useRef(Boolean(hasNext));
   const onNextChapterRef = useRef(onNextChapter);
 
-  segmentsRef.current = segments;
-  currentIndexRef.current = currentIndex;
-  playingRef.current = playing;
-  rateRef.current = rate;
-  volumeRef.current = muted ? 0 : volume;
-  loopModeRef.current = loopMode;
-  autoPlayNextRef.current = autoPlayNext;
-  reciterIdRef.current = reciterId;
-  includeEnglishRef.current = includeEnglish;
-  englishOnlyRef.current = englishOnlyMode;
-  hasNextRef.current = Boolean(hasNext);
-  onNextChapterRef.current = onNextChapter;
+  useEffect(() => {
+    segmentsRef.current = segments;
+    currentIndexRef.current = currentIndex;
+    playingRef.current = playing;
+    rateRef.current = rate;
+    volumeRef.current = muted ? 0 : volume;
+    loopModeRef.current = loopMode;
+    autoPlayNextRef.current = autoPlayNext;
+    reciterIdRef.current = reciterId;
+    includeEnglishRef.current = includeEnglish;
+    englishOnlyRef.current = englishOnlyMode;
+    hasNextRef.current = Boolean(hasNext);
+    onNextChapterRef.current = onNextChapter;
+  });
 
   // Persist user preferences.
   useEffect(() => {

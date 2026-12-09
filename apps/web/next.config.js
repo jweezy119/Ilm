@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const createNextIntlPlugin = require('next-intl/plugin');
 
 /** @type {import('next').NextConfig} */

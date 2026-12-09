@@ -8,6 +8,7 @@ import type { LicenseInfo } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
 import { scholarUrl, apiTierUrl, studyPackUrl } from '@/lib/support';
+import { contactAddress } from '@/lib/contact';
 import { ClaimKeyForm } from '@/components/ClaimKeyForm';
 
 export function PricingClient() {
@@ -21,6 +22,7 @@ export function PricingClient() {
   const scholarCheckout = scholarUrl();
   const apiCheckout = apiTierUrl();
   const packCheckout = studyPackUrl();
+  const contact = contactAddress();
 
   // Square redirects here with ?purchased=1 after checkout. Read it after
   // mount so the page stays statically renderable.
@@ -73,8 +75,13 @@ export function PricingClient() {
 
       {justPurchased ? (
         <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
-          {t('purchased')}{' '}
-          <a href="mailto:jay@pabandi.com" className="underline underline-offset-4">jay@pabandi.com</a>.
+          {t('purchased')}
+          {contact ? (
+            <>
+              {' '}
+              <a href={`mailto:${contact}`} className="underline underline-offset-4">{contact}</a>.
+            </>
+          ) : null}
         </div>
       ) : null}
 

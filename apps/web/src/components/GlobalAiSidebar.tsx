@@ -104,6 +104,8 @@ export function GlobalAiSidebar() {
     }
   }
 
+  const topCompareKeys = useMemo(() => pickTopCrossExamineKeys(result, 8), [result]);
+
   if (!isOpen) {
     return (
       <button
@@ -123,7 +125,6 @@ export function GlobalAiSidebar() {
   }
 
   const hasResult = Boolean(result && Object.values(result.resultsByCorpus).some((c) => c.passages.length));
-  const topCompareKeys = useMemo(() => pickTopCrossExamineKeys(result, 8), [result]);
 
   return (
     <>
