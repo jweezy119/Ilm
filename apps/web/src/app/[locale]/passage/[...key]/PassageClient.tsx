@@ -79,16 +79,17 @@ const DIMENSION_HELP: Record<string, string> = {
   theological: 'Theological alignment — a subset of thematic resonance',
 };
 
-export default function PassagePage() {
+export default function PassagePage({ initialPassage = null }: { initialPassage?: Passage | null }) {
   const params = useParams<{ key: string[] }>();
   const passageKey = (params?.key ?? []).map(decodeURIComponent).join(':');
+  const hasMatchingInitial = Boolean(initialPassage && initialPassage.passageKey === passageKey);
 
-  const [passage, setPassage] = useState<Passage | null>(null);
+  const [passage, setPassage] = useState<Passage | null>(hasMatchingInitial ? initialPassage : null);
   const copyLabel = useTranslations('library')('takeWithYou');
   const speechT = useTranslations('speech');
   const translation = useTranslationChoice(passage);
   const readingScale = useReadingScale();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasMatchingInitial);
   const [error, setError] = useState<string | null>(null);
   const { queueId: activeQueueId, isPlaying: playerIsPlaying, playQueue, togglePlayback, setNavigationUrls } = usePodcast();
   const passageQueueId = passage ? `passage:${passage.passageKey}:${translation.active.name}` : null;
@@ -97,6 +98,12 @@ export default function PassagePage() {
 
   useEffect(() => {
     if (!passageKey) return;
+    if (initialPassage && initialPassage.passageKey === passageKey) {
+      setPassage(initialPassage);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
 
     setLoading(true);
@@ -119,7 +126,7 @@ export default function PassagePage() {
     return () => {
       cancelled = true;
     };
-  }, [passageKey]);
+  }, [passageKey, initialPassage]);
 
   if (loading) {
     return (

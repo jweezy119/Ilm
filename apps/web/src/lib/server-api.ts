@@ -5,7 +5,16 @@
  * metadata generation never stalls page paint or breaks static builds.
  */
 
-import type { CrossExaminationResponse, Passage, SearchResponse, WeighResponse } from '@ilm/shared';
+import { cache } from 'react';
+import type {
+  CrossExaminationResponse,
+  Figure,
+  Passage,
+  SearchResponse,
+  ThemeComparison,
+  Topic,
+  WeighResponse,
+} from '@ilm/shared';
 
 const INTERNAL_API = (process.env.NEXT_INTERNAL_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 const SSR_TIMEOUT_MS = 1500;
@@ -24,10 +33,29 @@ async function fetchJson<T>(path: string): Promise<T | null> {
   }
 }
 
-export async function fetchPassageForMeta(passageKey: string): Promise<Passage | null> {
+export const fetchPassageForMeta = cache(async (passageKey: string): Promise<Passage | null> => {
   if (!passageKey) return null;
   return fetchJson<Passage>(`/api/passages/by-key/${encodeURIComponent(passageKey)}`);
-}
+});
+
+export const fetchFigureForMeta = cache(async (slug: string): Promise<Figure | null> => {
+  if (!slug) return null;
+  return fetchJson<Figure>(`/api/figures/${encodeURIComponent(slug)}`);
+});
+
+export const fetchTopicsForMeta = cache(async (): Promise<Topic[] | null> => {
+  const data = await fetchJson<{ topics?: Topic[] }>('/api/topics');
+  return Array.isArray(data?.topics) ? data.topics : null;
+});
+
+export const fetchThemeComparisonForMeta = cache(
+  async (theme: string, bar = 0.2): Promise<ThemeComparison | null> => {
+    if (!theme) return null;
+    return fetchJson<ThemeComparison>(
+      `/api/themes/${encodeURIComponent(theme)}/compare?bar=${bar}`
+    );
+  }
+);
 
 export async function fetchCrossExamineForMeta(query: string): Promise<CrossExaminationResponse | null> {
   const q = query.trim();

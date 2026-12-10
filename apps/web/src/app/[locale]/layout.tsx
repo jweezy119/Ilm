@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Providers } from '@/components/Providers';
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import { routing, isRtl } from '@/i18n/routing';
+import { buildWebsiteJsonLd, getSiteOrigin, serializeJsonLd } from '@/lib/json-ld';
 import '../globals.css';
 
 const inter = Inter({
@@ -134,6 +135,12 @@ export default async function LocaleLayout({
       className={fontVariables}
     >
       <body className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(buildWebsiteJsonLd(getSiteOrigin(), locale)),
+          }}
+        />
         {/* Picks up the reader's locale from the <html> tag; without it every
             client component would assume English. */}
         <NextIntlClientProvider>
