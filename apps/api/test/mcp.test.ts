@@ -70,7 +70,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
   it('lists static ilm:// resources and URI templates', async () => {
     const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
     const resources = (listRes?.result as { resources: typeof MCP_RESOURCES }).resources;
-    expect(resources.map((r) => r.uri)).toEqual(['ilm://corpora', 'ilm://brain/stats', 'ilm://figures']);
+    expect(resources.map((r) => r.uri)).toEqual(['ilm://corpora', 'ilm://brain/stats', 'ilm://figures', 'ilm://skill']);
 
     const tmplRes = await handleMcpRequest({ jsonrpc: '2.0', id: 11, method: 'resources/templates/list' });
     const templates = (tmplRes?.result as { resourceTemplates: typeof MCP_RESOURCE_TEMPLATES }).resourceTemplates;
@@ -81,7 +81,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     ]);
   });
 
-  it('lists and renders all 4 scholarly prompts', async () => {
+  it('lists and renders all 5 scholarly prompts', async () => {
     const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 20, method: 'prompts/list' });
     const prompts = (listRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
     expect(prompts.map((p) => p.name)).toEqual([
@@ -89,7 +89,18 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
       'verify_scripture_claims',
       'trace_semitic_root',
       'compare_shared_figure',
+      'weigh_claim',
     ]);
+
+    const weighed = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 23,
+      method: 'prompts/get',
+      params: { name: 'weigh_claim', arguments: { claim: 'Forgiving enemies is required', traditions: 'quran,nt' } },
+    });
+    const weighText = (weighed?.result as { messages: Array<{ content: { text: string } }> }).messages[0].content.text;
+    expect(weighText).toContain('ilm_weigh');
+    expect(weighText).toContain('"quran", "nt"');
 
     const rendered = await handleMcpRequest({
       jsonrpc: '2.0',
@@ -140,9 +151,24 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(card.zeroProse).toBe(true);
     expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
     expect(card.capabilities.tools).toHaveLength(11);
-    expect(card.capabilities.prompts).toHaveLength(4);
+    expect(card.capabilities.prompts).toHaveLength(5);
+    expect(card.capabilities.resources).toContain('ilm://skill');
     expect(card.description).toContain('9 sacred traditions');
     expect(card.authentication.schemes).toContain('x402');
+  });
+
+  it('serves the ilm://skill markdown resource over resources/read', async () => {
+    const res = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 30,
+      method: 'resources/read',
+      params: { uri: 'ilm://skill' },
+    });
+    const contents = (res?.result as { contents?: Array<{ mimeType: string; text: string }> })?.contents ?? [];
+    expect(contents).toHaveLength(1);
+    expect(contents[0]?.mimeType).toBe('text/markdown');
+    expect(contents[0]?.text).toContain('ilm_verify_citation');
+    expect(contents[0]?.text).toContain('9 traditions');
   });
 
   it('builds canonical clickable passage URLs and exposes excludeKeys pagination on ilm_search_passages', () => {

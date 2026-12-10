@@ -197,9 +197,9 @@ export default function PassagePage() {
             {passage.originalText ? (
               <section className="mb-5">
                 <h2 className="mb-1 text-xs uppercase tracking-wide text-ink-500">Original ({passage.metadata.language})</h2>
-                {/* Tap any word for its dictionary entries. Only offered for the
-                    scripts a lexicon here covers — Hebrew and Aramaic — so a Quranic
-                    or Greek word is not given a button that can only come back empty. */}
+                {/* Tap any word for its published dictionary entries. Only offered for
+                    scripts covered by LEXICON_LANGUAGES so unsupported scripts do not
+                    render dead lookup buttons. */}
                 {LEXICON_LANGUAGES.has(passage.metadata.language) ? (
                   <LookupableText
                     text={passage.originalText}

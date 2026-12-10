@@ -6,13 +6,15 @@ import { Link } from '@/i18n/navigation';
 import type { LexiconLookup, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
+import { tokenizeLookupableText } from '@/lib/lexicon-tokens';
 import { useDisclosurePanel } from '@/lib/useDisclosurePanel';
 
 /**
  * Scripts a lexicon in this library covers: Hebrew/Aramaic (Sefaria),
- * Arabic & Greek (Wiktionary), and English (Wiktionary + KJV classical senses).
+ * Arabic, Greek, Sanskrit & Classical Chinese (Wiktionary), and English
+ * (Wiktionary + KJV classical senses).
  */
-export const LEXICON_LANGUAGES = new Set(['hebrew', 'aramaic', 'arabic', 'greek', 'english']);
+export const LEXICON_LANGUAGES = new Set(['hebrew', 'aramaic', 'arabic', 'greek', 'sanskrit', 'chinese', 'english']);
 
 /**
  * Text with each word tappable for published dictionary entries.
@@ -35,32 +37,33 @@ export function LookupableText({
   // except the close button, and focus was left stranded in the document.
   const { panel: word, panelId, open: setWord, close, isOpen } = useDisclosurePanel<string>();
 
-  const words = text.split(/(\s+)/);
+  const tokens = tokenizeLookupableText(text);
 
   return (
     <>
       <p dir={dir} className={className}>
-        {words.map((chunk, i) =>
-          // Whitespace between words, kept as-is so the text still wraps and
-          // justifies the way the script expects.
-          chunk.trim() === '' ? (
-            <span key={i}>{chunk}</span>
+        {tokens.map((token, i) =>
+          // Whitespace and non-word punctuation (e.g. CJK punctuation, Devanagari
+          // dandas/numerals) stay plain so the text wraps naturally and every button
+          // resolves to a real dictionary headword.
+          !token.clickable ? (
+            <span key={i}>{token.text}</span>
           ) : (
             <button
               key={i}
               type="button"
-              onClick={(e) => (isOpen(chunk) ? close() : setWord(chunk, e.currentTarget))}
-              aria-expanded={isOpen(chunk)}
-              aria-controls={isOpen(chunk) ? panelId : undefined}
+              onClick={(e) => (isOpen(token.text) ? close() : setWord(token.text, e.currentTarget))}
+              aria-expanded={isOpen(token.text)}
+              aria-controls={isOpen(token.text) ? panelId : undefined}
               className={cn(
                 'rounded px-0.5 text-left hover:bg-ink-100 focus:bg-ink-100 dark:hover:bg-ink-800 dark:focus:bg-ink-800',
                 subtle
                   ? 'hover:underline hover:decoration-dotted hover:underline-offset-4'
                   : 'underline decoration-dotted underline-offset-4'
               )}
-              title={`Look up ${chunk}`}
+              title={`Look up ${token.text}`}
             >
-              {chunk}
+              {token.text}
             </button>
           )
         )}

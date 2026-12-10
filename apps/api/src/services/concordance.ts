@@ -10,8 +10,11 @@
  */
 
 import type { TextId } from '@ilm/shared';
+import { prisma } from '../lib/db';
 import { searchIndex } from '../search/engine';
 import { getPassagesByKeys } from './passage';
+
+const CJK_CHAR = /[\u4E00-\u9FFF]/;
 
 export interface ConcordanceSample {
   passageKey: string;
@@ -35,16 +38,66 @@ export function cleanConcordanceWord(raw: string): string {
     .trim();
 }
 
+export function minConcordanceLength(word: string): number {
+  // Classical Chinese words (e.g. 道, 德) are commonly single CJK characters.
+  return CJK_CHAR.test(word) ? 1 : 2;
+}
+
 export async function getWordConcordance(
   rawWord: string,
   sampleLimit = 6
 ): Promise<WordConcordance> {
   const word = cleanConcordanceWord(rawWord);
-  if (!word || word.length < 2) {
+  if (!word || word.length < minConcordanceLength(word)) {
     return { word, totalOccurrences: 0, countsByCorpus: [], samples: [] };
   }
 
   const clampedLimit = Math.min(12, Math.max(1, sampleLimit));
+
+  // Postgres 'simple' tsvector does not segment unspaced Classical Chinese clauses,
+  // so single-character or compound CJK lookups query the Chinese corpus directly.
+  if (CJK_CHAR.test(word)) {
+    const matches = await prisma.passage.findMany({
+      where: {
+        language: 'chinese',
+        originalText: { contains: word },
+      },
+      orderBy: { verseOrder: 'asc' },
+      select: {
+        passageKey: true,
+        textId: true,
+        bookSlug: true,
+        chapterNum: true,
+        verseNum: true,
+        originalText: true,
+        primaryTranslation: true,
+      },
+    });
+    if (matches.length === 0) {
+      return { word, totalOccurrences: 0, countsByCorpus: [], samples: [] };
+    }
+    const byCorpus = new Map<string, number>();
+    for (const row of matches) {
+      byCorpus.set(row.textId, (byCorpus.get(row.textId) ?? 0) + 1);
+    }
+    const countsByCorpus = [...byCorpus.entries()]
+      .map(([textId, count]) => ({ textId, count }))
+      .sort((a, b) => b.count - a.count);
+    const samples: ConcordanceSample[] = matches.slice(0, clampedLimit).map((row) => ({
+      passageKey: row.passageKey,
+      textId: row.textId as TextId,
+      reference: `${row.bookSlug} ${row.chapterNum}:${row.verseNum}`,
+      originalText: row.originalText,
+      translation: row.primaryTranslation,
+    }));
+    return {
+      word,
+      totalOccurrences: matches.length,
+      countsByCorpus,
+      samples,
+    };
+  }
+
   // Examine a wide window so corpus counts reflect real distribution.
   const res = await searchIndex({ term: word, limit: 250, offset: 0 });
   if (!res.hits.length) {

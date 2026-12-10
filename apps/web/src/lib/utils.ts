@@ -74,6 +74,9 @@ export function getScriptFont(language: string): string {
       return 'font-[family-name:var(--font-hebrew)] text-xl leading-loose';
     case 'greek':
       return 'font-[family-name:var(--font-greek)] text-xl leading-loose';
+    case 'sanskrit':
+    case 'chinese':
+      return 'text-lg leading-loose';
     default:
       return 'text-base leading-relaxed';
   }

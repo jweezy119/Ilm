@@ -10,6 +10,20 @@ import { getBrainStats } from '../brain';
 import { getFigure, listFigures } from '../figures';
 import { lookupWord } from '../lexicon';
 import { boundedString, safeDecodeParam } from '../../lib/security';
+import { passageWebUrl } from './tools';
+
+const ILM_SKILL_MARKDOWN = `# Ilm Scripture Research Skill
+
+Use Ilm's hosted MCP server (47,669 primary-source passages across 9 traditions: Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching) with zero generated commentary.
+
+## Grounding Rules
+1. Never quote scripture from memory — call \`ilm_verify_citation\` or \`ilm_get_passage\` first.
+2. Check ±2 verses of surrounding context via \`ilm_get_chapter_context\` before relying on a single verse.
+3. Preserve canonical \`passageKey\` (e.g. \`quran:2:1:255\`, \`nt:John:3:16\`, \`gita:bhagavad-gita:2:47\`), clickable \`url\`, and provenance (\`jev | laya | local | derived\`).
+4. When a corpus verdict is \`unaddressed\`, report that silence honestly instead of forcing a weak match.
+5. Pass already-read keys in \`excludeKeys\` on \`ilm_search_passages\` to dig deeper without duplicates.
+6. Use \`ilm_weigh\` to weigh a claim per tradition with closed-set stances (\`supports | contradicts | qualifies | unrelated\`).
+`;
 
 export interface McpResourceDefinition {
   uri: string;
@@ -30,7 +44,7 @@ export const MCP_RESOURCES: McpResourceDefinition[] = [
     uri: 'ilm://corpora',
     name: 'Ilm Sacred Text Corpora Catalog',
     description:
-      'Live verse counts, scripts, and canonical passageKey grammar across Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, and Enoch.',
+      'Live verse counts, scripts, and canonical passageKey grammar across 9 sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching).',
     mimeType: 'application/json',
   },
   {
@@ -47,6 +61,13 @@ export const MCP_RESOURCES: McpResourceDefinition[] = [
       'Directory of all 11 tracked figures across Arabic, Hebrew, and Greek corpora with corpus mention counts.',
     mimeType: 'application/json',
   },
+  {
+    uri: 'ilm://skill',
+    name: 'Ilm Zero-Hallucination Agent Research Skill',
+    description:
+      'Concise Markdown grounding instructions for AI agents using Ilm MCP tools (citation verification, context checks, silence honesty, and clickable source links).',
+    mimeType: 'text/markdown',
+  },
 ];
 
 export const MCP_RESOURCE_TEMPLATES: McpResourceTemplateDefinition[] = [
@@ -54,7 +75,7 @@ export const MCP_RESOURCE_TEMPLATES: McpResourceTemplateDefinition[] = [
     uriTemplate: 'ilm://passage/{passageKey}',
     name: 'Verbatim Sacred Passage',
     description:
-      'Read any of the 46,464 primary-source passages directly by canonical key (e.g. ilm://passage/quran:2:1:255 or ilm://passage/nt:John:3:16).',
+      'Read any of the 47,669 primary-source passages directly by canonical key (e.g. ilm://passage/quran:2:1:255, ilm://passage/nt:John:3:16, or ilm://passage/gita:bhagavad-gita:2:47).',
     mimeType: 'application/json',
   },
   {
@@ -105,12 +126,24 @@ export async function readResource(uri: string) {
     return jsonContent(cleanUri, { figures: await listFigures() });
   }
 
+  if (cleanUri === 'ilm://skill') {
+    return {
+      contents: [
+        {
+          uri: cleanUri,
+          mimeType: 'text/markdown',
+          text: ILM_SKILL_MARKDOWN,
+        },
+      ],
+    };
+  }
+
   if (cleanUri.startsWith('ilm://passage/')) {
     const rawKey = boundedString(safeDecodeParam(cleanUri.slice('ilm://passage/'.length)), 200);
     if (!rawKey) return null;
     const passage = (await getPassageByKey(rawKey)) ?? (await resolvePassage(rawKey));
     if (!passage) return null;
-    return jsonContent(cleanUri, passage);
+    return jsonContent(cleanUri, { ...passage, url: passageWebUrl(passage.passageKey) });
   }
 
   if (cleanUri.startsWith('ilm://figure/')) {

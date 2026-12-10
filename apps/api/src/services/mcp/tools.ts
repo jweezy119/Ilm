@@ -491,7 +491,12 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
       const claimedQuote = typeof args.claimedQuote === 'string' ? args.claimedQuote.slice(0, 5000) : undefined;
       const verified = await verifyCitation(citation, claimedQuote);
       const record = verified as unknown as Record<string, unknown>;
-      const matchedKey = typeof record.passageKey === 'string' ? record.passageKey : null;
+      const matchedKey =
+        typeof record.resolvedPassageKey === 'string'
+          ? record.resolvedPassageKey
+          : typeof record.passageKey === 'string'
+            ? record.passageKey
+            : null;
       return toolResult(matchedKey ? { ...record, url: passageWebUrl(matchedKey) } : record);
     }
 

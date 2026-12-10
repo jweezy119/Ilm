@@ -1224,7 +1224,7 @@ export const LexiconLookupSchema = z.object({
   /** The word as looked up, with pointing/diacritics stripped. */
   word: z.string(),
   /** Detected script / language for the lookup. */
-  language: z.enum(['hebrew', 'aramaic', 'arabic', 'greek', 'english']).optional(),
+  language: z.enum(['hebrew', 'aramaic', 'arabic', 'greek', 'sanskrit', 'chinese', 'english']).optional(),
   entries: z.array(LexiconEntrySchema),
   /** Attested Semitic cognate roots when looking up Arabic or Hebrew/Aramaic. */
   cognates: z.array(SemiticCognateSchema).optional(),

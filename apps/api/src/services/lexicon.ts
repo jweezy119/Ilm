@@ -1,10 +1,12 @@
 /**
- * Multi-language Lexicon Lookup (Hebrew/Aramaic, Arabic, Greek, and English).
+ * Multi-language Lexicon Lookup (Hebrew/Aramaic, Arabic, Greek, Sanskrit,
+ * Classical Chinese, and English).
  *
  * Tapping a word in a passage returns entries from published reference
  * dictionaries — Sefaria (BDB, Jastrow, Klein, Strong's) for Hebrew/Aramaic,
- * Wiktionary / Free Dictionary API for English, Arabic, and Greek, plus 0ms
- * bundled KJV/classical English notes and Semitic cognate root bridges.
+ * Wiktionary / Free Dictionary API for English, Arabic, Greek, Sanskrit, and
+ * Classical Chinese, plus 0ms bundled KJV/classical English notes and Semitic
+ * cognate root bridges.
  *
  * Strictly reference data, never generated prose.
  *
@@ -30,7 +32,7 @@ const UPSTREAM_TIMEOUT_MS = Number(process.env.LEXICON_TIMEOUT_MS ?? 3000);
 const MAX_ENTRIES = 8;
 const MAX_SENSE_CHARS = 400;
 
-export type LexiconScript = 'hebrew' | 'arabic' | 'greek' | 'english';
+export type LexiconScript = 'hebrew' | 'arabic' | 'greek' | 'sanskrit' | 'chinese' | 'english';
 
 export interface LexiconSense {
   definition: string;
@@ -74,6 +76,8 @@ const HEBREW_LETTERS = /[\u05D0-\u05EA]/;
 const ARABIC_LETTERS = /[\u0600-\u06FF]/;
 const ARABIC_MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 const GREEK_LETTERS = /[\u0370-\u03FF\u1F00-\u1FFF]/;
+const DEVANAGARI_LETTERS = /[\u0900-\u097F]/;
+const CJK_LETTERS = /[\u4E00-\u9FFF]/;
 const LATIN_LETTERS = /[A-Za-z]/;
 
 export function normalizeHebrewWord(word: string): string {
@@ -92,6 +96,15 @@ export function normalizeGreekWord(word: string): string {
     .replace(/[^\u0370-\u03FF\u1F00-\u1FFF]/g, '')
     .toLowerCase()
     .trim();
+}
+
+export function normalizeSanskritWord(word: string): string {
+  // Strip danda punctuation (। ॥) and Devanagari digits (०-९), keeping letters + combining marks.
+  return word.replace(/[\u0964-\u096F]/g, '').replace(/[^\u0900-\u097F]/g, '').trim();
+}
+
+export function normalizeChineseWord(word: string): string {
+  return word.replace(/[^\u4E00-\u9FFF]/g, '').trim();
 }
 
 export function normalizeEnglishWord(word: string): string {
@@ -113,6 +126,8 @@ export function detectLexiconScript(word: string): LexiconScript | null {
   if (HEBREW_LETTERS.test(word)) return 'hebrew';
   if (ARABIC_LETTERS.test(word)) return 'arabic';
   if (GREEK_LETTERS.test(word)) return 'greek';
+  if (DEVANAGARI_LETTERS.test(word)) return 'sanskrit';
+  if (CJK_LETTERS.test(word)) return 'chinese';
   if (LATIN_LETTERS.test(word)) return 'english';
   return null;
 }
@@ -125,6 +140,10 @@ export function normalizeLexiconWord(rawWord: string, script: LexiconScript): st
       return normalizeArabicWord(rawWord);
     case 'greek':
       return normalizeGreekWord(rawWord);
+    case 'sanskrit':
+      return normalizeSanskritWord(rawWord);
+    case 'chinese':
+      return normalizeChineseWord(rawWord);
     case 'english':
       return normalizeEnglishWord(rawWord);
   }
@@ -256,7 +275,7 @@ interface RawWiktionaryBlock {
 async function fetchWiktionaryByLang(
   word: string,
   langCodes: string[],
-  language: 'arabic' | 'greek',
+  language: 'arabic' | 'greek' | 'sanskrit' | 'chinese',
   lexiconName: string
 ): Promise<LexiconEntry[]> {
   try {
@@ -352,7 +371,7 @@ function rowToEntry(row: {
 }
 
 /**
- * Look up a word in Hebrew/Aramaic, Arabic, Greek, or English.
+ * Look up a word in Hebrew/Aramaic, Arabic, Greek, Sanskrit, Classical Chinese, or English.
  * Checks in-process LRU (<1ms) -> Postgres (<5ms) -> upstream published dictionary.
  */
 export async function lookupWord(rawWord: string): Promise<LexiconLookup> {
@@ -362,7 +381,9 @@ export async function lookupWord(rawWord: string): Promise<LexiconLookup> {
   }
 
   const word = normalizeLexiconWord(rawWord, script);
-  if (word.length < 2) {
+  // Classical Chinese words (e.g. 道, 德) are commonly single CJK characters.
+  const minLength = script === 'chinese' ? 1 : 2;
+  if (word.length < minLength) {
     return { word, language: script, entries: [], cached: true, notFound: true };
   }
 
@@ -421,6 +442,10 @@ export async function lookupWord(rawWord: string): Promise<LexiconLookup> {
     fetched = await fetchWiktionaryByLang(word, ['ar'], 'arabic', 'Wiktionary (Arabic)');
   } else if (script === 'greek') {
     fetched = await fetchWiktionaryByLang(word, ['grc', 'el'], 'greek', 'Wiktionary (Greek)');
+  } else if (script === 'sanskrit') {
+    fetched = await fetchWiktionaryByLang(word, ['sa', 'hi'], 'sanskrit', 'Wiktionary (Sanskrit)');
+  } else if (script === 'chinese') {
+    fetched = await fetchWiktionaryByLang(word, ['zh'], 'chinese', 'Wiktionary (Classical Chinese)');
   }
 
   if (fetched.length === 0) {

@@ -21,7 +21,7 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
   {
     name: 'cross_examine_topic',
     description:
-      'Cross-examine one question across all six sacred corpora (Quran, Torah, Talmud, Old Testament, New Testament, Enoch), explicitly reporting silence verdicts and quoting verbatim primary texts.',
+      'Cross-examine one question across all 9 sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching), explicitly reporting silence verdicts, clickable Ilm URLs, and verbatim primary texts.',
     arguments: [
       {
         name: 'topic',
@@ -66,6 +66,23 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
       },
     ],
   },
+  {
+    name: 'weigh_claim',
+    description:
+      'Weigh a statement or question against chosen sacred traditions using ilm_weigh, reporting closed-set stances (supports, contradicts, qualifies, unrelated), clickable Ilm URLs, and honest silence when a tradition is unaddressed.',
+    arguments: [
+      {
+        name: 'claim',
+        description: 'Statement or question to weigh (e.g. "Forgiving enemies is required")',
+        required: true,
+      },
+      {
+        name: 'traditions',
+        description: 'Optional comma-separated tradition IDs (e.g. "quran,nt,gita,dhammapada")',
+        required: false,
+      },
+    ],
+  },
 ];
 
 export function renderPrompt(
@@ -77,7 +94,7 @@ export function renderPrompt(
       const topic = String(args.topic ?? '').trim();
       if (!topic) return null;
       return {
-        description: `Cross-examine "${topic}" across all six sacred corpora`,
+        description: `Cross-examine "${topic}" across all 9 sacred traditions`,
         messages: [
           {
             role: 'user',
@@ -85,10 +102,10 @@ export function renderPrompt(
               type: 'text',
               text: [
                 `Use the \`ilm_cross_examine_corpora\` tool with query="${topic}".`,
-                'For each corpus:',
+                'For each tradition:',
                 '1. Report its explicit verdict (`addressed`, `partial`, `unaddressed`, or `unknown`) and provenance source.',
-                '2. If a corpus is `unaddressed`, state that honestly — do NOT fabricate or force a match.',
-                '3. Quote only verbatim passages returned by Ilm with their canonical passageKey (e.g. `quran:2:1:255`, `nt:Matthew:5:44`).',
+                '2. If a tradition is `unaddressed`, state that honestly — do NOT fabricate or force a match.',
+                '3. Quote only verbatim passages returned by Ilm with their canonical passageKey (e.g. `quran:2:1:255`, `nt:Matthew:5:44`, `gita:bhagavad-gita:2:47`) and clickable `url`.',
                 '4. If a verse needs surrounding context to avoid cherry-picking, call `ilm_get_chapter_context` before quoting.',
                 '5. Do not invent theological commentary or take a doctrinal stance; let the primary texts stand side by side.',
               ].join('\n'),
@@ -162,6 +179,37 @@ export function renderPrompt(
                 '2. Report the original-script surface forms in each corpus, the primary-source basis citations, and any homograph exclusion notes (e.g. Joshua son of Jozadak vs. Jesus of Nazareth).',
                 '3. Keep `attesting` and `polemical` mentions clearly separated.',
                 '4. Optionally call `ilm_compare_passages` on 2–4 representative passages from different corpora to show verbatim alignments.',
+              ].join('\n'),
+            },
+          },
+        ],
+      };
+    }
+
+    case 'weigh_claim': {
+      const claim = String(args.claim ?? '').trim();
+      if (!claim) return null;
+      const rawTraditions = String(args.traditions ?? '').trim();
+      const textsClause = rawTraditions
+        ? ` and texts=[${rawTraditions
+            .split(',')
+            .map((t) => `"${t.trim()}"`)
+            .filter((t) => t !== '""')
+            .join(', ')}]`
+        : '';
+      return {
+        description: `Weigh "${claim}" across sacred traditions`,
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `1. Call \`ilm_weigh\` with input="${claim}"${textsClause}.`,
+                '2. For each tradition, report its verdict and per-passage closed-set stance (`supports`, `contradicts`, `qualifies`, or `unrelated`) with explicit provenance.',
+                '3. Quote only verbatim passages returned by Ilm with their canonical `passageKey` and clickable `url`.',
+                '4. If a tradition is `unaddressed`, state that silence plainly rather than forcing a match.',
+                '5. Call `ilm_get_chapter_context` on any pivotal verse before citing it.',
               ].join('\n'),
             },
           },

@@ -3,12 +3,15 @@ import {
   detectLexiconScript,
   isLexiconCandidate,
   normalizeArabicWord,
+  normalizeChineseWord,
   normalizeEnglishWord,
   normalizeGreekWord,
   normalizeHebrewWord,
+  normalizeSanskritWord,
 } from '../src/services/lexicon';
 import { lookupArchaicEnglish } from '../src/services/english-archaic';
 import { findSemiticCognates } from '../src/services/cognates';
+import { cleanConcordanceWord, minConcordanceLength } from '../src/services/concordance';
 import { fold } from '../src/lib/script-normalize';
 
 describe('normalizeHebrewWord', () => {
@@ -57,18 +60,30 @@ describe('isLexiconCandidate', () => {
 });
 
 describe('multi-script lexicon helpers', () => {
-  it('detects Hebrew, Arabic, Greek, and English scripts', () => {
+  it('detects Hebrew, Arabic, Greek, Sanskrit, Chinese, and English scripts', () => {
     expect(detectLexiconScript('חֶסֶד')).toBe('hebrew');
     expect(detectLexiconScript('رَحْمَة')).toBe('arabic');
     expect(detectLexiconScript('λόγος')).toBe('greek');
+    expect(detectLexiconScript('धर्मः।')).toBe('sanskrit');
+    expect(detectLexiconScript('道。')).toBe('chinese');
     expect(detectLexiconScript('mercy,')).toBe('english');
     expect(detectLexiconScript('1234')).toBeNull();
   });
 
-  it('normalizes Arabic, Greek, and English tokens cleanly', () => {
+  it('normalizes Arabic, Greek, Sanskrit, Chinese, and English tokens cleanly', () => {
     expect(normalizeArabicWord('بِسْمِ')).toBe('بسم');
     expect(normalizeGreekWord('Λόγος,')).toBe('λόγος');
+    expect(normalizeSanskritWord('धर्मः॥')).toBe('धर्मः');
+    expect(normalizeSanskritWord('धर्मः॥१-१॥')).toBe('धर्मः');
+    expect(normalizeChineseWord('「道」')).toBe('道');
     expect(normalizeEnglishWord('"Charity\'s."')).toBe('charity');
+  });
+
+  it('allows single-character CJK tokens in concordance while keeping min length 2 for other scripts', () => {
+    expect(cleanConcordanceWord('「道」')).toBe('道');
+    expect(minConcordanceLength('道')).toBe(1);
+    expect(minConcordanceLength('a')).toBe(2);
+    expect(minConcordanceLength('धर्म')).toBe(2);
   });
 
   it('resolves bundled archaic KJV senses in 0ms', () => {
