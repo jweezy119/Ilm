@@ -12,7 +12,7 @@ export {
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from './mcp/protocol';
-export { MCP_TOOLS, executeTool, type McpToolDefinition, type McpToolAnnotations } from './mcp/tools';
+export { MCP_TOOLS, executeTool, passageWebUrl, type McpToolDefinition, type McpToolAnnotations } from './mcp/tools';
 export {
   MCP_RESOURCES,
   MCP_RESOURCE_TEMPLATES,

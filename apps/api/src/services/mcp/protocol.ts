@@ -19,10 +19,10 @@ import { getPaidToolWrapper, isPaymentRequiredError, PAID_TOOLS } from '../x402'
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
 export const MCP_SERVER_INSTRUCTIONS = [
-  'Ilm (علم) is a zero-prose primary-source sacred text comparison engine covering 46,464 passages across Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, and Enoch.',
-  'Always preserve exact canonical passageKeys (e.g. quran:2:1:255, nt:John:3:16) and explicit provenance (jev | laya | local | derived).',
+  'Ilm (علم) is a zero-prose primary-source sacred text comparison engine covering 47,669 passages across 9 traditions: Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching.',
+  'Always preserve exact canonical passageKeys (e.g. quran:2:1:255, nt:John:3:16, gita:bhagavad-gita:2:47), clickable Ilm passage URLs returned by tools, and explicit provenance (jev | laya | local | derived).',
   'When a corpus verdict is `unaddressed`, report that silence honestly instead of forcing a weak match.',
-  'Use `ilm_verify_citation` to verify any quoted scripture before presenting it, and `ilm_get_chapter_context` to check surrounding verses before quoting.',
+  'Use `ilm_verify_citation` to verify any quoted scripture before presenting it, `ilm_get_chapter_context` to check surrounding verses before quoting, and `excludeKeys` on `ilm_search_passages` to page past passages you already read.',
 ].join(' ');
 
 export interface JsonRpcRequest {
@@ -221,12 +221,13 @@ export async function handleMcpPayload(
  */
 export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
   const origin = baseUrl.replace(/\/$/, '');
+  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm-web.fly.dev').replace(/\/$/, '');
   return {
     name: 'ilm-mcp',
     version: '2.0.0',
     title: 'Ilm (علم) — Zero-Prose Sacred Text Grounding MCP Server',
     description:
-      'Primary-source search, anti-hallucination citation verification, cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 4-script + English published lexicons across 46,464 sacred passages. Zero generated commentary.',
+      'Primary-source search, anti-hallucination citation verification, statement weighing, cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 4-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',
     protocolVersion: MCP_PROTOCOL_VERSION,
     transport: {
       type: 'streamable-http',
@@ -234,10 +235,10 @@ export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
     },
     authentication: {
       optional: true,
-      schemes: ['X-API-Key', 'Bearer'],
+      schemes: ['X-API-Key', 'Bearer', 'x402'],
       anonymousRateLimitPerMin: 600,
       developerRateLimitPerMin: 1200,
-      docsUrl: 'https://ilm-web.fly.dev/en/developers',
+      docsUrl: `${siteOrigin}/en/developers`,
     },
     capabilities: {
       tools: MCP_TOOLS.map((t) => ({

@@ -49,11 +49,21 @@ const READ_ONLY_ANNOTATIONS = (title: string): McpToolAnnotations => ({
   openWorldHint: false,
 });
 
+const PASSAGE_KEY_HINT =
+  'Use canonical textId:book:chapter:verse format (e.g. quran:2:1:255, torah:Genesis:1:1, nt:John:3:16, gita:bhagavad-gita:2:47, dhammapada:dhammapada:1:5, tao:tao-te-ching:1:1) or call ilm_search_passages first.';
+
+/** Canonical clickable Ilm web URL for a passageKey (e.g. quran:2:1:255 -> .../en/passage/quran/2/1/255). */
+export function passageWebUrl(passageKey: string): string {
+  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm-web.fly.dev').replace(/\/$/, '');
+  const parts = passageKey.split(':').map((part) => encodeURIComponent(part));
+  return `${siteOrigin}/en/passage/${parts.join('/')}`;
+}
+
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_search_passages',
     description:
-      'Search 46,464 primary-source passages across Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, and Enoch. Returns ranked passages, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Zero generated commentary.',
+      'Search 47,669 primary-source passages across 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching). Returns ranked passages with clickable Ilm URLs, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Supports excludeKeys to page past already-read passages. Zero generated commentary.',
     annotations: READ_ONLY_ANNOTATIONS('Search Sacred Passages'),
     inputSchema: {
       type: 'object',
@@ -66,6 +76,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: 'Optional list of corpora to filter by',
         },
         limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
+        excludeKeys: {
+          type: 'array',
+          maxItems: 100,
+          items: { type: 'string' },
+          description: 'Optional canonical passageKeys to skip when paging for further matches',
+        },
         semantic: { type: 'boolean', default: true },
       },
     },
@@ -73,8 +89,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_cross_examine_corpora',
     description:
-      'Ask a single question across all six sacred corpora simultaneously and receive a per-corpus verdict matrix (addressed | partial | unaddressed | unknown) with top primary-source passages and explicit provenance.',
-    annotations: READ_ONLY_ANNOTATIONS('Cross-Examine Six Corpora'),
+      'Ask a single question across all 9 sacred traditions simultaneously and receive a per-corpus verdict matrix (addressed | partial | unaddressed | unknown) with top primary-source passages, clickable Ilm URLs, and explicit provenance.',
+    annotations: READ_ONLY_ANNOTATIONS('Cross-Examine All 9 Traditions'),
     inputSchema: {
       type: 'object',
       required: ['query'],
@@ -302,13 +318,17 @@ const RESEARCH_JSON_SCHEMA = {
 export function filterResearchEvidence(
   passages: Array<{ passageKey: string; textId: string; reference: string; translation: string }>,
   evidence: Array<{ passageKey: string; relevance: number }>
-): Array<{ passageKey: string; textId: string; reference: string; translation: string; relevance: number }> {
+): Array<{ passageKey: string; textId: string; reference: string; translation: string; url: string; relevance: number }> {
   const allowed = new Map(passages.map((p) => [p.passageKey, p]));
   return evidence
     .filter((entry) => allowed.has(entry.passageKey))
     .map((entry) => {
       const passage = allowed.get(entry.passageKey)!;
-      return { ...passage, relevance: Math.min(1, Math.max(0, entry.relevance)) };
+      return {
+        ...passage,
+        url: passageWebUrl(passage.passageKey),
+        relevance: Math.min(1, Math.max(0, entry.relevance)),
+      };
     })
     .slice(0, 12);
 }
@@ -331,24 +351,38 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
       const texts = Array.isArray(args.texts)
         ? args.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success)
         : undefined;
+      const excludeSet = new Set(
+        Array.isArray(args.excludeKeys)
+          ? args.excludeKeys
+              .slice(0, 100)
+              .map((k) => (typeof k === 'string' ? k.trim() : ''))
+              .filter(Boolean)
+          : []
+      );
+      const fetchLimit = excludeSet.size > 0 ? Math.min(100, limit + excludeSet.size) : limit;
       const res = await searchPassages({
         query,
-        limit,
+        limit: fetchLimit,
         offset: 0,
         includeScores: true,
         semantic,
         expand: true,
         ...(texts && texts.length > 0 ? { filters: { texts } } : {}),
       });
+      const filtered = excludeSet.size > 0
+        ? res.results.filter((r) => !excludeSet.has(r.passage.passageKey)).slice(0, limit)
+        : res.results.slice(0, limit);
       return toolResult({
         query: res.query.query,
         verdict: res.verdict,
         rerankSource: res.rerankSource,
         total: res.total,
-        results: res.results.map((r) => ({
+        excluded: excludeSet.size,
+        results: filtered.map((r) => ({
           passageKey: r.passage.passageKey,
           textId: r.passage.textId,
           reference: `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`,
+          url: passageWebUrl(r.passage.passageKey),
           score: r.score,
           originalText: r.passage.originalText,
           translation: r.passage.translation,
@@ -368,6 +402,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
             topPassages: c.passages.slice(0, 3).map((p) => ({
               passageKey: p.passage.passageKey,
               reference: `${p.passage.book} ${p.passage.chapter}:${p.passage.verse}`,
+              url: passageWebUrl(p.passage.passageKey),
               score: p.score,
               translation: p.passage.translation,
             })),
@@ -382,7 +417,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
         ? args.passageKeys.map(String).map((k) => k.trim().slice(0, 200)).filter(Boolean)
         : [];
       if (keys.length < 2 || keys.length > 8) {
-        return toolResult({ error: 'passageKeys must contain between 2 and 8 canonical passage keys' }, true);
+        return toolResult({ error: `passageKeys must contain between 2 and 8 canonical passage keys. ${PASSAGE_KEY_HINT}` }, true);
       }
       const res = await comparePassages({
         passageIds: keys,
@@ -405,6 +440,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           passageKey: p.passageKey,
           textId: p.textId,
           reference: `${p.book} ${p.chapter}:${p.verse}`,
+          url: passageWebUrl(p.passageKey),
           originalText: p.originalText,
           translation: p.translation,
         })),
@@ -415,10 +451,13 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
 
     case 'ilm_get_passage': {
       const key = boundedString(args.passageKey, 200);
-      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      if (!key) return toolResult({ error: `passageKey is required. ${PASSAGE_KEY_HINT}` }, true);
       const passage = (await getPassageByKey(key)) ?? (await resolvePassage(key));
-      if (!passage) return toolResult({ error: `Passage not found: ${key}` }, true);
-      return toolResult(passage as unknown as Record<string, unknown>);
+      if (!passage) return toolResult({ error: `Passage not found: ${key}. ${PASSAGE_KEY_HINT}` }, true);
+      return toolResult({
+        ...(passage as unknown as Record<string, unknown>),
+        url: passageWebUrl(passage.passageKey),
+      });
     }
 
     case 'ilm_lookup_lexicon': {
@@ -435,7 +474,14 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
       }
       const limit = Math.min(10, Math.max(1, Number(args.limit ?? 4) || 4));
       const figure = await getFigure(slug, limit);
-      if (!figure) return toolResult({ error: `Figure not found: ${slug}` }, true);
+      if (!figure) {
+        return toolResult(
+          {
+            error: `Figure not found: ${slug}. Call ilm_get_figure with no slug to list all 11 supported figures (abraham, adam, david, enoch, gabriel, jesus, joseph, mary, moses, noah, solomon).`,
+          },
+          true
+        );
+      }
       return toolResult(figure as unknown as Record<string, unknown>);
     }
 
@@ -444,15 +490,17 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
       if (!citation) return toolResult({ error: 'citation is required' }, true);
       const claimedQuote = typeof args.claimedQuote === 'string' ? args.claimedQuote.slice(0, 5000) : undefined;
       const verified = await verifyCitation(citation, claimedQuote);
-      return toolResult(verified as unknown as Record<string, unknown>);
+      const record = verified as unknown as Record<string, unknown>;
+      const matchedKey = typeof record.passageKey === 'string' ? record.passageKey : null;
+      return toolResult(matchedKey ? { ...record, url: passageWebUrl(matchedKey) } : record);
     }
 
     case 'ilm_get_chapter_context': {
       const key = boundedString(args.passageKey, 200);
-      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      if (!key) return toolResult({ error: `passageKey is required. ${PASSAGE_KEY_HINT}` }, true);
       const windowSize = Math.min(5, Math.max(1, Number(args.window ?? 2) || 2));
       const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
-      if (!focal) return toolResult({ error: `Passage not found: ${key}` }, true);
+      if (!focal) return toolResult({ error: `Passage not found: ${key}. ${PASSAGE_KEY_HINT}` }, true);
 
       const chapterPassages = await getPassagesByChapter(focal.textId, focal.book, focal.chapter);
       const focalIdx = chapterPassages.findIndex((p) => p.passageKey === focal.passageKey);
@@ -463,6 +511,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
 
       return toolResult({
         focalPassageKey: focal.passageKey,
+        url: passageWebUrl(focal.passageKey),
         textId: focal.textId,
         book: focal.book,
         chapter: focal.chapter,
@@ -471,6 +520,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           passageKey: p.passageKey,
           verse: p.verse,
           isFocal: p.passageKey === focal.passageKey,
+          url: passageWebUrl(p.passageKey),
           originalText: p.originalText,
           translation: p.translation,
         })),
@@ -479,14 +529,15 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
 
     case 'ilm_find_related_passages': {
       const key = boundedString(args.passageKey, 200);
-      if (!key) return toolResult({ error: 'passageKey is required' }, true);
+      if (!key) return toolResult({ error: `passageKey is required. ${PASSAGE_KEY_HINT}` }, true);
       const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8) || 8));
       const focal = (await getPassageByKey(key)) ?? (await resolvePassage(key));
-      if (!focal) return toolResult({ error: `Passage not found: ${key}` }, true);
+      if (!focal) return toolResult({ error: `Passage not found: ${key}. ${PASSAGE_KEY_HINT}` }, true);
 
       const refs = await getCrossReferences(focal.id, limit);
       return toolResult({
         sourcePassageKey: focal.passageKey,
+        url: passageWebUrl(focal.passageKey),
         reference: `${focal.book} ${focal.chapter}:${focal.verse}`,
         totalRelated: refs.length,
         related: refs.map((r) => {
@@ -495,6 +546,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
             passageKey: other.passageKey,
             textId: other.textId,
             reference: `${other.bookSlug} ${other.chapterNum}:${other.verseNum}`,
+            url: passageWebUrl(other.passageKey),
             type: r.type,
             strength: r.strength,
             detectedBy: r.detectedBy,
@@ -513,7 +565,18 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
         : undefined;
       const limit = Math.min(5, Math.max(1, Number(args.limit ?? 3) || 3));
 
-      return toolResult(await weighInput({ input, texts, limit }) as unknown as Record<string, unknown>);
+      const weighed = await weighInput({ input, texts, limit });
+      const withUrls = {
+        ...weighed,
+        traditions: weighed.traditions.map((tradition) => ({
+          ...tradition,
+          evidence: tradition.evidence.map((p) => ({
+            ...p,
+            url: passageWebUrl(p.passageKey),
+          })),
+        })),
+      };
+      return toolResult(withUrls as unknown as Record<string, unknown>);
     }
 
     case 'ilm_research': {
@@ -553,6 +616,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           passageKey: p.passageKey,
           textId: p.textId,
           reference: p.reference,
+          url: passageWebUrl(p.passageKey),
           translation: p.translation,
         }));
 

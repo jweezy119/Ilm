@@ -5,23 +5,26 @@
 
 export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 
-> Primary-source retrieval, cross-corpus silence verdicts, side-by-side alignment,
-> shared figures, and published multi-script lexicons across 46,464 passages from
-> six sacred corpora (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament,
-> and Book of Enoch). Zero generated prose — every score carries explicit provenance
+> Primary-source retrieval, statement weighing, cross-corpus silence verdicts,
+> side-by-side alignment, shared figures, and published multi-script lexicons
+> across 47,669 passages from 9 sacred traditions (Quran, Torah, Talmud/Mishnah,
+> Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and
+> Tao Te Ching). Zero generated prose — every score carries explicit provenance
 > (jev | laya | local | derived | ngram).
 
 ## Machine-Readable Endpoints
 - Hosted MCP Server (Streamable HTTP JSON-RPC 2.0 + Batching): https://ilm-api.fly.dev/mcp (also https://ilm-web.fly.dev/mcp)
 - MCP Server Card: https://ilm-api.fly.dev/.well-known/mcp.json (also https://ilm-web.fly.dev/.well-known/mcp.json)
+- Full Agent Documentation (Single Markdown File): https://ilm-api.fly.dev/llms-full.txt (also https://ilm-web.fly.dev/llms-full.txt)
 - OpenAPI 3.1 Spec: https://ilm-api.fly.dev/openapi.json (also https://ilm-web.fly.dev/openapi.json)
 - Central Brain Telemetry (zero-prose memory stats): https://ilm-api.fly.dev/api/brain/stats
 - Health & Judge Telemetry: https://ilm-api.fly.dev/health
-- Developer Docs & Key Tester: https://ilm-web.fly.dev/en/developers
+- Developer Docs, Connect Guides & Live MCP Playground: https://ilm-web.fly.dev/en/developers
 - Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
 
 ## MCP Capabilities (v2.0.0)
-- 11 Annotated Tools: ilm_search_passages, ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker), ilm_research (long-context verdict + evidence keys, no prose), ilm_weigh (per-passage stance + strength against chosen traditions)
+- 9 Free Read-Only Annotated Tools (zero account / zero OAuth, 600 req/min): ilm_search_passages (with excludeKeys pagination), ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)
+- 2 Advanced Research Tools (Developer API key or per-call x402 payment): ilm_weigh (per-passage stance + strength against chosen traditions), ilm_research (long-context verdict + evidence keys, no prose)
 - Direct Resources & Templates: ilm://corpora, ilm://brain/stats, ilm://figures, ilm://passage/{passageKey}, ilm://figure/{slug}, ilm://lexicon/{word}
 - 4 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, trace_semitic_root, compare_shared_figure
 
@@ -33,15 +36,21 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - New Testament: \`nt:John:1:1\`
 - Talmud (Mishnah): \`talmud:Berakhot:1:1\`
 - Book of Enoch: \`enoch:1:1:1\`
+- Bhagavad Gita: \`gita:bhagavad-gita:2:47\`
+- Dhammapada: \`dhammapada:dhammapada:1:5\`
+- Tao Te Ching: \`tao:tao-te-ching:1:1\`
 
 ## Authentication & Rate Limits
-- Anonymous: 600 req/min (shared IP)
-- Developer API Key ($29/mo): pass \`X-API-Key: ilm_dev_...\` or \`Authorization: Bearer ilm_dev_...\` for 1,200 req/min
+- Anonymous (Zero Account / Zero OAuth): 600 req/min (shared IP) for all 9 free read-only tools
+- Per-Call Agent Payments (x402): autonomous agents without a key can pay per call for \`ilm_weigh\` and \`ilm_research\` (EVM & Solana, advertised to the Bazaar)
+- Developer API Key ($29/mo): pass \`X-API-Key: ilm_dev_...\` or \`Authorization: Bearer ilm_dev_...\` for 1,200 req/min + daily MCP quota including \`ilm_weigh\` & \`ilm_research\`
 - Institutional API Key: 2,400 req/min
 
 ## Core Endpoints
+- POST /mcp — Hosted Streamable HTTP MCP v2 server (11 tools, resources, prompts)
 - POST /api/search — unified full-text + cross-lingual + semantic rerank + corpus silence verdict
-- GET  /api/cross-examine?q= — per-corpus verdict matrix (addressed | partial | unaddressed | unknown)
+- GET  /api/cross-examine?q= — per-corpus verdict matrix across all 9 traditions (addressed | partial | unaddressed | unknown)
+- POST /api/weigh — weigh a statement or question per tradition with closed-set stance labels
 - POST /api/compare — align 2–8 passages side by side in a single batched pass
 - GET  /api/passages/by-key/:key — exact primary-source text, original script & translations
 - GET  /api/figures and GET /api/figures/:slug — 11 shared figures across Arabic, Hebrew & Greek
@@ -49,14 +58,80 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - GET  /api/license/me — check active API key tier, rate limit & usage
 `;
 
+export const LLMS_FULL_TXT = `${LLMS_TXT}
+---
+
+## Quick Connect (Zero Login Required)
+
+### Claude Code
+\`\`\`bash
+claude mcp add --transport http ilm https://ilm-api.fly.dev/mcp
+\`\`\`
+
+### Codex CLI
+\`\`\`bash
+codex mcp add ilm --url https://ilm-api.fly.dev/mcp
+\`\`\`
+
+### Cursor / Claude Desktop / VS Code (Streamable HTTP)
+\`\`\`json
+{
+  "mcpServers": {
+    "ilm": {
+      "url": "https://ilm-api.fly.dev/mcp"
+    }
+  }
+}
+\`\`\`
+
+### Stdio Bridge (for stdio-only clients)
+\`\`\`json
+{
+  "mcpServers": {
+    "ilm": {
+      "command": "npx",
+      "args": ["-y", "ilm-mcp"]
+    }
+  }
+}
+\`\`\`
+
+---
+
+## Complete MCP Tool Reference (11 Tools)
+
+Every tool carries \`readOnlyHint: true\`, returns both \`content\` (JSON text) and \`structuredContent\` (typed JSON), and attaches canonical clickable \`url\` links on returned passages.
+
+| Tool | Required Args | Optional Args | Access | What It Returns |
+| --- | --- | --- | --- | --- |
+| \`ilm_search_passages\` | \`query\` (1–500 chars) | \`texts\` (9-tradition enum), \`limit\` (1–20, default 8), \`excludeKeys\` (up to 100 keys), \`semantic\` (bool) | Free (600/min) | Ranked passages with \`passageKey\`, \`url\`, \`score\`, \`originalText\`, \`translation\`, plus corpus-level \`verdict\` and \`rerankSource\`. |
+| \`ilm_cross_examine_corpora\` | \`query\` (2–500 chars) | — | Free (600/min) | Per-corpus verdict matrix across all 9 traditions (\`addressed\` \\| \`partial\` \\| \`unaddressed\` \\| \`unknown\`) with top passages & \`url\`. |
+| \`ilm_compare_passages\` | \`passageKeys\` (2–8 keys) | — | Free (600/min) | Full primary texts, pairwise alignments, verbatim shared phrases, and shared themes. |
+| \`ilm_get_passage\` | \`passageKey\` | — | Free (600/min) | Exact primary-source text, original script, alternative translations, themes, and \`url\`. |
+| \`ilm_verify_citation\` | \`citation\` | \`claimedQuote\` | Free (600/min) | Anti-hallucination verifier: confirms whether a citation exists and compares any claimed quote against verbatim scripture. |
+| \`ilm_get_chapter_context\` | \`passageKey\` | \`window\` (1–5, default 2) | Free (600/min) | Focal passage plus ±N neighboring verses in reading order so quotes stay in context. |
+| \`ilm_find_related_passages\` | \`passageKey\` | \`limit\` (1–20, default 8) | Free (600/min) | Cross-corpus quotations, allusions, parallels, and thematic links with strength & provenance. |
+| \`ilm_lookup_lexicon\` | \`word\` (1–64 chars) | — | Free (600/min) | Published dictionary definitions (Sefaria BDB/Jastrow/Klein, Wiktionary, 1611 KJV) + attested Semitic cognate roots. |
+| \`ilm_get_figure\` | — | \`slug\`, \`limit\` (1–10) | Free (600/min) | Lists all 11 shared figures or returns cross-script forms, mention counts, and textual basis for one figure. |
+| \`ilm_weigh\` | \`input\` (2–1000 chars) | \`texts\`, \`limit\` (1–5, default 3) | API key or x402 | Weighs a statement or question per tradition with closed-set stance labels (\`supports\`, \`contradicts\`, \`qualifies\`, \`unrelated\`) and corpus silence gating. |
+| \`ilm_research\` | \`query\` (2–500 chars) | \`texts\`, \`limit\` (5–40, default 24) | API key or x402 | Long-context corpus research returning a strict verdict and verified \`passageKey\` evidence (zero generated prose). |
+
+## Grounding Rules for AI Agents
+1. Never fabricate a verse or citation — call \`ilm_verify_citation\` before quoting scripture.
+2. Check surrounding context with \`ilm_get_chapter_context\` before relying on a single verse.
+3. Preserve canonical \`passageKey\`, clickable \`url\`, and provenance (\`jev | laya | local | derived\`).
+4. When a corpus verdict is \`unaddressed\`, state honestly that the text is silent on the question.
+5. Pass previously returned keys in \`excludeKeys\` on \`ilm_search_passages\` to page deeper without duplicates.
+`;
+
 export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
   return {
     openapi: '3.1.0',
     info: {
       title: 'Ilm Sacred Text Comparison API',
-      version: '1.0.0',
+      version: '1.1.0',
       description:
-        'Primary-source search, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across 46,464 sacred passages. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).',
+        'Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).',
       license: { name: 'GNU AGPL-3.0', url: 'https://github.com/jweezy119/Ilm/blob/master/LICENSE' },
     },
     servers: [{ url: serverUrl, description: 'Production Ilm API' }],
@@ -88,7 +163,10 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
                       properties: {
                         texts: {
                           type: 'array',
-                          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'] },
+                          items: {
+                            type: 'string',
+                            enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'],
+                          },
                         },
                       },
                     },
@@ -114,6 +192,35 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
             },
           ],
           responses: { '200': { description: 'Per-corpus verdict matrix wrapped in { success: true, data }' } },
+        },
+      },
+      '/api/weigh': {
+        post: {
+          operationId: 'weighStatement',
+          summary: 'Weigh a statement or question against chosen sacred traditions',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['input'],
+                  properties: {
+                    input: { type: 'string', minLength: 2, maxLength: 1000, example: 'Forgiving others is required' },
+                    texts: {
+                      type: 'array',
+                      items: {
+                        type: 'string',
+                        enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'],
+                      },
+                    },
+                    limit: { type: 'integer', minimum: 1, maximum: 5, default: 3 },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Per-tradition stance verdicts and passages wrapped in { success: true, data }' } },
         },
       },
       '/api/compare': {

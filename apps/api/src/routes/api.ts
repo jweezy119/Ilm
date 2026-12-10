@@ -98,7 +98,7 @@ import {
   exportWorkspace,
   importWorkspace,
 } from '../services/licenses';
-import { buildOpenApiSpec, LLMS_TXT } from '../services/openapi';
+import { buildOpenApiSpec, LLMS_FULL_TXT, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services/brain';
 import { consumeMcpQuota } from '../services/mcp-usage';
@@ -1018,6 +1018,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       .header('Content-Type', 'text/plain; charset=utf-8')
       .header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return LLMS_TXT;
+  });
+
+  app.get('/llms-full.txt', async (_request, reply: FastifyReply) => {
+    reply
+      .header('Content-Type', 'text/markdown; charset=utf-8')
+      .header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return LLMS_FULL_TXT;
   });
 
   app.get('/openapi.json', async (_request, reply: FastifyReply) => {

@@ -156,8 +156,8 @@ describe('filterResearchEvidence', () => {
     ]);
 
     expect(evidence).toEqual([
-      { ...passages[0], relevance: 1 },
-      { ...passages[0], relevance: 0 },
+      { ...passages[0], url: expect.stringMatching(/\/en\/passage\/quran\/2\/1\/255$/), relevance: 1 },
+      { ...passages[0], url: expect.stringMatching(/\/en\/passage\/quran\/2\/1\/255$/), relevance: 0 },
     ]);
   });
 });

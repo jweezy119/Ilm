@@ -10,8 +10,9 @@ import {
   MCP_RESOURCE_TEMPLATES,
   MCP_TOOLS,
   normalizeQuoteText,
+  passageWebUrl,
 } from '../src/services/mcp';
-import { buildOpenApiSpec, LLMS_TXT } from '../src/services/openapi';
+import { buildOpenApiSpec, LLMS_FULL_TXT, LLMS_TXT } from '../src/services/openapi';
 
 describe('MCP v2 JSON-RPC 2.0 handler', () => {
   it('responds to initialize with tools, resources, prompts capabilities and instructions', async () => {
@@ -140,6 +141,17 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
     expect(card.capabilities.tools).toHaveLength(11);
     expect(card.capabilities.prompts).toHaveLength(4);
+    expect(card.description).toContain('9 sacred traditions');
+    expect(card.authentication.schemes).toContain('x402');
+  });
+
+  it('builds canonical clickable passage URLs and exposes excludeKeys pagination on ilm_search_passages', () => {
+    expect(passageWebUrl('quran:2:1:255')).toMatch(/\/en\/passage\/quran\/2\/1\/255$/);
+    expect(passageWebUrl('gita:bhagavad-gita:2:47')).toMatch(/\/en\/passage\/gita\/bhagavad-gita\/2\/47$/);
+
+    const searchTool = MCP_TOOLS.find((t) => t.name === 'ilm_search_passages');
+    const props = (searchTool?.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {};
+    expect(props).toHaveProperty('excludeKeys');
   });
 });
 
@@ -181,19 +193,28 @@ describe('OpenAPI 3.1 & llms.txt', () => {
       expect.arrayContaining([
         '/api/search',
         '/api/cross-examine',
+        '/api/weigh',
         '/api/compare',
         '/api/passages/by-key/{key}',
         '/api/figures',
         '/api/lexicon',
       ])
     );
+    expect(spec.info.description).toContain('9 sacred traditions');
   });
 
-  it('documents MCP v2, Server Card, OpenAPI, and passageKey grammar in llms.txt', () => {
+  it('documents MCP v2, Server Card, OpenAPI, 9 traditions, and llms-full.txt', () => {
     expect(LLMS_TXT).toContain('/mcp');
     expect(LLMS_TXT).toContain('/.well-known/mcp.json');
+    expect(LLMS_TXT).toContain('/llms-full.txt');
     expect(LLMS_TXT).toContain('ilm_verify_citation');
     expect(LLMS_TXT).toContain('/openapi.json');
     expect(LLMS_TXT).toContain('quran:2:1:255');
+    expect(LLMS_TXT).toContain('gita:bhagavad-gita:2:47');
+
+    expect(LLMS_FULL_TXT).toContain('claude mcp add --transport http ilm');
+    expect(LLMS_FULL_TXT).toContain('excludeKeys');
+    expect(LLMS_FULL_TXT).toContain('ilm_weigh');
+    expect(LLMS_FULL_TXT).toContain('ilm_research');
   });
 });
