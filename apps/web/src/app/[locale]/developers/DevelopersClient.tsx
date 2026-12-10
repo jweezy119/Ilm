@@ -25,6 +25,10 @@ const CURSOR_DEEPLINK = `cursor://anysphere.cursor-deeplink/mcp/install?name=ilm
   btoa(JSON.stringify({ url: MCP_URL }))
 )}`;
 
+const VSCODE_DEEPLINK = `vscode:mcp/install?${encodeURIComponent(
+  JSON.stringify({ name: 'ilm', type: 'http', url: MCP_URL })
+)}`;
+
 type ClientTabId = 'claude-code' | 'cursor' | 'vscode' | 'codex' | 'claude' | 'chatgpt';
 
 interface ClientGuide {
@@ -60,7 +64,9 @@ const CLIENT_GUIDES: ClientGuide[] = [
   {
     id: 'vscode',
     label: 'VS Code',
-    note: 'Add to .vscode/mcp.json (or your User Settings) for GitHub Copilot Agent Mode.',
+    note: 'Install with one click or add to .vscode/mcp.json for GitHub Copilot Agent Mode.',
+    installHref: VSCODE_DEEPLINK,
+    installLabel: 'Install in VS Code',
     snippet: `{
   "servers": {
     "ilm": {

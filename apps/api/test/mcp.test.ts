@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildMcpServerCard,
@@ -147,7 +149,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
   it('emits a valid /.well-known/mcp.json Server Card', () => {
     const card = buildMcpServerCard('https://ilm-api.fly.dev');
     expect(card.name).toBe('ilm-mcp');
-    expect(card.version).toBe('2.0.0');
+    expect(card.version).toBe('2.1.0');
     expect(card.zeroProse).toBe(true);
     expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
     expect(card.capabilities.tools).toHaveLength(11);
@@ -242,5 +244,21 @@ describe('OpenAPI 3.1 & llms.txt', () => {
     expect(LLMS_FULL_TXT).toContain('excludeKeys');
     expect(LLMS_FULL_TXT).toContain('ilm_weigh');
     expect(LLMS_FULL_TXT).toContain('ilm_research');
+  });
+
+  it('keeps server.json, glama.json, packages/ilm-mcp/package.json, and Server Card in sync', () => {
+    const repoRoot = path.resolve(__dirname, '../../..');
+    const serverManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'server.json'), 'utf8'));
+    const glamaManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'glama.json'), 'utf8'));
+    const npmPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages/ilm-mcp/package.json'), 'utf8'));
+    const card = buildMcpServerCard('https://ilm-api.fly.dev');
+
+    expect(serverManifest.name).toBe('io.github.jweezy119/ilm');
+    expect(npmPkg.mcpName).toBe(serverManifest.name);
+    expect(serverManifest.version).toBe(card.version);
+    expect(npmPkg.version).toBe(card.version);
+    expect(serverManifest.remotes[0]?.url).toBe(card.transport.endpoint);
+    expect(serverManifest.repository?.url).toBe(card.repository);
+    expect(glamaManifest.maintainers).toContain('jweezy119');
   });
 });

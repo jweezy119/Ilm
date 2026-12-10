@@ -1,0 +1,15 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      apiKey:
+        type: string
+        title: Ilm API Key (optional)
+        description: Optional Ilm developer API key for higher rate limits. All 9 read-only tools work with zero credentials.
+  commandFunction: |-
+    (config) => ({
+      command: "npx",
+      args: ["-y", "ilm-mcp"],
+      env: config.apiKey ? { ILM_API_KEY: config.apiKey } : {}
+    })

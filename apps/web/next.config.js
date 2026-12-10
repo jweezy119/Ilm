@@ -139,6 +139,7 @@ const nextConfig = {
       { source: '/api/users/:path*', destination: `${API_ORIGIN}/api/users/:path*` },
       { source: '/mcp', destination: `${API_ORIGIN}/mcp` },
       { source: '/.well-known/mcp.json', destination: `${API_ORIGIN}/.well-known/mcp.json` },
+      { source: '/.well-known/mcp/server-card.json', destination: `${API_ORIGIN}/.well-known/mcp/server-card.json` },
       { source: '/llms.txt', destination: `${API_ORIGIN}/llms.txt` },
       { source: '/llms-full.txt', destination: `${API_ORIGIN}/llms-full.txt` },
       { source: '/openapi.json', destination: `${API_ORIGIN}/openapi.json` },

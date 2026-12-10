@@ -91,3 +91,31 @@ Ilm's source code is licensed under **GNU AGPL-3.0**. If a seminary, university 
 - **Custom Syllabus Journeys & Classroom Hosting**
 
 Direct inquiries to the contact email on `/en/contact` or support hosting directly at `/en/support`.
+
+
+---
+
+## 5. MCP Directory Submissions (Passive Agent & Developer Adoption)
+
+All manifests (`server.json`, `glama.json`, `smithery.yaml`, `packages/ilm-mcp/package.json` with `mcpName`, and `/.well-known/mcp/server-card.json`) are already in the repo. Run these once after deploying:
+
+### A. Official MCP Registry (`registry.modelcontextprotocol.io`)
+1. Publish the updated stdio bridge package (`2.1.0`, includes `"mcpName": "io.github.jweezy119/ilm"`):
+   ```bash
+   cd packages/ilm-mcp && npm publish
+   ```
+2. Publish `server.json` from the repo root:
+   ```bash
+   mcp-publisher login github
+   mcp-publisher publish
+   ```
+
+### B. Glama (`glama.ai/mcp/servers`)
+- Submit `https://github.com/jweezy119/Ilm` at `https://glama.ai/mcp/servers/new`.
+- `glama.json` (`"maintainers": ["jweezy119"]`) automatically verifies repo ownership.
+
+### C. Smithery (`smithery.ai`)
+- Submit `https://github.com/jweezy119/Ilm` at `https://smithery.ai/new` (auto-reads `smithery.yaml`) or register the hosted Streamable HTTP endpoint `https://ilm-api.fly.dev/mcp`.
+
+### D. PulseMCP & Awesome MCP Servers Blurb
+> **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 47,669 primary-source passages in 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 11 read-only tools (`ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.

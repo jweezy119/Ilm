@@ -1037,6 +1037,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return buildMcpServerCard();
   });
 
+  app.get('/.well-known/mcp/server-card.json', async (_request, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return buildMcpServerCard();
+  });
+
   app.get('/mcp', async (_request, reply: FastifyReply) => {
     reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return buildMcpServerCard();
