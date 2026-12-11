@@ -1,6 +1,90 @@
 import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 
+const RAW_HEX_OR_PX_RE = /(?:#[0-9a-fA-F]{3,8}\b|\[[^\]]*\d+px[^\]]*\])/;
+const PHYSICAL_DIR_RE =
+  /(?:^|[\s:'"`])(?:[a-z-]+:)*(?:ml|mr|pl|pr|left|right|border-l|border-r|rounded-l|rounded-r|text-left|text-right)(?:-|\b)/;
+
+/**
+ * Custom Ilm Design System ESLint plugin (see DESIGN.md).
+ * Enforces semantic token usage (no raw #hex or arbitrary [..px]) and
+ * logical CSS properties for full LTR/RTL parity.
+ */
+const ilmDesignSystemPlugin = {
+  rules: {
+    'no-raw-values': {
+      meta: {
+        type: 'problem',
+        docs: { description: 'Disallow raw hex colors and arbitrary px values in component styles; use DESIGN.md tokens.' },
+        schema: [],
+      },
+      create(context) {
+        function checkText(node, text) {
+          const match = RAW_HEX_OR_PX_RE.exec(text);
+          if (match) {
+            context.report({
+              node,
+              message: `Avoid raw value "${match[0]}" in component styles. Use semantic tokens from DESIGN.md / globals.css instead.`,
+            });
+          }
+        }
+        return {
+          JSXAttribute(node) {
+            if (node.name?.name !== 'className') return;
+            const val = node.value;
+            if (!val) return;
+            if (val.type === 'Literal' && typeof val.value === 'string') {
+              checkText(val, val.value);
+            } else if (val.type === 'JSXExpressionContainer') {
+              const expr = val.expression;
+              if (expr.type === 'Literal' && typeof expr.value === 'string') {
+                checkText(expr, expr.value);
+              } else if (expr.type === 'TemplateLiteral') {
+                for (const q of expr.quasis) checkText(q, q.value.raw);
+              }
+            }
+          },
+        };
+      },
+    },
+    'logical-properties': {
+      meta: {
+        type: 'problem',
+        docs: { description: 'Enforce logical CSS utilities (ms/me/ps/pe/start/end/text-start/text-end) for RTL parity.' },
+        schema: [],
+      },
+      create(context) {
+        function checkText(node, text) {
+          const match = PHYSICAL_DIR_RE.exec(text);
+          if (match) {
+            context.report({
+              node,
+              message: `Use logical CSS utilities (ms-/me-/ps-/pe-/start-/end-/text-start/text-end) instead of physical "${match[0].trim()}" for RTL parity.`,
+            });
+          }
+        }
+        return {
+          JSXAttribute(node) {
+            if (node.name?.name !== 'className') return;
+            const val = node.value;
+            if (!val) return;
+            if (val.type === 'Literal' && typeof val.value === 'string') {
+              checkText(val, val.value);
+            } else if (val.type === 'JSXExpressionContainer') {
+              const expr = val.expression;
+              if (expr.type === 'Literal' && typeof expr.value === 'string') {
+                checkText(expr, expr.value);
+              } else if (expr.type === 'TemplateLiteral') {
+                for (const q of expr.quasis) checkText(q, q.value.raw);
+              }
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 /**
  * Flat config. Next 16 removed `next lint` and the `eslint` key in next.config.js,
  * so linting is eslint's own CLI against this file.
@@ -25,12 +109,28 @@ const config = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
+    plugins: {
+      'ilm-design-system': ilmDesignSystemPlugin,
+    },
     rules: {
       // The idiomatic client-fetch shape is `useEffect(() => { setLoading(true);
       // fetch().then(setState) }, [dep])`. The rule objects to the synchronous
       // setState, but removing it means either an await before the first paint or
       // a rewrite onto a data library. Kept as a warning so the rest of lint runs.
       'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
+  {
+    // Strict token & logical-CSS enforcement on design-system-governed components.
+    // Expanded progressively across PRs (a)–(f).
+    files: [
+      'src/app/[locale]/savant/**/*.{ts,tsx}',
+      'src/app/[locale]/verify/**/*.{ts,tsx}',
+      'src/components/Skeletons.tsx',
+    ],
+    rules: {
+      'ilm-design-system/no-raw-values': 'error',
+      'ilm-design-system/logical-properties': 'error',
     },
   },
 ];

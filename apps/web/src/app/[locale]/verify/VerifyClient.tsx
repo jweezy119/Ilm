@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import {
   AlertTriangle,
@@ -24,7 +24,9 @@ import {
   type TextId,
 } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
+import { AuditResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
+import { formatCount, formatPercent } from '@/lib/format';
 import { cn, getLanguageDirection, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
 
 type PresetKey = 'presetAiAudit' | 'presetComparative' | 'presetHallucination' | 'presetMultilingual';
@@ -83,50 +85,52 @@ const VERDICT_META: Record<
 > = {
   verified_exact: {
     labelKey: 'verdictExact',
-    className: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200',
+    className: 'bg-status-ok-bg text-status-ok-fg border border-status-ok-border',
     icon: CheckCircle2,
   },
   verified_paraphrase: {
     labelKey: 'verdictParaphrase',
-    className: 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200',
+    className: 'bg-status-info-bg text-status-info-fg border border-status-info-border',
     icon: FileCheck2,
   },
   mismatch: {
     labelKey: 'verdictMismatch',
-    className: 'bg-red-100 text-red-900 dark:bg-red-950/60 dark:text-red-200',
+    className: 'bg-status-danger-bg text-status-danger-fg border border-status-danger-border',
     icon: ShieldAlert,
   },
   citation_verified_no_quote: {
     labelKey: 'verdictCitationOnly',
-    className: 'bg-ink-100 text-ink-800 dark:bg-ink-800 dark:text-ink-200',
+    className: 'bg-status-neutral-bg text-status-neutral-fg border border-status-neutral-border',
     icon: CheckCircle2,
   },
   citation_not_found: {
     labelKey: 'verdictNotFound',
-    className: 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
+    className: 'bg-status-warn-bg text-status-warn-fg border border-status-warn-border',
     icon: XCircle,
   },
 };
 
 function formatAuditMarkdown(
   report: TextAuditResult,
-  verdictLabel: (verdict: CitationVerificationVerdict) => string
+  verdictLabel: (verdict: CitationVerificationVerdict) => string,
+  locale: string
 ): string {
   const { summary, items } = report;
   const lines: string[] = [
     '# Ilm Scripture Citation Audit (Zero Prose)',
     '',
-    `- **Citations checked:** ${summary.totalCitations}`,
-    `- **Verified exact:** ${summary.verifiedExact}`,
-    `- **Paraphrase:** ${summary.verifiedParaphrase}`,
-    `- **Quote mismatch:** ${summary.mismatch}`,
-    `- **Citation only:** ${summary.citationOnly}`,
-    `- **Not found:** ${summary.notFound}`,
+    `- **Citations checked:** ${formatCount(summary.totalCitations, locale)}`,
+    `- **Verified exact:** ${formatCount(summary.verifiedExact, locale)}`,
+    `- **Paraphrase:** ${formatCount(summary.verifiedParaphrase, locale)}`,
+    `- **Quote mismatch:** ${formatCount(summary.mismatch, locale)}`,
+    `- **Citation only:** ${formatCount(summary.citationOnly, locale)}`,
+    `- **Not found:** ${formatCount(summary.notFound, locale)}`,
     '',
   ];
 
   for (const item of items) {
-    const overlap = item.tokenOverlap !== null ? ` (${Math.round(item.tokenOverlap * 100)}% token overlap)` : '';
+    const overlap =
+      item.tokenOverlap !== null ? ` (${formatPercent(item.tokenOverlap, locale, 0)} token overlap)` : '';
     lines.push(`## ${item.rawCitation} — ${verdictLabel(item.verdict)}${overlap}`);
     if (item.url) lines.push(`- **Primary source:** ${item.reference ?? item.resolvedPassageKey} — ${item.url}`);
     if (item.claimedQuote) lines.push(`- **Claimed quote:** "${item.claimedQuote}"`);
@@ -137,7 +141,7 @@ function formatAuditMarkdown(
   return lines.join('\n').trim();
 }
 
-function AuditCard({ item }: { item: TextAuditItem }) {
+function AuditCard({ item, locale }: { item: TextAuditItem; locale: string }) {
   const t = useTranslations('verify');
   const meta = VERDICT_META[item.verdict];
   const Icon = meta.icon;
@@ -168,8 +172,8 @@ function AuditCard({ item }: { item: TextAuditItem }) {
   const hasDiffHighlights = Boolean(quoteTokens?.some((tok) => tok.isWord && !tok.matched));
   const diffHighlightClass =
     item.verdict === 'mismatch'
-      ? 'rounded bg-red-100/90 px-0.5 text-red-900 underline decoration-red-500/70 decoration-wavy underline-offset-2 dark:bg-red-950/70 dark:text-red-200'
-      : 'rounded bg-amber-100/90 px-0.5 text-amber-950 underline decoration-amber-500/70 underline-offset-2 dark:bg-amber-950/60 dark:text-amber-200';
+      ? 'rounded bg-status-danger-bg px-0.5 text-status-danger-fg underline decoration-status-danger-fg/70 decoration-wavy underline-offset-2'
+      : 'rounded bg-status-warn-bg px-0.5 text-status-warn-fg underline decoration-status-warn-fg/70 underline-offset-2';
 
   const rangeCount = item.resolvedPassageKeys?.length ?? 0;
 
@@ -188,7 +192,7 @@ function AuditCard({ item }: { item: TextAuditItem }) {
         <span className="font-mono text-xs font-medium text-fg">{item.rawCitation}</span>
 
         {rangeCount > 1 ? (
-          <span className="rounded-full border border-line bg-raised px-2 py-0.5 text-[11px] font-medium text-fg-muted tabular-nums">
+          <span className="rounded-full border border-line bg-raised px-2 py-0.5 text-xs font-medium text-fg-muted tabular-nums">
             {t('versesCount', { count: rangeCount })}
           </span>
         ) : null}
@@ -203,11 +207,11 @@ function AuditCard({ item }: { item: TextAuditItem }) {
       {item.claimedQuote ? (
         <div className="mb-3 rounded-lg border border-line bg-raised px-3 py-2">
           <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-faint">
+            <p className="text-xs font-medium uppercase tracking-wider text-fg-faint">
               {t('claimedQuote')}
             </p>
             {hasDiffHighlights ? (
-              <span className="text-[11px] text-fg-faint">{t('diffLegend')}</span>
+              <span className="text-xs text-fg-faint">{t('diffLegend')}</span>
             ) : null}
           </div>
           <p className="text-sm italic text-fg" dir="auto">
@@ -231,7 +235,7 @@ function AuditCard({ item }: { item: TextAuditItem }) {
       {item.primaryTranslation ? (
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-faint">
+            <p className="text-xs font-medium uppercase tracking-wider text-fg-faint">
               {t('verbatimText', { ref: item.reference ?? item.resolvedPassageKey ?? '' })}
             </p>
             {passagePath ? (
@@ -262,6 +266,7 @@ function AuditCard({ item }: { item: TextAuditItem }) {
 
 export default function VerifyClient() {
   const t = useTranslations('verify');
+  const locale = useLocale();
   const [text, setText] = useState(PRESETS[0].text);
   const [report, setReport] = useState<TextAuditResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -286,7 +291,7 @@ export default function VerifyClient() {
 
   async function copyMarkdown() {
     if (!report) return;
-    const md = formatAuditMarkdown(report, (verdict) => t(VERDICT_META[verdict].labelKey));
+    const md = formatAuditMarkdown(report, (verdict) => t(VERDICT_META[verdict].labelKey), locale);
     await navigator.clipboard.writeText(md);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -330,7 +335,7 @@ export default function VerifyClient() {
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-fg-faint tabular-nums">
-            {t('charCount', { count: text.length.toLocaleString() })}
+            {t('charCount', { count: formatCount(text.length, locale) })}
           </span>
           <div className="flex items-center gap-2">
             <Link href="/developers" className="text-xs text-fg-muted hover:text-accent hover:underline">
@@ -350,32 +355,38 @@ export default function VerifyClient() {
       </section>
 
       {error ? (
-        <div className="mb-6 flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-6 flex items-center gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg"
+        >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-          {error}
+          <span>{error}</span>
         </div>
       ) : null}
 
-      {report ? (
+      {loading ? <AuditResultSkeleton label={t('loadingAria')} /> : null}
+
+      {!loading && report ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised p-4">
-            <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 text-xs">
               <span className="font-semibold text-fg tabular-nums">
                 {t('citationsFound', { count: report.summary.totalCitations })}
               </span>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-medium text-emerald-900 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+              <span className="rounded-full border border-status-ok-border bg-status-ok-bg px-2.5 py-0.5 font-medium text-status-ok-fg tabular-nums">
                 {t('summaryExact', { count: report.summary.verifiedExact })}
               </span>
-              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-medium text-sky-900 tabular-nums dark:bg-sky-950/60 dark:text-sky-200">
+              <span className="rounded-full border border-status-info-border bg-status-info-bg px-2.5 py-0.5 font-medium text-status-info-fg tabular-nums">
                 {t('summaryParaphrase', { count: report.summary.verifiedParaphrase })}
               </span>
-              <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-medium text-red-900 tabular-nums dark:bg-red-950/60 dark:text-red-200">
+              <span className="rounded-full border border-status-danger-border bg-status-danger-bg px-2.5 py-0.5 font-medium text-status-danger-fg tabular-nums">
                 {t('summaryMismatch', { count: report.summary.mismatch })}
               </span>
-              <span className="rounded-full bg-ink-100 px-2.5 py-0.5 font-medium text-ink-800 tabular-nums dark:bg-ink-800 dark:text-ink-200">
+              <span className="rounded-full border border-status-neutral-border bg-status-neutral-bg px-2.5 py-0.5 font-medium text-status-neutral-fg tabular-nums">
                 {t('summaryCitationOnly', { count: report.summary.citationOnly })}
               </span>
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-medium text-amber-900 tabular-nums dark:bg-amber-950/60 dark:text-amber-200">
+              <span className="rounded-full border border-status-warn-border bg-status-warn-bg px-2.5 py-0.5 font-medium text-status-warn-fg tabular-nums">
                 {t('summaryNotFound', { count: report.summary.notFound })}
               </span>
             </div>
@@ -386,7 +397,11 @@ export default function VerifyClient() {
                 onClick={() => void copyMarkdown()}
                 className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden />
+                )}
                 {copied ? t('copiedMarkdown') : t('copyMarkdown')}
               </button>
             ) : null}
@@ -401,7 +416,7 @@ export default function VerifyClient() {
           ) : (
             <div className="space-y-3">
               {report.items.map((item, idx) => (
-                <AuditCard key={`${item.rawCitation}-${idx}`} item={item} />
+                <AuditCard key={`${item.rawCitation}-${idx}`} item={item} locale={locale} />
               ))}
             </div>
           )}

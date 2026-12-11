@@ -991,7 +991,8 @@
     "verdictParaphrase": "Paraphrase",
     "verdictMismatch": "Quote mismatch",
     "verdictCitationOnly": "Citation verified",
-    "verdictNotFound": "Not found"
+    "verdictNotFound": "Not found",
+    "loadingAria": "Auditing scripture citations…"
   },
   "savant": {
     "title": "Whole-Canon Deep Read",
@@ -1031,6 +1032,21 @@
     "roleNarrative": "Narrative",
     "roleCounterpoint": "Counterpoint",
     "roleAllusion": "Allusion",
-    "tokensApprox": "~{tokens}K tokens · {passages} passages"
+    "tokensApprox": "~{tokens}K tokens · {passages} passages",
+    "loadingAria": "Reading entire canon…",
+    "compactTelemetry": "{passages} passages · {cache} cache · {cost}",
+    "compactTelemetryNoCache": "{passages} passages · {cost}",
+    "compactTelemetryDerived": "{passages} passages · deterministic search",
+    "detailsToggle": "Telemetry details",
+    "detailsHide": "Hide details",
+    "outputTokens": "{count} output tokens",
+    "modelLabel": "Model",
+    "coolingDownBanner": "Savant cooling down — deterministic search active; results below remain primary-source verified.",
+    "whyVerified": "Why this is verified",
+    "hideVerified": "Hide verification",
+    "verifiedSourceNote": "Canonical passage key verified directly against Ilm’s Postgres corpus — zero generated commentary.",
+    "canonicalKeyLabel": "Canonical key",
+    "matchedSpanLabel": "Matched verbatim phrase",
+    "confidenceLabel": "Confidence"
   }
 }
