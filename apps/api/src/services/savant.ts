@@ -345,7 +345,7 @@ export class SavantClient {
 
     let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(stripCodeFence(content));
+      parsedJson = JSON.parse(extractJsonPayload(content));
     } catch {
       throw new SavantError('Savant returned content that is not JSON');
     }
@@ -360,10 +360,23 @@ export class SavantClient {
   }
 }
 
-/** Models sometimes wrap JSON in a fence even with a schema; unwrap rather than fail. */
-function stripCodeFence(content: string): string {
-  const match = content.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return match ? match[1] : content.trim();
+/**
+ * Models sometimes emit `<think>...</think>` blocks, markdown fences, or brief
+ * preamble/postamble even with a JSON schema; extract the JSON object cleanly.
+ */
+export function extractJsonPayload(content: string): string {
+  const withoutThink = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(withoutThink);
+  const candidate = (fenced ? fenced[1] : withoutThink).trim();
+  if (candidate.startsWith('{') || candidate.startsWith('[')) {
+    return candidate;
+  }
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return candidate.slice(firstBrace, lastBrace + 1);
+  }
+  return candidate;
 }
 
 // ============================================================================

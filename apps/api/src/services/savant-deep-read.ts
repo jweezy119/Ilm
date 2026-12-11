@@ -417,12 +417,12 @@ export async function runSavantDeepRead(
       `Research query: ${query}`,
       '',
       'Scan the ENTIRE canon in the system message from start to finish (do not stop at the first few matches).',
-      'Return up to 12 of the strongest, most diverse primary-source passages across the whole canon that answer or illuminate this query — including indirect metaphors, allusions, narratives, or counterpoints when relevant.',
+      'Return up to 10 of the strongest, most diverse primary-source passages across the whole canon that answer or illuminate this query — including indirect metaphors, allusions, narratives, or counterpoints when relevant.',
       'For each finding, provide:',
       '- passageKey: EXACT key from [brackets] in the canon above',
       '- role: direct | metaphor | narrative | counterpoint | allusion',
       '- confidence: 0..1',
-      '- matchedSpan: short verbatim phrase copied directly from that passage (no commentary)',
+      '- matchedSpan: short verbatim phrase (<= 80 chars) copied directly from that passage (no commentary)',
     ].join('\n');
 
     const res = await savant.generateJson({
@@ -431,7 +431,7 @@ export async function runSavantDeepRead(
       schemaName: 'ilm_savant_whole_canon_deep_read',
       jsonSchema: DEEP_READ_JSON_SCHEMA,
       parse: parseRawSavantPayload,
-      maxTokens: 1800,
+      maxTokens: 4096,
       timeoutMs: 90_000,
       reasoningEffort: 'low',
     });
