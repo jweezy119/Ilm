@@ -500,6 +500,15 @@ mark {
  * did not ask for. Gating on the media query costs one block and keeps every
  * component unchanged.
  */
+/*
+ * Off-screen layout/paint skipping for long result, audit, and finding lists.
+ * Keeps mid-range mobile scrolling at 60fps without virtualization complexity.
+ */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -174,7 +174,7 @@ function AuditCard({ item }: { item: TextAuditItem }) {
   const rangeCount = item.resolvedPassageKeys?.length ?? 0;
 
   return (
-    <article className="rounded-xl border border-line bg-panel p-4">
+    <article className="cv-auto rounded-xl border border-line bg-panel p-4">
       <header className="mb-3 flex flex-wrap items-center gap-2">
         <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium', meta.className)}>
           <Icon className="h-3.5 w-3.5" aria-hidden />

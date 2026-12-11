@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2, AlertTriangle, RotateCcw, Database, Cpu, Wallet, Sparkles } from 'lucide-react';
 import type { RecommendationWeights } from '@ilm/shared';
 import { DEFAULT_WEIGHTS } from '@ilm/shared';
-import { api, ApiError, type Health, type CorpusStats } from '@/lib/api';
+import { api, ApiError, clearApiReadCache, type Health, type CorpusStats } from '@/lib/api';
+import { clearLocalCache, getLocalCacheStats } from '@/lib/local-cache';
 import { Page, PageHeader } from '@/components/Shell';
 import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
@@ -37,7 +38,13 @@ export default function SettingsPage() {
   const [corpus, setCorpus] = useState<CorpusStats | null>(null);
   const [embeddedCount, setEmbeddedCount] = useState<number | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [localCacheCount, setLocalCacheCount] = useState<number | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  useEffect(() => {
+    void getLocalCacheStats().then((s) => setLocalCacheCount(s.entries));
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   /*
@@ -212,6 +219,38 @@ export default function SettingsPage() {
               </button>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Device-local speed cache for immutable chapters, passages, figures, and lexicon entries. */}
+      <section className="card mt-6 max-w-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-medium">
+              <Database className="h-4 w-4 text-accent" aria-hidden />
+              {ts('localCacheTitle')}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-fg-muted">{ts('localCacheBody')}</p>
+            {localCacheCount !== null ? (
+              <p className="mt-1.5 font-mono text-xs text-fg-faint tabular-nums">
+                {ts('localCacheCount', { count: localCacheCount })}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            disabled={clearingCache || localCacheCount === 0}
+            onClick={async () => {
+              setClearingCache(true);
+              clearApiReadCache();
+              await clearLocalCache();
+              setLocalCacheCount(0);
+              setClearingCache(false);
+            }}
+            className="btn btn-secondary text-xs"
+          >
+            {ts('localCacheClear')}
+          </button>
         </div>
       </section>
 

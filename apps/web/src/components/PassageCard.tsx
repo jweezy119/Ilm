@@ -13,6 +13,7 @@ import { useMediaQuery, FINE_POINTER_QUERY } from '@/lib/useMediaQuery';
 import { PASSAGE_DRAG_TYPE } from '@/components/CompareTray';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { sendQuerySignal } from '@/lib/signals';
+import { prefetchPassageByKey } from '@/lib/api';
 
 export function PassageCard({
   passage,
@@ -60,13 +61,14 @@ export function PassageCard({
      * button on every row competes with the text it sits beside, and on a phone
      * there is no hover, so it is revealed by focus there instead.
      */
-    <article className="result-row group relative">
+    <article className="result-row cv-auto group relative">
       {/* ps-9 reserves the corner the compare control occupies. Without it the
           score rendered underneath the button and was never seen. */}
       <header className="mb-1.5 flex items-baseline gap-2 ps-9">
         <span className={getTextChipClass(passage.textId)}>{getTextLabel(passage.textId, true)}</span>
         <Link
           href={href}
+          onPointerDown={() => prefetchPassageByKey(passage.passageKey)}
           onClick={() => sendQuerySignal(query, passage.passageKey, 'click')}
           className="ref truncate transition-colors hover:text-accent hover:underline"
         >

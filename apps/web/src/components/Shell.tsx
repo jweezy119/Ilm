@@ -61,6 +61,7 @@ import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
  */
 const NAV = [
   { href: '/', key: 'search', icon: Search },
+  { href: '/savant', key: 'deepRead', icon: Sparkles },
   { href: '/weigh', key: 'weigh', icon: Scale },
   { href: '/verify', key: 'verify', icon: FileCheck2 },
   { href: '/read', key: 'read', icon: BookOpen },
@@ -129,14 +130,20 @@ function NavCarousel({
   return (
     <div className="relative flex items-center">
       {canPrev ? (
-        <button
-          type="button"
-          onClick={() => nudge(-1)}
-          aria-label={t('scrollPrev')}
-          className="absolute start-0 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
-        >
-          {isRtl ? <ChevronRight className="h-3.5 w-3.5" aria-hidden /> : <ChevronLeft className="h-3.5 w-3.5" aria-hidden />}
-        </button>
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 start-0 z-[5] w-10 bg-gradient-to-e from-bg via-bg/80 to-transparent"
+          />
+          <button
+            type="button"
+            onClick={() => nudge(-1)}
+            aria-label={t('scrollPrev')}
+            className="absolute start-1 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
+          >
+            {isRtl ? <ChevronRight className="h-3.5 w-3.5" aria-hidden /> : <ChevronLeft className="h-3.5 w-3.5" aria-hidden />}
+          </button>
+        </>
       ) : null}
 
       <nav
@@ -151,10 +158,10 @@ function NavCarousel({
           el.scrollBy({ left: isRtl ? -event.deltaY : event.deltaY });
         }}
         className={[
-          'flex w-full items-center gap-1.5 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'flex w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           variant === 'rail' ? 'py-1' : 'px-3 py-1.5 sm:px-8',
-          canPrev ? 'ps-8' : '',
-          canNext ? 'pe-8' : '',
+          canPrev ? 'ps-9' : '',
+          canNext ? 'pe-9' : '',
         ].join(' ')}
       >
         {NAV.map((item) => {
@@ -168,7 +175,7 @@ function NavCarousel({
               aria-current={active ? 'page' : undefined}
               onClick={() => onNavigate(item.href)}
               className={[
-                'inline-flex shrink-0 snap-center items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-all',
+                'inline-flex min-h-[36px] shrink-0 snap-center items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-[0.98]',
                 active
                   ? 'border-accent/40 bg-accent/12 text-accent shadow-xs'
                   : 'border-line bg-panel text-fg-muted hover:border-accent/35 hover:text-fg',
@@ -182,14 +189,20 @@ function NavCarousel({
       </nav>
 
       {canNext ? (
-        <button
-          type="button"
-          onClick={() => nudge(1)}
-          aria-label={t('scrollNext')}
-          className="absolute end-0 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
-        >
-          {isRtl ? <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
-        </button>
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 end-0 z-[5] w-10 bg-gradient-to-s from-bg via-bg/80 to-transparent"
+          />
+          <button
+            type="button"
+            onClick={() => nudge(1)}
+            aria-label={t('scrollNext')}
+            className="absolute end-1 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
+          >
+            {isRtl ? <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+          </button>
+        </>
       ) : null}
     </div>
   );
@@ -286,6 +299,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const toggleCollapsed = useUiStore((s) => s.toggleRail);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const drawerTouchStartX = useRef<number | null>(null);
+  const isRtlLocale = locale === 'ar' || locale === 'he';
 
   // Global Cmd/Ctrl+K shortcut for the frosted-glass Quick-Jump Palette.
   useEffect(() => {
@@ -359,8 +374,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
         inert={!isDesktop && !mobileOpen ? true : undefined}
         id="ilm-mobile-drawer"
         data-mobile-drawer={mobileOpen ? 'open' : 'closed'}
+        onTouchStart={(event) => {
+          if (!mobileOpen) return;
+          drawerTouchStartX.current = event.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(event) => {
+          const startX = drawerTouchStartX.current;
+          drawerTouchStartX.current = null;
+          if (!mobileOpen || startX === null) return;
+          const endX = event.changedTouches[0]?.clientX ?? startX;
+          const deltaX = endX - startX;
+          // Swipe toward the start edge closes the drawer (left in LTR, right in RTL).
+          if ((!isRtlLocale && deltaX < -60) || (isRtlLocale && deltaX > 60)) {
+            setMobileOpen(false);
+          }
+        }}
         className={[
-          'fixed inset-y-0 start-0 z-50 flex shrink-0 flex-col border-e border-line bg-bg transition-[width,transform] duration-200',
+          'fixed inset-y-0 start-0 z-50 flex shrink-0 flex-col border-e border-line bg-bg pb-[env(safe-area-inset-bottom)] transition-[width,transform] duration-200',
           collapsed ? 'w-[68px]' : 'w-[264px]',
           mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0',
         ].join(' ')}
@@ -511,7 +541,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         />
       ) : null}
 
-      <div className={`flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ${collapsed ? 'lg:ps-[68px]' : 'lg:ps-[264px]'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)] transition-[padding] duration-200 ${collapsed ? 'lg:ps-[68px]' : 'lg:ps-[264px]'}`}>
         {/*
             The header, and the brand at the end of it.
 

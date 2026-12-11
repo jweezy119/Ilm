@@ -27,6 +27,8 @@ import type {
   JourneySummary,
   JourneyGraph,
   TextAuditResult,
+  SavantDeepReadResult,
+  SavantScopeId,
   WeighResponse,
 } from '@ilm/shared';
 
@@ -40,6 +42,8 @@ type CompareOptions = ComparisonRequest['options'];
  * Fastify server. One origin in development means no CORS preflight and no
  * leaking an internal API host into the browser bundle.
  */
+
+import { readLocalCache, writeLocalCache } from './local-cache';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
 
@@ -98,7 +102,7 @@ const MAX_READ_CACHE = 120;
 const readCache = new Map<string, { value: unknown; expiresAt: number }>();
 const inFlight = new Map<string, Promise<unknown>>();
 
-function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
+function cachedGet<T>(path: string, ttlMs: number, persistLocal = false): Promise<T> {
   const now = Date.now();
   const hit = readCache.get(path);
   if (hit && hit.expiresAt > now) {
@@ -112,22 +116,33 @@ function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
   const pending = inFlight.get(path);
   if (pending) return pending as Promise<T>;
 
-  const promise = get<T>(path).then(
-    (value) => {
-      inFlight.delete(path);
-      readCache.set(path, { value, expiresAt: Date.now() + ttlMs });
-      while (readCache.size > MAX_READ_CACHE) {
-        const oldest = readCache.keys().next().value;
-        if (oldest === undefined) break;
-        readCache.delete(oldest);
-      }
-      return value;
-    },
-    (error) => {
-      inFlight.delete(path);
-      throw error;
+  const storeInRam = (value: T): T => {
+    readCache.set(path, { value, expiresAt: Date.now() + ttlMs });
+    while (readCache.size > MAX_READ_CACHE) {
+      const oldest = readCache.keys().next().value;
+      if (oldest === undefined) break;
+      readCache.delete(oldest);
     }
-  );
+    return value;
+  };
+
+  const run = async (): Promise<T> => {
+    if (persistLocal) {
+      const localHit = await readLocalCache<T>(path);
+      if (localHit !== null) {
+        return storeInRam(localHit);
+      }
+    }
+    const fresh = await get<T>(path);
+    if (persistLocal) {
+      void writeLocalCache(path, fresh);
+    }
+    return storeInRam(fresh);
+  };
+
+  const promise = run().finally(() => {
+    inFlight.delete(path);
+  });
   inFlight.set(path, promise);
   return promise;
 }
@@ -152,6 +167,18 @@ export function prefetchThemeJourney(theme: string, limit = 24): void {
     `/api/themes/${encodeURIComponent(theme)}/journey?limit=${limit}`,
     5 * 60_000
   ).catch(() => undefined);
+}
+
+/**
+ * Speculatively warm an immutable passage on pointerdown / touchstart so by
+ * the time a mobile tap completes (~100ms later), the passage is already local.
+ * Skipped when Data Saver (`saveData`) is enabled.
+ */
+export function prefetchPassageByKey(key: string): void {
+  if (!key) return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } })?.connection;
+  if (conn?.saveData) return;
+  void cachedGet<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`, 10 * 60_000, true).catch(() => undefined);
 }
 
 // ============================================================================
@@ -364,24 +391,32 @@ export const api = {
     if (options.chapter) params.set('chapter', String(options.chapter));
     if (options.translation) params.set('translation', options.translation);
     const query = params.toString();
-    return get<BookReading>(`/api/texts/${textId}/books/${encodeURIComponent(bookId)}/read${query ? `?${query}` : ''}`);
+    return cachedGet<BookReading>(
+      `/api/texts/${textId}/books/${encodeURIComponent(bookId)}/read${query ? `?${query}` : ''}`,
+      10 * 60_000,
+      true
+    );
   },
 
-  text: (textId: TextId) => get<TextStats>(`/api/texts/${textId}`),
+  text: (textId: TextId) => cachedGet<TextStats>(`/api/texts/${textId}`, 10 * 60_000, true),
 
-  books: (textId: TextId) => get<{ textId: TextId; books: BookMetadata[]; total: number }>(`/api/texts/${textId}/books`),
+  books: (textId: TextId) =>
+    cachedGet<{ textId: TextId; books: BookMetadata[]; total: number }>(`/api/texts/${textId}/books`, 10 * 60_000, true),
 
-  book: (textId: TextId, bookId: string) => get<BookMetadata>(`/api/texts/${textId}/books/${encodeURIComponent(bookId)}`),
+  book: (textId: TextId, bookId: string) =>
+    cachedGet<BookMetadata>(`/api/texts/${textId}/books/${encodeURIComponent(bookId)}`, 10 * 60_000, true),
 
   chapter: (textId: TextId, bookId: string, chapter: number) =>
-    get<{ textId: TextId; book: string; chapter: number; passages: Passage[] }>(
-      `/api/texts/${textId}/books/${encodeURIComponent(bookId)}/chapters/${chapter}`
+    cachedGet<{ textId: TextId; book: string; chapter: number; passages: Passage[] }>(
+      `/api/texts/${textId}/books/${encodeURIComponent(bookId)}/chapters/${chapter}`,
+      10 * 60_000,
+      true
     ),
 
   passage: (id: string) => get<Passage>(`/api/passages/${encodeURIComponent(id)}`),
 
   passageByKey: (key: string) =>
-    cachedGet<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`, 5 * 60_000),
+    cachedGet<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`, 10 * 60_000, true),
 
   crossReferences: (passageId: string, refresh = false) =>
     get<{ references: Array<CrossRef & { targetPassageKey: string }>; computed: boolean }>(
@@ -433,7 +468,8 @@ export const api = {
    * Talmud and Old Testament and returns `notFound` elsewhere rather than
    * pretending an Arabic or Greek word has no entry because nothing was asked.
    */
-  lexicon: (word: string) => get<LexiconLookup>(`/api/lexicon?word=${encodeURIComponent(word)}`),
+  lexicon: (word: string) =>
+    cachedGet<LexiconLookup>(`/api/lexicon?word=${encodeURIComponent(word)}`, 15 * 60_000, true),
 
   concordance: (word: string, limit = 6) =>
     cachedGet<{
@@ -691,8 +727,8 @@ export const api = {
 
   themeMap: (theme: string) => get<ThemeMap>(`/api/themes/${encodeURIComponent(theme)}/map`),
 
-  figures: () => get<{ figures: FigureSummary[] }>('/api/figures'),
-  figure: (slug: string) => get<Figure>(`/api/figures/${encodeURIComponent(slug)}`),
+  figures: () => cachedGet<{ figures: FigureSummary[] }>('/api/figures', 15 * 60_000, true),
+  figure: (slug: string) => cachedGet<Figure>(`/api/figures/${encodeURIComponent(slug)}`, 15 * 60_000, true),
   passageFigures: (passageId: string) =>
     get<{ figures: Array<{ slug: string; name: string; form: string; stance: string }> }>(
       `/api/passages/${encodeURIComponent(passageId)}/figures`
@@ -717,6 +753,9 @@ export const api = {
     put<RecommendationWeights>(`/api/users/${encodeURIComponent(userId)}/weights`, weights),
 
   audit: (text: string) => post<TextAuditResult>('/api/audit', { text }),
+
+  savantDeepRead: (scope: SavantScopeId, query: string) =>
+    post<SavantDeepReadResult>('/api/savant/deep-read', { scope, query }),
 };
 
 export default api;

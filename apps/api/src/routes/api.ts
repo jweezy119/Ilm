@@ -105,6 +105,8 @@ import { consumeMcpQuota } from '../services/mcp-usage';
 import { applySquareSubscriptionEvent, claimSquareLicense, subscriptionFromEvent, verifySquareSignature } from '../services/square';
 import { getWordConcordance } from '../services/concordance';
 import { auditText, MAX_AUDIT_TEXT_CHARS } from '../services/audit';
+import { runSavantDeepRead, SAVANT_SCOPES } from '../services/savant-deep-read';
+import { SavantScopeIdSchema } from '@ilm/shared';
 
 import { HttpError } from '../lib/errors';
 import {
@@ -1031,6 +1033,42 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       }
       reply.header('Cache-Control', 'no-store');
       return ok(await auditText(text));
+    }
+  );
+
+  app.get('/api/savant/scopes', async (_request, reply: FastifyReply) => {
+    const savant = getSavantClient().health();
+    reply.header('Cache-Control', 'public, max-age=60');
+    return ok({
+      scopes: SAVANT_SCOPES,
+      savant: {
+        configured: savant.configured,
+        model: savant.model,
+        budgetExhausted: savant.budget.exhausted,
+        circuit: savant.circuit,
+      },
+    });
+  });
+
+  app.post(
+    '/api/savant/deep-read',
+    {
+      config: { rateLimit: { max: 3, timeWindow: '1 minute' } },
+    },
+    async (
+      request: FastifyRequest<{ Body: { scope?: string; query?: string } }>,
+      reply: FastifyReply
+    ) => {
+      const parsedScope = SavantScopeIdSchema.safeParse(request.body?.scope);
+      if (!parsedScope.success) {
+        return fail(reply, 400, 'VALIDATION_ERROR', 'Valid scope is required');
+      }
+      const query = typeof request.body?.query === 'string' ? request.body.query.trim() : '';
+      if (query.length < 3 || query.length > 400) {
+        return fail(reply, 400, 'VALIDATION_ERROR', 'query must be between 3 and 400 characters');
+      }
+      reply.header('Cache-Control', 'no-store');
+      return ok(await runSavantDeepRead(parsedScope.data, query));
     }
   );
 

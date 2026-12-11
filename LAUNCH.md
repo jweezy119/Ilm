@@ -119,3 +119,34 @@ All manifests (`server.json`, `glama.json`, `smithery.yaml`, `packages/ilm-mcp/p
 
 ### D. PulseMCP & Awesome MCP Servers Blurb
 > **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 47,669 primary-source passages in 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 12 read-only tools (`ilm_audit_text`, `ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.
+
+---
+
+## 6. `#BuiltWithSavant` X (Twitter) Competition Kit
+
+### Tweet 1 (Hook — attach 30–45s screen recording of `/en/savant`)
+> RAG breaks when you ask a sacred text for indirect metaphors or arcs across an entire book.
+>
+> So I dropped **6 complete sacred canons (~12,200 passages, ~390K tokens)** directly into SubQ Savant’s 4M-token context window in one pass — **zero chunking, zero vector blind spots, and zero generated prose.**
+>
+> Try it live: https://ilm-web.fly.dev/en/savant
+>
+> #BuiltWithSavant
+
+### Tweet 2 (Why Zero Prose + Verified Keys Matters)
+> Most AI scripture tools hallucinate verses or inject commentary.
+>
+> Ilm constrains `subq-savant-1.4` to strict JSON (`verdict`, `passageKey`, `role: direct | metaphor | narrative | counterpoint | allusion`, `matchedSpan`). Every returned key is verified against Postgres before rendering — 0% hallucinated citations, 100% verbatim primary sources.
+
+### Tweet 3 (Prefix Caching & Economics)
+> Putting the entire canon in a stable system prefix means repeat queries hit ~99% prefix caching (`$0.01/M` cached input tokens).
+>
+> Reading the entire Quran (6,236 ayahs, ~190K tokens) or 4 complete Eastern/Enoch canons in one pass costs ~$0.001–$0.004 cached — with live token, cache-hit %, latency, and USD telemetry right in the UI, plus automatic deterministic fallback.
+>
+> Open-source (AGPL-3.0): https://github.com/jweezy119/Ilm #BuiltWithSavant
+
+### 45-Second Screen-Recording Script
+- **0–6s:** Open `/en/savant`. Click **6 Complete Canons Combined (~390K tokens · 12,200 passages)** or **4 Canons (Eastern + 1 Enoch)**.
+- **6–18s:** Click the preset *"Metaphors for silence (4 Canons)"* — show Savant reading the whole canon in one pass.
+- **18–32s:** Zoom in on the **Live Telemetry Strip** (`passages read`, `input tokens`, `% prefix cached`, `$0.00xx est.`) and the **Canon Distribution Strip** + `Metaphor` / `Allusion` role badges with highlighted spans.
+- **32–45s:** Click **Compare top findings** to open them side by side in `/compare`. End on the URL + `#BuiltWithSavant`.

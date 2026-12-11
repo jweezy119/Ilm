@@ -1498,3 +1498,85 @@ export function diffQuoteTokens(claimedQuote: string, referenceText: string): Qu
       return { text: part, matched, isWord: true };
     });
 }
+
+// ============================================================================
+// Zero-RAG Whole-Canon Research (Powered by SubQ Savant)
+// ============================================================================
+
+export const SavantScopeIdSchema = z.enum([
+  'eastern-enoch',
+  'gospels',
+  'quran',
+  'torah',
+  'nt',
+  'all-compact',
+]);
+export type SavantScopeId = z.infer<typeof SavantScopeIdSchema>;
+
+export const SavantEvidenceRoleSchema = z.enum([
+  'direct',
+  'metaphor',
+  'narrative',
+  'counterpoint',
+  'allusion',
+]);
+export type SavantEvidenceRole = z.infer<typeof SavantEvidenceRoleSchema>;
+
+export const SavantScopeInfoSchema = z.object({
+  id: SavantScopeIdSchema,
+  label: z.string(),
+  description: z.string(),
+  approxPassages: z.number().int().positive(),
+  approxTokens: z.number().int().positive(),
+  textIds: z.array(TextIdSchema),
+});
+export type SavantScopeInfo = z.infer<typeof SavantScopeInfoSchema>;
+
+export const SavantFindingSchema = z.object({
+  passageKey: z.string(),
+  textId: TextIdSchema,
+  book: z.string(),
+  chapter: z.number().int(),
+  verse: z.number().int(),
+  reference: z.string(),
+  url: z.string(),
+  originalText: z.string().nullable(),
+  translation: z.string(),
+  role: SavantEvidenceRoleSchema,
+  confidence: z.number().min(0).max(1),
+  matchedSpan: z.string().nullable(),
+});
+export type SavantFinding = z.infer<typeof SavantFindingSchema>;
+
+export const SavantDistributionBucketSchema = z.object({
+  label: z.string(),
+  count: z.number().int().nonnegative(),
+  textId: TextIdSchema,
+});
+export type SavantDistributionBucket = z.infer<typeof SavantDistributionBucketSchema>;
+
+export const SavantTelemetrySchema = z.object({
+  model: z.string().nullable(),
+  passagesRead: z.number().int().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  cachedInputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  latencyMs: z.number().int().nonnegative(),
+  cached: z.boolean(),
+  estimatedCostUsd: z.number().nonnegative(),
+});
+export type SavantTelemetry = z.infer<typeof SavantTelemetrySchema>;
+
+export const SavantDeepReadResultSchema = z.object({
+  scope: SavantScopeIdSchema,
+  scopeLabel: z.string(),
+  query: z.string(),
+  verdict: z.enum(['addressed', 'partial', 'unaddressed']),
+  source: z.enum(['savant', 'derived']),
+  fallbackReason: z.string().nullable(),
+  findings: z.array(SavantFindingSchema),
+  distribution: z.array(SavantDistributionBucketSchema),
+  telemetry: SavantTelemetrySchema,
+  zeroProse: z.literal(true),
+});
+export type SavantDeepReadResult = z.infer<typeof SavantDeepReadResultSchema>;

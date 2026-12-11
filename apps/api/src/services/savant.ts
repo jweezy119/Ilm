@@ -86,12 +86,17 @@ function reserve(config: SavantConfig, estimatedInputTokens: number, maxOutputTo
   return true;
 }
 
-function recordUsage(inputTokens: number, outputTokens: number, cachedInputTokens: number): void {
-  const freshInput = Math.max(0, inputTokens - cachedInputTokens);
+export function estimateSavantCostUsd(usage: SavantUsage): number {
+  const freshInput = Math.max(0, usage.inputTokens - usage.cachedInputTokens);
   const cost =
     (freshInput / 1e6) * USD_PER_M_INPUT +
-    (cachedInputTokens / 1e6) * USD_PER_M_CACHED_INPUT +
-    (outputTokens / 1e6) * USD_PER_M_OUTPUT;
+    (usage.cachedInputTokens / 1e6) * USD_PER_M_CACHED_INPUT +
+    (usage.outputTokens / 1e6) * USD_PER_M_OUTPUT;
+  return Math.round(cost * 1_000_000) / 1_000_000;
+}
+
+function recordUsage(inputTokens: number, outputTokens: number, cachedInputTokens: number): void {
+  const cost = estimateSavantCostUsd({ inputTokens, outputTokens, cachedInputTokens });
   spentTokens += inputTokens + outputTokens;
   spentUsd += cost;
 }
@@ -138,6 +143,7 @@ export interface SavantGenerateInput<T> {
   /** Local validation of the parsed object before it is trusted. */
   parse: (value: unknown) => T;
   maxTokens?: number;
+  timeoutMs?: number;
   reasoningEffort?: 'low' | 'high' | 'max';
 }
 
@@ -305,7 +311,7 @@ export class SavantClient {
           json_schema: { name: input.schemaName, strict: true, schema: input.jsonSchema },
         },
       }),
-      signal: AbortSignal.timeout(config.timeoutMs),
+      signal: AbortSignal.timeout(input.timeoutMs ?? config.timeoutMs),
     });
 
     const payload = (await response.json().catch(() => null)) as
