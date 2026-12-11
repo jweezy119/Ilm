@@ -26,6 +26,41 @@
     --accent-hover: 23 78 166;
     --accent-soft: 232 240 254;
     --accent-fg: 255 255 255;
+
+    /* Semantic status & role tokens (WCAG 2.2 AA >= 4.5:1) */
+    --status-ok-bg: 230 244 234;
+    --status-ok-fg: 13 101 45;
+    --status-ok-border: 168 218 181;
+    --status-info-bg: 232 240 254;
+    --status-info-fg: 23 78 166;
+    --status-info-border: 174 203 250;
+    --status-warn-bg: 254 247 224;
+    --status-warn-fg: 140 74 0;
+    --status-warn-border: 253 214 99;
+    --status-danger-bg: 252 232 230;
+    --status-danger-fg: 165 14 14;
+    --status-danger-border: 246 174 169;
+    --status-neutral-bg: 241 243 244;
+    --status-neutral-fg: 60 64 67;
+    --status-neutral-border: 218 220 224;
+    --status-violet-bg: 243 232 253;
+    --status-violet-fg: 104 29 168;
+    --status-violet-border: 215 174 251;
+    --status-rose-bg: 253 231 243;
+    --status-rose-fg: 156 22 86;
+    --status-rose-border: 248 180 217;
+
+    /* Radius, elevation & motion tokens (see DESIGN.md) */
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    --radius-pill: 9999px;
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+    --shadow-sm: 0 2px 6px -1px rgb(15 23 42 / 0.08);
+    --shadow-md: 0 8px 24px -8px rgb(15 23 42 / 0.14);
+    --dur-fast: 120ms;
+    --dur-base: 180ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .dark {
@@ -41,6 +76,29 @@
     --accent-hover: 190 210 252;
     --accent-soft: 32 58 92;
     --accent-fg: 24 30 40;
+
+    /* Semantic status & role tokens (dark mode, WCAG 2.2 AA >= 4.5:1) */
+    --status-ok-bg: 19 48 31;
+    --status-ok-fg: 168 230 190;
+    --status-ok-border: 34 84 54;
+    --status-info-bg: 24 44 74;
+    --status-info-fg: 174 203 250;
+    --status-info-border: 42 74 122;
+    --status-warn-bg: 59 42 12;
+    --status-warn-fg: 253 214 128;
+    --status-warn-border: 102 72 20;
+    --status-danger-bg: 68 24 24;
+    --status-danger-fg: 246 174 169;
+    --status-danger-border: 118 40 40;
+    --status-neutral-bg: 50 53 58;
+    --status-neutral-fg: 218 220 224;
+    --status-neutral-border: 76 80 86;
+    --status-violet-bg: 47 26 69;
+    --status-violet-fg: 215 174 251;
+    --status-violet-border: 84 48 122;
+    --status-rose-bg: 66 22 44;
+    --status-rose-fg: 251 182 216;
+    --status-rose-border: 112 38 74;
   }
 
   * {
@@ -509,7 +567,31 @@ mark {
   contain-intrinsic-size: auto 220px;
 }
 
+@keyframes ilm-shimmer {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.skeleton-shimmer {
+  background-color: rgb(var(--line-soft));
+  animation: ilm-shimmer 1.4s var(--ease-out) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+  }
+
+  .skeleton-shimmer {
+    animation: none;
+    opacity: 0.75;
+  }
+
   *,
   *::before,
   *::after {

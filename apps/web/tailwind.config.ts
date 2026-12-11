@@ -29,6 +29,29 @@ const config: Config = {
         'accent-soft': 'rgb(var(--accent-soft) / <alpha-value>)',
         'accent-fg': 'rgb(var(--accent-fg) / <alpha-value>)',
 
+        // Semantic status & role tokens (defined once in globals.css, WCAG 2.2 AA)
+        'status-ok-bg': 'rgb(var(--status-ok-bg) / <alpha-value>)',
+        'status-ok-fg': 'rgb(var(--status-ok-fg) / <alpha-value>)',
+        'status-ok-border': 'rgb(var(--status-ok-border) / <alpha-value>)',
+        'status-info-bg': 'rgb(var(--status-info-bg) / <alpha-value>)',
+        'status-info-fg': 'rgb(var(--status-info-fg) / <alpha-value>)',
+        'status-info-border': 'rgb(var(--status-info-border) / <alpha-value>)',
+        'status-warn-bg': 'rgb(var(--status-warn-bg) / <alpha-value>)',
+        'status-warn-fg': 'rgb(var(--status-warn-fg) / <alpha-value>)',
+        'status-warn-border': 'rgb(var(--status-warn-border) / <alpha-value>)',
+        'status-danger-bg': 'rgb(var(--status-danger-bg) / <alpha-value>)',
+        'status-danger-fg': 'rgb(var(--status-danger-fg) / <alpha-value>)',
+        'status-danger-border': 'rgb(var(--status-danger-border) / <alpha-value>)',
+        'status-neutral-bg': 'rgb(var(--status-neutral-bg) / <alpha-value>)',
+        'status-neutral-fg': 'rgb(var(--status-neutral-fg) / <alpha-value>)',
+        'status-neutral-border': 'rgb(var(--status-neutral-border) / <alpha-value>)',
+        'status-violet-bg': 'rgb(var(--status-violet-bg) / <alpha-value>)',
+        'status-violet-fg': 'rgb(var(--status-violet-fg) / <alpha-value>)',
+        'status-violet-border': 'rgb(var(--status-violet-border) / <alpha-value>)',
+        'status-rose-bg': 'rgb(var(--status-rose-bg) / <alpha-value>)',
+        'status-rose-fg': 'rgb(var(--status-rose-fg) / <alpha-value>)',
+        'status-rose-border': 'rgb(var(--status-rose-border) / <alpha-value>)',
+
         // Ink and paper. Every page styles itself with these two names rather than
         // raw greys, and dark mode is reached by the `dark:` variants on each
         // utility — so these are one fixed scale, not a pair that swaps.

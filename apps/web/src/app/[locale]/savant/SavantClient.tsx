@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useEffect, useId, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import {
   AlertTriangle,
   BookOpen,
   Check,
+  ChevronDown,
   Columns2,
   Copy,
   Cpu,
   ExternalLink,
   Link2,
   Loader2,
+  ShieldCheck,
   Sparkles,
   Zap,
 } from 'lucide-react';
@@ -24,7 +26,9 @@ import type {
   TextId,
 } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
+import { SavantResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
+import { formatCostUsd, formatCount, formatPercent } from '@/lib/format';
 import { cn, getLanguageDirection, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
 
 interface ScopeOption {
@@ -77,23 +81,23 @@ type RoleKey = 'roleDirect' | 'roleMetaphor' | 'roleNarrative' | 'roleCounterpoi
 const ROLE_META: Record<SavantEvidenceRole, { labelKey: RoleKey; className: string }> = {
   direct: {
     labelKey: 'roleDirect',
-    className: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200',
+    className: 'bg-status-ok-bg text-status-ok-fg border border-status-ok-border',
   },
   metaphor: {
     labelKey: 'roleMetaphor',
-    className: 'bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200',
+    className: 'bg-status-violet-bg text-status-violet-fg border border-status-violet-border',
   },
   narrative: {
     labelKey: 'roleNarrative',
-    className: 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200',
+    className: 'bg-status-info-bg text-status-info-fg border border-status-info-border',
   },
   counterpoint: {
     labelKey: 'roleCounterpoint',
-    className: 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
+    className: 'bg-status-warn-bg text-status-warn-fg border border-status-warn-border',
   },
   allusion: {
     labelKey: 'roleAllusion',
-    className: 'bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200',
+    className: 'bg-status-rose-bg text-status-rose-fg border border-status-rose-border',
   },
 };
 
@@ -104,7 +108,7 @@ function highlightSpan(text: string, span: string | null) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="rounded bg-accent/15 px-0.5 text-fg underline decoration-accent/50 underline-offset-2">
+      <mark className="rounded bg-accent-soft px-0.5 text-fg underline decoration-accent/60 underline-offset-2">
         {text.slice(idx, idx + span.length)}
       </mark>
       {text.slice(idx + span.length)}
@@ -112,18 +116,18 @@ function highlightSpan(text: string, span: string | null) {
   );
 }
 
-function formatMarkdown(report: SavantDeepReadResult): string {
+function formatMarkdown(report: SavantDeepReadResult, locale: string): string {
   const lines = [
     `# Ilm Whole-Canon Deep Read (#BuiltWithSavant — Zero Prose)`,
     '',
-    `- **Canon:** ${report.scopeLabel} (${report.telemetry.passagesRead.toLocaleString()} passages read in 1 pass)`,
+    `- **Canon:** ${report.scopeLabel} (${formatCount(report.telemetry.passagesRead, locale)} passages read in 1 pass)`,
     `- **Query:** ${report.query}`,
     `- **Verdict:** ${report.verdict} · **Source:** ${report.source}${report.telemetry.model ? ` (${report.telemetry.model})` : ''}`,
-    `- **Telemetry:** ${report.telemetry.inputTokens.toLocaleString()} input tokens (${report.telemetry.cachedInputTokens.toLocaleString()} cached) · ${report.telemetry.latencyMs}ms · $${report.telemetry.estimatedCostUsd.toFixed(4)}`,
+    `- **Telemetry:** ${formatCount(report.telemetry.inputTokens, locale)} input tokens (${formatCount(report.telemetry.cachedInputTokens, locale)} cached) · ${formatCount(report.telemetry.latencyMs, locale)}ms · ${formatCostUsd(report.telemetry.estimatedCostUsd, locale)}`,
     '',
   ];
   for (const f of report.findings) {
-    lines.push(`## ${f.reference} [${f.role} · ${Math.round(f.confidence * 100)}%]`);
+    lines.push(`## ${f.reference} [${f.role} · ${formatPercent(f.confidence, locale, 0)}]`);
     lines.push(`- **Source:** ${f.url}`);
     lines.push(`- **Verbatim:** "${f.translation}"`);
     lines.push('');
@@ -131,8 +135,10 @@ function formatMarkdown(report: SavantDeepReadResult): string {
   return lines.join('\n').trim();
 }
 
-function FindingCard({ finding }: { finding: SavantFinding }) {
+function FindingCard({ finding, locale }: { finding: SavantFinding; locale: string }) {
   const t = useTranslations('savant');
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
+  const provenanceId = useId();
   const roleMeta = ROLE_META[finding.role];
   const passagePath = `/passage/${finding.passageKey.split(':').map(encodeURIComponent).join('/')}`;
   const lang =
@@ -158,12 +164,9 @@ function FindingCard({ finding }: { finding: SavantFinding }) {
           {getTextLabel(finding.textId as TextId, true)}
         </span>
         <span className="font-mono text-xs font-medium text-fg">{finding.reference}</span>
-        <span className="ms-auto font-mono text-xs text-fg-faint tabular-nums">
-          {Math.round(finding.confidence * 100)}%
-        </span>
         <Link
           href={passagePath}
-          className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+          className="ms-auto inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
         >
           {t('openPassage')} <ExternalLink className="h-3 w-3" aria-hidden />
         </Link>
@@ -178,17 +181,69 @@ function FindingCard({ finding }: { finding: SavantFinding }) {
       <p className="text-sm leading-relaxed text-fg">
         {highlightSpan(finding.translation, finding.matchedSpan)}
       </p>
+
+      {/* Progressive disclosure: "Why this is verified" provenance */}
+      <div className="mt-3 border-t border-line-soft pt-2.5">
+        <button
+          type="button"
+          aria-expanded={provenanceOpen}
+          aria-controls={provenanceId}
+          onClick={() => setProvenanceOpen((open) => !open)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted transition-colors hover:text-fg"
+        >
+          <ShieldCheck className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
+          <span>{provenanceOpen ? t('hideVerified') : t('whyVerified')}</span>
+          <ChevronDown
+            className={cn('h-3.5 w-3.5 transition-transform', provenanceOpen ? 'rotate-180' : '')}
+            aria-hidden
+          />
+        </button>
+
+        {provenanceOpen ? (
+          <div
+            id={provenanceId}
+            className="mt-2 space-y-1.5 rounded-lg border border-line bg-raised p-3 text-xs text-fg-muted"
+          >
+            <p className="text-fg">{t('verifiedSourceNote')}</p>
+            <dl className="flex flex-wrap gap-x-5 gap-y-1">
+              <div className="flex items-center gap-1.5">
+                <dt className="text-fg-faint">{t('canonicalKeyLabel')}:</dt>
+                <dd className="font-mono text-fg" lang="en">
+                  {finding.passageKey}
+                </dd>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <dt className="text-fg-faint">{t('confidenceLabel')}:</dt>
+                <dd className="font-mono tabular-nums text-fg">
+                  {formatPercent(finding.confidence, locale, 0)}
+                </dd>
+              </div>
+              {finding.matchedSpan ? (
+                <div className="flex items-center gap-1.5">
+                  <dt className="text-fg-faint">{t('matchedSpanLabel')}:</dt>
+                  <dd className="italic text-fg" dir="auto">
+                    &ldquo;{finding.matchedSpan}&rdquo;
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        ) : null}
+      </div>
     </article>
   );
 }
 
 export default function SavantClient() {
   const t = useTranslations('savant');
+  const locale = useLocale();
+  const telemetryDetailsId = useId();
   const [scope, setScope] = useState<SavantScopeId>(PRESETS[0].scope);
   const [query, setQuery] = useState(PRESETS[0].query);
   const [report, setReport] = useState<SavantDeepReadResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [telemetryExpanded, setTelemetryExpanded] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -240,21 +295,38 @@ export default function SavantClient() {
 
   async function copyMarkdown() {
     if (!report) return;
-    await navigator.clipboard.writeText(formatMarkdown(report));
+    await navigator.clipboard.writeText(formatMarkdown(report, locale));
     setCopiedMd(true);
     setTimeout(() => setCopiedMd(false), 2000);
   }
 
   const maxDistCount = report?.distribution.reduce((m, b) => Math.max(m, b.count), 1) ?? 1;
   const compareKeys = report?.findings.slice(0, 6).map((f) => f.passageKey) ?? [];
-  const cacheHitPct =
+  const cacheRatio =
     report && report.telemetry.inputTokens > 0
-      ? Math.round((report.telemetry.cachedInputTokens / report.telemetry.inputTokens) * 100)
+      ? report.telemetry.cachedInputTokens / report.telemetry.inputTokens
       : 0;
+
+  const compactTelemetryText = report
+    ? report.source === 'savant'
+      ? cacheRatio > 0
+        ? t('compactTelemetry', {
+            passages: formatCount(report.telemetry.passagesRead, locale),
+            cache: formatPercent(cacheRatio, locale, 1),
+            cost: formatCostUsd(report.telemetry.estimatedCostUsd, locale),
+          })
+        : t('compactTelemetryNoCache', {
+            passages: formatCount(report.telemetry.passagesRead, locale),
+            cost: formatCostUsd(report.telemetry.estimatedCostUsd, locale),
+          })
+      : t('compactTelemetryDerived', {
+          passages: formatCount(report.telemetry.passagesRead, locale),
+        })
+    : '';
 
   return (
     <Page wide>
-      <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
+      <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
         <Zap className="h-3.5 w-3.5" aria-hidden />
         {t('badge')}
       </div>
@@ -273,11 +345,12 @@ export default function SavantClient() {
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => setScope(opt.id)}
                   className={cn(
-                    'flex flex-col items-start rounded-xl border p-3 text-start transition-all',
+                    'flex flex-col items-start rounded-xl border p-3 text-start transition-colors',
                     selected
-                      ? 'border-accent bg-accent/10 shadow-xs'
+                      ? 'border-accent bg-accent-soft shadow-xs'
                       : 'border-line bg-raised hover:border-accent/40'
                   )}
                 >
@@ -285,10 +358,10 @@ export default function SavantClient() {
                     <BookOpen className="h-3.5 w-3.5 text-accent" aria-hidden />
                     {opt.label}
                   </span>
-                  <span className="mt-1 font-mono text-[11px] text-fg-faint tabular-nums">
+                  <span className="mt-1 font-mono text-xs text-fg-faint tabular-nums">
                     {t('tokensApprox', {
-                      tokens: opt.approxTokensK,
-                      passages: opt.approxPassages.toLocaleString(),
+                      tokens: formatCount(opt.approxTokensK, locale),
+                      passages: formatCount(opt.approxPassages, locale),
                     })}
                   </span>
                 </button>
@@ -316,7 +389,10 @@ export default function SavantClient() {
             ))}
           </div>
 
-          <label htmlFor="savant-query" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-fg-faint">
+          <label
+            htmlFor="savant-query"
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-fg-faint"
+          >
             {t('askLabel')}
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -348,25 +424,49 @@ export default function SavantClient() {
         </div>
       </section>
 
+      {/* Assertive live region reserved strictly for API errors / rate limits */}
       {error ? (
-        <div className="mb-6 flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-6 flex items-center gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg"
+        >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-          {error}
+          <span>{error}</span>
         </div>
       ) : null}
 
-      {report ? (
+      {loading ? <SavantResultSkeleton label={t('loadingAria')} /> : null}
+
+      {!loading && report ? (
         <section className="space-y-4">
-          {/* Live SubQ Savant Telemetry Strip */}
+          {/* Honest fallback banner: assertive alert when Savant cools down or hits budget */}
+          {report.source === 'derived' ? (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="flex items-start gap-2.5 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs text-status-warn-fg"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <div className="space-y-0.5">
+                <p className="font-medium">{t('coolingDownBanner')}</p>
+                {report.fallbackReason ? (
+                  <p className="opacity-90">{report.fallbackReason}</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Compact Telemetry Strip with Progressive Disclosure */}
           <div className="rounded-2xl border border-line bg-raised p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold',
+                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold',
                     report.source === 'savant'
-                      ? 'bg-accent/15 text-accent'
-                      : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
+                      ? 'border-status-info-border bg-status-info-bg text-status-info-fg'
+                      : 'border-status-warn-border bg-status-warn-bg text-status-warn-fg'
                   )}
                 >
                   <Cpu className="h-3.5 w-3.5" aria-hidden />
@@ -383,29 +483,28 @@ export default function SavantClient() {
                       : t('verdictUnaddressed')}
                 </span>
 
-                <span className="font-mono text-fg-muted tabular-nums">
-                  {t('passagesRead', { count: report.telemetry.passagesRead.toLocaleString() })}
+                {/* Polite status readout: compact by default */}
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="font-mono text-fg-muted tabular-nums"
+                >
+                  {compactTelemetryText}
                 </span>
 
-                {report.telemetry.inputTokens > 0 ? (
-                  <>
-                    <span className="font-mono text-fg-muted tabular-nums">
-                      · {t('inputTokens', { count: report.telemetry.inputTokens.toLocaleString() })}
-                    </span>
-                    {cacheHitPct > 0 ? (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-900 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
-                        {t('cacheHit', { percent: cacheHitPct })}
-                      </span>
-                    ) : null}
-                    <span className="font-mono text-fg-faint tabular-nums">
-                      · {t('estCost', { cost: report.telemetry.estimatedCostUsd.toFixed(4) })}
-                    </span>
-                  </>
-                ) : null}
-
-                <span className="font-mono text-fg-faint tabular-nums">
-                  · {t('latency', { ms: report.telemetry.latencyMs.toLocaleString() })}
-                </span>
+                <button
+                  type="button"
+                  aria-expanded={telemetryExpanded}
+                  aria-controls={telemetryDetailsId}
+                  onClick={() => setTelemetryExpanded((open) => !open)}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft"
+                >
+                  <span>{telemetryExpanded ? t('detailsHide') : t('detailsToggle')}</span>
+                  <ChevronDown
+                    className={cn('h-3.5 w-3.5 transition-transform', telemetryExpanded ? 'rotate-180' : '')}
+                    aria-hidden
+                  />
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -423,7 +522,11 @@ export default function SavantClient() {
                   onClick={() => void copyShareLink()}
                   className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
                 >
-                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
+                  {copiedLink ? (
+                    <Check className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5" aria-hidden />
+                  )}
                   {copiedLink ? t('copiedLink') : t('copyShareLink')}
                 </button>
                 <button
@@ -431,14 +534,52 @@ export default function SavantClient() {
                   onClick={() => void copyMarkdown()}
                   className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
                 >
-                  {copiedMd ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedMd ? (
+                    <Check className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                  )}
                   {copiedMd ? t('copiedMarkdown') : t('copyMarkdown')}
                 </button>
               </div>
             </div>
 
-            {report.fallbackReason ? (
-              <p className="mt-2 text-xs text-fg-muted">{report.fallbackReason}</p>
+            {telemetryExpanded ? (
+              <dl
+                id={telemetryDetailsId}
+                className="mt-3 grid gap-2 border-t border-line-soft pt-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
+              >
+                <div className="rounded-lg border border-line bg-panel px-3 py-2">
+                  <dt className="text-fg-faint">{t('modelLabel')}</dt>
+                  <dd className="mt-0.5 font-mono text-fg" lang="en">
+                    {report.telemetry.model ?? 'derived'}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-line bg-panel px-3 py-2">
+                  <dt className="text-fg-faint">
+                    {t('inputTokens', { count: formatCount(report.telemetry.inputTokens, locale) })}
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-fg tabular-nums">
+                    {cacheRatio > 0
+                      ? t('cacheHit', { percent: formatPercent(cacheRatio, locale, 1) })
+                      : t('passagesRead', { count: formatCount(report.telemetry.passagesRead, locale) })}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-line bg-panel px-3 py-2">
+                  <dt className="text-fg-faint">
+                    {t('outputTokens', { count: formatCount(report.telemetry.outputTokens, locale) })}
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-fg tabular-nums">
+                    {t('latency', { ms: formatCount(report.telemetry.latencyMs, locale) })}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-line bg-panel px-3 py-2">
+                  <dt className="text-fg-faint">{t('passagesRead', { count: formatCount(report.telemetry.passagesRead, locale) })}</dt>
+                  <dd className="mt-0.5 font-mono text-fg tabular-nums">
+                    {formatCostUsd(report.telemetry.estimatedCostUsd, locale)}
+                  </dd>
+                </div>
+              </dl>
             ) : null}
           </div>
 
@@ -458,7 +599,9 @@ export default function SavantClient() {
                         style={{ width: `${Math.max(12, Math.round((bucket.count / maxDistCount) * 100))}%` }}
                       />
                     </div>
-                    <span className="w-6 text-end font-mono text-fg-faint tabular-nums">{bucket.count}</span>
+                    <span className="w-6 text-end font-mono text-fg-faint tabular-nums">
+                      {formatCount(bucket.count, locale)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -472,7 +615,7 @@ export default function SavantClient() {
           ) : (
             <div className="space-y-3">
               {report.findings.map((finding) => (
-                <FindingCard key={finding.passageKey} finding={finding} />
+                <FindingCard key={finding.passageKey} finding={finding} locale={locale} />
               ))}
             </div>
           )}

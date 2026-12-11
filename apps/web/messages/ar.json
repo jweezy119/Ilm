@@ -991,7 +991,8 @@
     "verdictParaphrase": "إعادة صياغة",
     "verdictMismatch": "اقتباس غير مطابق",
     "verdictCitationOnly": "المرجع صحيح",
-    "verdictNotFound": "غير موجود"
+    "verdictNotFound": "غير موجود",
+    "loadingAria": "جارٍ تدقيق الاستشهادات النصّية…"
   },
   "savant": {
     "title": "قراءة عميقة للمدوّنة كاملة",
@@ -1031,6 +1032,21 @@
     "roleNarrative": "سرد",
     "roleCounterpoint": "مقابلة",
     "roleAllusion": "إشارة",
-    "tokensApprox": "~{tokens}K رمز · {passages} مقطع"
+    "tokensApprox": "~{tokens}K رمز · {passages} مقطع",
+    "loadingAria": "جارٍ قراءة المدوّنة كاملة…",
+    "compactTelemetry": "{passages} مقطع · {cache} ذاكرة مسبقة · {cost}",
+    "compactTelemetryNoCache": "{passages} مقطع · {cost}",
+    "compactTelemetryDerived": "{passages} مقطع · بحث حتمي",
+    "detailsToggle": "تفاصيل القياس",
+    "detailsHide": "إخفاء التفاصيل",
+    "outputTokens": "{count} رمز إخراج",
+    "modelLabel": "النموذج",
+    "coolingDownBanner": "نموذج Savant في فترة تهدئة — البحث الحتمي نشط؛ جميع النتائج أدناه موثّقة من المصدر الأصلي.",
+    "whyVerified": "لماذا هذا موثّق؟",
+    "hideVerified": "إخفاء التوثيق",
+    "verifiedSourceNote": "تم التحقق من المفتاح القانوني للمقطع مباشرة في قاعدة بيانات علم — دون أي تعليق مولّد.",
+    "canonicalKeyLabel": "المفتاح القانوني",
+    "matchedSpanLabel": "العبارة الحرفية المطابقة",
+    "confidenceLabel": "درجة الثقة"
   }
 }

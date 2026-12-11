@@ -991,7 +991,8 @@
     "verdictParaphrase": "פרפרזה",
     "verdictMismatch": "אי-התאמה בציטוט",
     "verdictCitationOnly": "מראה מקום אומת",
-    "verdictNotFound": "לא נמצא"
+    "verdictNotFound": "לא נמצא",
+    "loadingAria": "מאמת מראי מקום בכתבי הקודש…"
   },
   "savant": {
     "title": "קריאה עמוקה של קאנון שלם",
@@ -1031,6 +1032,21 @@
     "roleNarrative": "נרטיב",
     "roleCounterpoint": "ניגוד",
     "roleAllusion": "רמיזה",
-    "tokensApprox": "~{tokens}K טוקנים · {passages} פסוקים"
+    "tokensApprox": "~{tokens}K טוקנים · {passages} פסוקים",
+    "loadingAria": "קורא את הקאנון השלם…",
+    "compactTelemetry": "{passages} פסוקים · {cache} מטמון · {cost}",
+    "compactTelemetryNoCache": "{passages} פסוקים · {cost}",
+    "compactTelemetryDerived": "{passages} פסוקים · חיפוש דטרמיניסטי",
+    "detailsToggle": "פרטי טלמטריה",
+    "detailsHide": "הסתר פרטים",
+    "outputTokens": "{count} טוקני פלט",
+    "modelLabel": "מודל",
+    "coolingDownBanner": "Savant בהשהיית קירור — החיפוש הדטרמיניסטי פעיל; התוצאות למטה מאומתות מול טקסט המקור.",
+    "whyVerified": "מדוע זה מאומת?",
+    "hideVerified": "הסתר אימות",
+    "verifiedSourceNote": "מפתח הפסוק הקאנוני אומת ישירות מול מאגר ה-Postgres של עלם — ללא פרשנות מחוללת.",
+    "canonicalKeyLabel": "מפתח קאנוני",
+    "matchedSpanLabel": "ציטוט מילולי תואם",
+    "confidenceLabel": "רמת ביטחון"
   }
 }
