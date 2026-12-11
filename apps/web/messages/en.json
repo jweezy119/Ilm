@@ -1048,5 +1048,33 @@
     "canonicalKeyLabel": "Canonical key",
     "matchedSpanLabel": "Matched verbatim phrase",
     "confidenceLabel": "Confidence"
+  },
+  "palette": {
+    "dialogLabel": "Command Palette",
+    "placeholder": "Try En 10:134, Dhammapada 10, Tao 56, or > deep-read eastern-enoch \"silence\"…",
+    "closeLabel": "Close command palette",
+    "resultsLabel": "Command palette results",
+    "empty": "No matching references, commands, or pages.",
+    "sectionCommand": "Commands",
+    "sectionCitation": "Direct Reference",
+    "sectionRecent": "Recent Searches",
+    "sectionActions": "Actions",
+    "sectionFigures": "Shared Figures",
+    "sectionPages": "Pages",
+    "sectionJourneys": "Study Journeys",
+    "moreInSection": "{count} more…",
+    "footerHints": "↑↓ navigate · Enter open · > commands · Esc close"
+  },
+  "onboarding": {
+    "regionLabel": "Quick start invitation",
+    "eyebrow": "Zero-RAG · Zero Prose",
+    "headline": "See what happens when an AI reads 4 entire sacred canons in one pass",
+    "body": "Ask for indirect metaphors of silence across 2,216 verbatim passages (Bhagavad Gita, Dhammapada, Tao Te Ching & 1 Enoch) — every citation Postgres-verified, zero commentary.",
+    "primaryCta": "Run flagship Deep Read",
+    "secondaryCta": "Try instant search (“mercy”)",
+    "sampleTerm": "mercy",
+    "skip": "Skip",
+    "skipAria": "Dismiss quick start invitation",
+    "shortcutHint": "Command palette"
   }
 }

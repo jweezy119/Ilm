@@ -1048,5 +1048,33 @@
     "canonicalKeyLabel": "المفتاح القانوني",
     "matchedSpanLabel": "العبارة الحرفية المطابقة",
     "confidenceLabel": "درجة الثقة"
+  },
+  "palette": {
+    "dialogLabel": "لوحة الأوامر",
+    "placeholder": "جرّب سورة البقرة ٢:٢٥٥ أو En 10:134 أو Tao 56 أو > deep-read eastern-enoch \"silence\"…",
+    "closeLabel": "إغلاق لوحة الأوامر",
+    "resultsLabel": "نتائج لوحة الأوامر",
+    "empty": "لا توجد مراجع أو أوامر أو صفحات مطابقة.",
+    "sectionCommand": "الأوامر",
+    "sectionCitation": "مرجع مباشر",
+    "sectionRecent": "عمليات البحث الأخيرة",
+    "sectionActions": "إجراءات",
+    "sectionFigures": "الشخصيات المشتركة",
+    "sectionPages": "الصفحات",
+    "sectionJourneys": "رحلات الدراسة",
+    "moreInSection": "{count} إضافية…",
+    "footerHints": "↑↓ تنقّل · Enter فتح · > أوامر · Esc إغلاق"
+  },
+  "onboarding": {
+    "regionLabel": "دعوة البداية السريعة",
+    "eyebrow": "بلا تجزئة RAG · بلا شرح مولّد",
+    "headline": "شاهد ما يحدث عند قراءة ٤ مدوّنات مقدسة كاملة دفعة واحدة",
+    "body": "ابحث عن استعارات الصمت غير المباشرة عبر ٢٬٢١٦ مقطعًا حرفيًا — كل مرجع موثّق في قاعدة البيانات دون أي تعليق مولّد.",
+    "primaryCta": "جرّب القراءة العميقة",
+    "secondaryCta": "بحث فوري («رحمة»)",
+    "sampleTerm": "رحمة",
+    "skip": "تخطّي",
+    "skipAria": "إخفاء دعوة البداية السريعة",
+    "shortcutHint": "لوحة الأوامر"
   }
 }

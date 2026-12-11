@@ -127,6 +127,8 @@ const config = [
       'src/app/[locale]/savant/**/*.{ts,tsx}',
       'src/app/[locale]/verify/**/*.{ts,tsx}',
       'src/components/Skeletons.tsx',
+      'src/components/QuickJumpModal.tsx',
+      'src/components/FirstRunInvitation.tsx',
     ],
     rules: {
       'ilm-design-system/no-raw-values': 'error',

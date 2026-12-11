@@ -96,6 +96,8 @@ describe('Ilm Design System tokens & a11y contracts', () => {
       'src/app/[locale]/savant/SavantClient.tsx',
       'src/app/[locale]/verify/VerifyClient.tsx',
       'src/components/Skeletons.tsx',
+      'src/components/QuickJumpModal.tsx',
+      'src/components/FirstRunInvitation.tsx',
     ];
     const rawHexOrPx = /className=\{?[^}\n]*(?:#[0-9a-fA-F]{3,8}\b|\[[^\]]*\d+px[^\]]*\])/;
     const physicalDir =
@@ -113,7 +115,7 @@ describe('Ilm Design System tokens & a11y contracts', () => {
     const ar = JSON.parse(readFileSync(join(WEB_ROOT, 'messages/ar.json'), 'utf8'));
     const he = JSON.parse(readFileSync(join(WEB_ROOT, 'messages/he.json'), 'utf8'));
 
-    for (const ns of ['savant', 'verify'] as const) {
+    for (const ns of ['savant', 'verify', 'palette', 'onboarding'] as const) {
       const enKeys = Object.keys(en[ns]).sort();
       expect(Object.keys(ar[ns]).sort()).toEqual(enKeys);
       expect(Object.keys(he[ns]).sort()).toEqual(enKeys);
