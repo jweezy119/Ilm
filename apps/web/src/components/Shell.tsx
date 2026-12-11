@@ -27,6 +27,7 @@ import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from './ThemeProvider';
 import { QuickJumpModal } from './QuickJumpModal';
+import { getShortcutLabel } from '@/lib/quick-jump';
 import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
 
 /**
@@ -299,8 +300,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const toggleCollapsed = useUiStore((s) => s.toggleRail);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [shortcutLabel, setShortcutLabel] = useState<'⌘K' | 'Ctrl+K'>('Ctrl+K');
   const drawerTouchStartX = useRef<number | null>(null);
   const isRtlLocale = locale === 'ar' || locale === 'he';
+
+  useEffect(() => {
+    setShortcutLabel(getShortcutLabel());
+  }, []);
 
   // Global Cmd/Ctrl+K shortcut for the frosted-glass Quick-Jump Palette.
   useEffect(() => {
@@ -599,14 +605,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setQuickJumpOpen(true)}
-            aria-label="Quick Jump (Command K)"
-            title="Quick Jump (⌘K)"
+            aria-label={`Quick Jump (${shortcutLabel})`}
+            title={`Quick Jump (${shortcutLabel})`}
             className="glass-surface inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-accent/50 hover:text-fg"
           >
             <Search className="h-3.5 w-3.5" aria-hidden />
             <span className="hidden sm:inline">Jump</span>
-            <kbd className="hidden rounded border border-line bg-bg px-1 py-0.5 font-mono text-[10px] text-fg-faint sm:inline">
-              ⌘K
+            <kbd
+              dir="ltr"
+              className="hidden rounded border border-line bg-bg px-1 py-0.5 font-mono text-[10px] text-fg-faint sm:inline"
+            >
+              {shortcutLabel}
             </kbd>
           </button>
           <Link

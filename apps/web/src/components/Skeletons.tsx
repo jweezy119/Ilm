@@ -63,6 +63,40 @@ export function SavantResultSkeleton({ label }: { label: string }) {
   );
 }
 
+export function SearchResultSkeleton({ label }: { label: string }) {
+  return (
+    <section className="mt-6 space-y-4" aria-busy="true" aria-label={label}>
+      <span className="sr-only">{label}</span>
+
+      {/* Result count & metadata bar mirror */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-line pb-3">
+        <div className="skeleton-shimmer h-4 w-24 rounded" />
+        <div className="skeleton-shimmer h-3.5 w-32 rounded" />
+        <div className="skeleton-shimmer h-3.5 w-12 rounded" />
+        <div className="skeleton-shimmer ms-auto h-3.5 w-20 rounded" />
+      </div>
+
+      {/* 5 PassageCard mirrors (matches exact vertical rhythm to prevent CLS) */}
+      <div className="divide-y divide-line">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="py-5">
+            <div className="mb-2 flex items-center gap-2 ps-9">
+              <div className="skeleton-shimmer h-5 w-16 rounded-full" />
+              <div className="skeleton-shimmer h-4 w-32 rounded" />
+              <div className="skeleton-shimmer ms-auto h-4 w-10 rounded" />
+            </div>
+            <div className="space-y-2 ps-9">
+              <div className="skeleton-shimmer h-4 w-full rounded" />
+              <div className="skeleton-shimmer h-4 w-5/6 rounded" />
+              <div className="skeleton-shimmer h-3.5 w-2/3 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function AuditResultSkeleton({ label }: { label: string }) {
   return (
     <section className="space-y-4" aria-busy="true" aria-label={label}>

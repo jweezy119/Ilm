@@ -1048,5 +1048,33 @@
     "canonicalKeyLabel": "מפתח קאנוני",
     "matchedSpanLabel": "ציטוט מילולי תואם",
     "confidenceLabel": "רמת ביטחון"
+  },
+  "palette": {
+    "dialogLabel": "לוח פקודות",
+    "placeholder": "נסו בראשית 1:1, En 10:134, Tao 56 או > deep-read eastern-enoch \"silence\"…",
+    "closeLabel": "סגירת לוח הפקודות",
+    "resultsLabel": "תוצאות לוח הפקודות",
+    "empty": "לא נמצאו מראי מקום, פקודות או דפים תואמים.",
+    "sectionCommand": "פקודות",
+    "sectionCitation": "מראה מקום ישיר",
+    "sectionRecent": "חיפושים אחרונים",
+    "sectionActions": "פעולות",
+    "sectionFigures": "דמויות משותפות",
+    "sectionPages": "דפים",
+    "sectionJourneys": "מסעות לימוד",
+    "moreInSection": "עוד {count}…",
+    "footerHints": "↑↓ ניווט · Enter פתיחה · > פקודות · Esc סגירה"
+  },
+  "onboarding": {
+    "regionLabel": "הזמנה להתחלה מהירה",
+    "eyebrow": "ללא RAG · ללא פרשנות",
+    "headline": "ראו מה קורה כשקוראים 4 קאנונים שלמים במעבר אחד",
+    "body": "מצאו מטאפורות עקיפות לשתיקה על פני 2,216 פסוקים מדויקים — כל מראה מקום מאומת ב-Postgres, ללא פרשנות מחוללת.",
+    "primaryCta": "הפעל קריאה עמוקה",
+    "secondaryCta": "חיפוש מיידי (״חסד״)",
+    "sampleTerm": "חסד",
+    "skip": "דלג",
+    "skipAria": "הסתר הזמנה להתחלה מהירה",
+    "shortcutHint": "לוח פקודות"
   }
 }

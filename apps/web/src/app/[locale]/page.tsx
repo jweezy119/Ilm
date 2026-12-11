@@ -12,6 +12,8 @@ import { InstallApp } from '@/components/InstallApp';
 import { Shell, Empty } from '@/components/Shell';
 import { PassageCard } from '@/components/PassageCard';
 import { VerdictPanel } from '@/components/VerdictPanel';
+import { FirstRunInvitation } from '@/components/FirstRunInvitation';
+import { SearchResultSkeleton } from '@/components/Skeletons';
 import { useComparisonStore, useSearchStore } from '@/store';
 import { usePodcast } from '@/components/PodcastContext';
 import { fetchCoverage } from '@/lib/coverage';
@@ -582,6 +584,13 @@ function SearchInner() {
               </p>
             ) : null}
 
+            <FirstRunInvitation
+              onRunSampleSearch={(term) => {
+                setQuery(term);
+                void runSearch(term, activeTexts);
+              }}
+            />
+
             {/*
                 One entry point on arrival. The suggestions, topics and theme
                 chips are all useful, but stacked under the input they turned a
@@ -723,15 +732,7 @@ function SearchInner() {
             ) : null}
 
             {loading ? (
-              <div className="mt-8 space-y-6">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="space-y-2">
-                    <div className="skeleton h-3 w-32" />
-                    <div className="skeleton h-4 w-full" />
-                    <div className="skeleton h-4 w-4/5" />
-                  </div>
-                ))}
-              </div>
+              <SearchResultSkeleton label={t('searching')} />
             ) : results.length > 0 ? (
               <>
                 <div className="mt-6 flex flex-wrap items-center gap-3 border-b border-line pb-3">
