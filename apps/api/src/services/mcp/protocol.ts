@@ -225,10 +225,10 @@ export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
   const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/$/, '');
   return {
     name: 'ilm-mcp',
-    version: '2.1.0',
+    version: '2.2.0',
     title: 'Ilm (علم) — Zero-Prose Sacred Text Grounding MCP Server',
     description:
-      'Primary-source search, anti-hallucination citation verification, statement weighing, cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',
+      'Primary-source search, one-shot document citation auditing (with verse ranges and Arabic/Hebrew parsing), anti-hallucination citation verification, statement weighing, cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',
     protocolVersion: MCP_PROTOCOL_VERSION,
     transport: {
       type: 'streamable-http',

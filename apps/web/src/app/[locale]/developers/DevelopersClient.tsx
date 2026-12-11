@@ -44,7 +44,7 @@ const CLIENT_GUIDES: ClientGuide[] = [
   {
     id: 'claude-code',
     label: 'Claude Code',
-    note: 'One command in your terminal — zero account or API key required for all 9 read-only tools (600 req/min).',
+    note: 'One command in your terminal — zero account or API key required for all 10 read-only tools (600 req/min).',
     snippet: `claude mcp add --transport http ilm ${MCP_URL}`,
   },
   {
@@ -114,6 +114,14 @@ interface PlaygroundPreset {
 
 const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
   {
+    id: 'audit',
+    label: 'Audit a full text',
+    tool: 'ilm_audit_text',
+    args: {
+      text: 'Compare John 3:16-17 ("For God so loved the world") with Quran 2:255 ("Allah - there is no deity except Him, the Ever-Living") and سورة الفاتحة 1:1.',
+    },
+  },
+  {
     id: 'verify',
     label: 'Verify a citation',
     tool: 'ilm_verify_citation',
@@ -143,6 +151,10 @@ const EXAMPLE_PROMPTS = [
 ];
 
 const EXAMPLES = [
+  {
+    title: 'One-shot scripture citation audit (supports ranges, Arabic & Hebrew)',
+    curl: `curl -s -X POST "${BASE}/api/audit" \\\n  -H "Content-Type: application/json" \\\n  -d '{"text":"In Quran 2:255 and John 3:16-17, compare mercy across traditions."}'`,
+  },
   {
     title: 'Cross-Examine all 9 traditions (with silence verdicts)',
     curl: `curl -s "${BASE}/api/cross-examine?q=forgiveness+of+enemies" \\\n  -H "X-API-Key: ilm_dev_your_key"`,
@@ -267,11 +279,16 @@ export function DevelopersClient() {
     <Page wide>
       <PageHeader
         title="Ilm Developer & MCP Platform"
-        description="Zero-login Streamable HTTP MCP server (11 tools) and structured JSON API across 47,669 passages in 9 sacred traditions — with anti-hallucination citation verification, corpus silence verdicts, clickable source links, and explicit provenance."
+        description="Zero-login Streamable HTTP MCP server (12 tools) and structured JSON API across 47,669 passages in 9 sacred traditions — with one-shot citation auditing, anti-hallucination verification, corpus silence verdicts, clickable source links, and explicit provenance."
         action={
-          <Link href="/pricing" className="btn btn-primary">
-            Get API Key ($29/mo)
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/verify" className="btn btn-secondary">
+              Try Citation Auditor
+            </Link>
+            <Link href="/pricing" className="btn btn-primary">
+              Get API Key ($29/mo)
+            </Link>
+          </div>
         }
       />
 
@@ -302,9 +319,9 @@ export function DevelopersClient() {
 
             <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
               No account or OAuth dance required. Point Claude Code, Cursor, VS Code, Codex, Claude, or ChatGPT at{' '}
-              <code className="font-mono">{MCP_URL}</code> for 11 read-only annotated tools across all 9 traditions — returning both{' '}
+              <code className="font-mono">{MCP_URL}</code> for 12 read-only annotated tools (10 free anonymous + 2 metered) across all 9 traditions — returning both{' '}
               <code className="font-mono">structuredContent</code> and clickable Ilm passage URLs, plus{' '}
-              <code className="font-mono">ilm://</code> Resources and 4 scholarly Prompts.
+              <code className="font-mono">ilm://</code> Resources and 5 scholarly Prompts.
             </p>
 
             {/* Client Tabs */}

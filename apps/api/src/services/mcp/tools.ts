@@ -25,6 +25,7 @@ import { recordCoStudyPair } from '../brain';
 import { boundedString } from '../../lib/security';
 import { getSavantClient } from '../savant';
 import { verifyCitation } from './verify-citation';
+import { auditText, MAX_AUDIT_TEXT_CHARS } from '../audit';
 
 export interface McpToolAnnotations {
   title?: string;
@@ -176,6 +177,22 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         claimedQuote: {
           type: 'string',
           description: 'Optional quoted or paraphrased text to verify against the primary-source passage',
+        },
+      },
+    },
+  },
+  {
+    name: 'ilm_audit_text',
+    description:
+      'One-shot document, transcript, sermon, or AI-answer citation auditor. Extracts every scripture citation and adjacent quote across all 9 sacred traditions and verifies all of them in parallel against verbatim primary texts, returning per-claim verdicts, token overlap ratios, clickable Ilm URLs, and aggregate summary counts. Zero generated prose.',
+    annotations: READ_ONLY_ANNOTATIONS('Audit Full Text for Scripture Citations'),
+    inputSchema: {
+      type: 'object',
+      required: ['text'],
+      properties: {
+        text: {
+          type: 'string',
+          description: 'Full draft, lecture/khutbah transcript, article, or LLM response to audit (up to 30,000 characters)',
         },
       },
     },
@@ -498,6 +515,19 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
             ? record.passageKey
             : null;
       return toolResult(matchedKey ? { ...record, url: passageWebUrl(matchedKey) } : record);
+    }
+
+    case 'ilm_audit_text': {
+      const text = typeof args.text === 'string' ? args.text.trim() : '';
+      if (!text) return toolResult({ error: 'text is required' }, true);
+      if (text.length > MAX_AUDIT_TEXT_CHARS) {
+        return toolResult(
+          { error: `text must be at most ${MAX_AUDIT_TEXT_CHARS.toLocaleString()} characters` },
+          true
+        );
+      }
+      const report = await auditText(text);
+      return toolResult(report as unknown as Record<string, unknown>);
     }
 
     case 'ilm_get_chapter_context': {

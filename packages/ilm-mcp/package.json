@@ -1,8 +1,8 @@
 {
   "name": "ilm-mcp",
   "mcpName": "io.github.jweezy119/ilm",
-  "version": "2.1.0",
-  "description": "Zero-prose sacred text grounding MCP server across 47,669 passages in 9 traditions (Quran, Torah, Talmud, OT, NT, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching) — 11 tools including anti-hallucination citation verification, statement weighing, long-context research, 6-script + English lexicons, ilm:// resources, and 5 scholarly prompts.",
+  "version": "2.2.0",
+  "description": "Zero-prose sacred text grounding MCP server across 47,669 passages in 9 traditions (Quran, Torah, Talmud, OT, NT, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching) — 12 tools including one-shot document citation auditing, anti-hallucination verification, statement weighing, long-context research, 6-script + English lexicons, ilm:// resources, and 5 scholarly prompts.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {

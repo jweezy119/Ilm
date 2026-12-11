@@ -112,6 +112,7 @@ const nextConfig = {
       // Weighing and the traffic dashboard. Both are client-fetched, so a
       // missing rewrite here is a 404 from Next even when the API is healthy.
       { source: '/api/weigh', destination: `${API_ORIGIN}/api/weigh` },
+      { source: '/api/audit', destination: `${API_ORIGIN}/api/audit` },
       { source: '/api/traffic/:path*', destination: `${API_ORIGIN}/api/traffic/:path*` },
       // Figures. Added with the figure feature and missing from the first attempt, so
       // the page fetched a 404 from Next rather than from the API. The test in

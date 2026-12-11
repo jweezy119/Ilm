@@ -22,11 +22,11 @@ export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 - Developer Docs, Connect Guides & Live MCP Playground: https://ilm-web.fly.dev/en/developers
 - Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
 
-## MCP Capabilities (v2.0.0)
-- 9 Free Read-Only Annotated Tools (zero account / zero OAuth, 600 req/min): ilm_search_passages (with excludeKeys pagination), ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_verify_citation (anti-hallucination fact-checker), ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)
+## MCP Capabilities (v2.2.0)
+- 10 Free Read-Only Annotated Tools (zero account / zero OAuth, 600 req/min): ilm_audit_text (one-shot document/transcript citation auditor supporting verse ranges, Arabic & Hebrew citations), ilm_verify_citation (anti-hallucination fact-checker), ilm_search_passages (with excludeKeys pagination), ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)
 - 2 Advanced Research Tools (Developer API key or per-call x402 payment): ilm_weigh (per-passage stance + strength against chosen traditions), ilm_research (long-context verdict + evidence keys, no prose)
 - Direct Resources & Templates: ilm://corpora, ilm://brain/stats, ilm://figures, ilm://passage/{passageKey}, ilm://figure/{slug}, ilm://lexicon/{word}
-- 4 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, trace_semitic_root, compare_shared_figure
+- 5 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, audit_scripture_draft, trace_semitic_root, compare_shared_figure
 
 ## Canonical Passage Key Grammar
 Every passage is addressed as \`textId:book:chapter:verse\`:
@@ -41,13 +41,14 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - Tao Te Ching: \`tao:tao-te-ching:1:1\`
 
 ## Authentication & Rate Limits
-- Anonymous (Zero Account / Zero OAuth): 600 req/min (shared IP) for all 9 free read-only tools
+- Anonymous (Zero Account / Zero OAuth): 600 req/min (shared IP) for all 10 free read-only tools
 - Per-Call Agent Payments (x402): autonomous agents without a key can pay per call for \`ilm_weigh\` and \`ilm_research\` (EVM & Solana, advertised to the Bazaar)
 - Developer API Key ($29/mo): pass \`X-API-Key: ilm_dev_...\` or \`Authorization: Bearer ilm_dev_...\` for 1,200 req/min + daily MCP quota including \`ilm_weigh\` & \`ilm_research\`
 - Institutional API Key: 2,400 req/min
 
 ## Core Endpoints
-- POST /mcp — Hosted Streamable HTTP MCP v2 server (11 tools, resources, prompts)
+- POST /mcp — Hosted Streamable HTTP MCP v2.2 server (12 tools, resources, prompts)
+- POST /api/audit — one-shot document/transcript scripture citation & quote auditor (web UI at /en/verify)
 - POST /api/search — unified full-text + cross-lingual + semantic rerank + corpus silence verdict
 - GET  /api/cross-examine?q= — per-corpus verdict matrix across all 9 traditions (addressed | partial | unaddressed | unknown)
 - POST /api/weigh — weigh a statement or question per tradition with closed-set stance labels
@@ -221,6 +222,32 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
             },
           },
           responses: { '200': { description: 'Per-tradition stance verdicts and passages wrapped in { success: true, data }' } },
+        },
+      },
+      '/api/audit': {
+        post: {
+          operationId: 'auditScriptureText',
+          summary: 'Extract and verify all scripture citations and quotes in a pasted text or transcript (zero prose)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['text'],
+                  properties: {
+                    text: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 30000,
+                      example: 'As Quran 2:255 states, "Allah - there is no deity except Him." Compare with John 3:16.',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Structured citation & quote audit report wrapped in { success: true, data }' } },
         },
       },
       '/api/compare': {

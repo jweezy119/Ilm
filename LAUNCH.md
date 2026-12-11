@@ -19,7 +19,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > - **Zero generated prose:** Instead of asking an LLM to summarize scripture (and hallucinate theology), Ilm uses non-autoregressive System-1 decision models (Laya / Jev / local ONNX cross-encoder) that return calibrated `choice`, `score`, and `noul` probabilities. Every score is labeled with its provenance (`jev`, `laya`, `local`, or `derived`).
 > - **Corpus-level silence verdicts & statement weighing:** Standard vector/BM25 search always returns a "top 5" even when a corpus doesn't discuss your question. Ilm asks a corpus-level `noul` question so `/en/ask` and `/en/weigh` can honestly say a corpus is unaddressed rather than forcing a weak match.
 > - **Cross-lingual & 4-script + English lexicon:** Postgres full-text search handles folded Arabic, Hebrew, and Greek (with Snowball Greek stemming alongside surface forms), and tapping words opens cached published dictionary entries (Sefaria BDB/Jastrow/Klein, Wiktionary, archaic KJV senses, plus attested Semitic trilateral root cognates).
-> - **MCP v2 + Teacher Embeds:** 11 MCP tools (`ilm_verify_citation`, `ilm_weigh`, `ilm_research`, etc.) with optional x402 per-call agent payments, plus frame-scoped `/embed/*` widgets for syllabi and study guides.
+> - **MCP v2.2 + Citation Auditor + Teacher Embeds:** 12 MCP tools (`ilm_audit_text`, `ilm_verify_citation`, `ilm_weigh`, `ilm_research`, etc.) with a live `/en/verify` Citation Auditor (verse ranges, Arabic/Hebrew citations, inline lexical diff), optional x402 per-call agent payments, plus frame-scoped `/embed/*` widgets for syllabi and study guides.
 > - **Frugal by design:** Runs on a 1 GB Fly.io API + Postgres with LRU/HTTP caching, a circuit-breaker-protected Laya sidecar option, and full deterministic fallbacks with zero API keys.
 >
 > Example live links to try:
@@ -45,7 +45,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > - **Figures across traditions** (`/en/figures`): see how Abraham, Moses, Jesus, Mary, Noah, David, Joseph, Solomon, Gabriel, and Enoch appear across Arabic, Hebrew, and Greek
 > - **Tap any word** in Hebrew, Aramaic, Arabic, Greek, or English for published dictionary definitions + Semitic cognate roots
 > - **Journeys & Teacher Embeds** (`/en/journeys`, `/embed/*`): build shareable study paths with QR codes, vertical story cards, and Markdown exports
-> - **MCP Server v2** (`/en/developers`): 11 tools so AI agents can verify citations instead of hallucinating verses
+> - **MCP Server v2.2 & Citation Auditor** (`/en/developers`, `/en/verify`): 12 tools so AI agents and readers can verify citations and audit entire drafts instead of hallucinating verses
 > - **100% open-source (AGPL-3.0)** and runs locally without any paid API keys using ONNX / Laya.
 >
 > Live: https://ilm.pabandi.com | Code: https://github.com/jweezy119/Ilm
@@ -100,7 +100,7 @@ Direct inquiries to the contact email on `/en/contact` or support hosting direct
 All manifests (`server.json`, `glama.json`, `smithery.yaml`, `packages/ilm-mcp/package.json` with `mcpName`, and `/.well-known/mcp/server-card.json`) are already in the repo. Run these once after deploying:
 
 ### A. Official MCP Registry (`registry.modelcontextprotocol.io`)
-1. Publish the updated stdio bridge package (`2.1.0`, includes `"mcpName": "io.github.jweezy119/ilm"`):
+1. Publish the updated stdio bridge package (`2.2.0`, includes `"mcpName": "io.github.jweezy119/ilm"`):
    ```bash
    cd packages/ilm-mcp && npm publish
    ```
@@ -118,4 +118,4 @@ All manifests (`server.json`, `glama.json`, `smithery.yaml`, `packages/ilm-mcp/p
 - Submit `https://github.com/jweezy119/Ilm` at `https://smithery.ai/new` (auto-reads `smithery.yaml`) or register the hosted Streamable HTTP endpoint `https://ilm-api.fly.dev/mcp`.
 
 ### D. PulseMCP & Awesome MCP Servers Blurb
-> **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 47,669 primary-source passages in 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 11 read-only tools (`ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.
+> **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 47,669 primary-source passages in 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 12 read-only tools (`ilm_audit_text`, `ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.

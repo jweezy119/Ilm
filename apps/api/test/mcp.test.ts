@@ -52,6 +52,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
       'ilm_lookup_lexicon',
       'ilm_get_figure',
       'ilm_verify_citation',
+      'ilm_audit_text',
       'ilm_get_chapter_context',
       'ilm_find_related_passages',
       'ilm_research',
@@ -149,10 +150,10 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
   it('emits a valid /.well-known/mcp.json Server Card', () => {
     const card = buildMcpServerCard('https://ilm-api.fly.dev');
     expect(card.name).toBe('ilm-mcp');
-    expect(card.version).toBe('2.1.0');
+    expect(card.version).toBe('2.2.0');
     expect(card.zeroProse).toBe(true);
     expect(card.transport.endpoint).toBe('https://ilm-api.fly.dev/mcp');
-    expect(card.capabilities.tools).toHaveLength(11);
+    expect(card.capabilities.tools).toHaveLength(12);
     expect(card.capabilities.prompts).toHaveLength(5);
     expect(card.capabilities.resources).toContain('ilm://skill');
     expect(card.description).toContain('9 sacred traditions');

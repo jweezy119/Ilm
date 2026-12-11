@@ -8,8 +8,10 @@
  * Purely deterministic lexical verification — never generates commentary.
  */
 
-import { parseCitation, type Passage } from '@ilm/shared';
-import { getPassageByKey, resolvePassage } from '../passage';
+import { parseCitation, type Passage, type VerseRange } from '@ilm/shared';
+import { getPassageByKey, getPassagesByKeys, resolvePassage } from '../passage';
+
+const MAX_VERSE_RANGE_SPAN = 10;
 
 export type CitationVerificationVerdict =
   | 'verified_exact'
@@ -22,6 +24,8 @@ export interface CitationVerificationResult {
   citation: string;
   verdict: CitationVerificationVerdict;
   resolvedPassageKey: string | null;
+  resolvedPassageKeys: string[];
+  verseRange: VerseRange | null;
   reference: string | null;
   textId: string | null;
   originalText: string | null;
@@ -44,7 +48,7 @@ export function normalizeQuoteText(input: string): string {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\u0590-\u05ff\u0600-\u06ff\u0370-\u03ff\s]/g, ' ')
+    .replace(/[^a-z0-9\u0590-\u05ff\u0600-\u06ff\u0370-\u03ff\u0900-\u097f\u4e00-\u9fff\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -125,6 +129,22 @@ export function compareClaimedQuote(
   };
 }
 
+function parseDharmicEasternKey(trimmed: string): string | null {
+  const gita = /^(?:bhagavad[\s-]+)?gita\s+(\d+)[:.\s]+(\d+)$/i.exec(trimmed);
+  if (gita) return `gita:bhagavad-gita:${Number(gita[1])}:${Number(gita[2])}`;
+
+  const dhp = /^(?:dhammapada|dhp\.?)\s+(\d+)[:.\s]+(\d+)$/i.exec(trimmed);
+  if (dhp) return `dhammapada:dhammapada:${Number(dhp[1])}:${Number(dhp[2])}`;
+
+  const tao = /^(?:tao(?:\s+te\s+ching)?|daodejing)\s+(?:ch(?:apter)?\.?\s*)?(\d+)(?:[:.](\d+))?$/i.exec(trimmed);
+  if (tao) return `tao:tao-te-ching:${Number(tao[1])}:${tao[2] ? Number(tao[2]) : 1}`;
+
+  const enoch = /^(?:1\s+|first\s+)?enoch\s+(\d+)[:.\s]+(\d+)$/i.exec(trimmed);
+  if (enoch) return `enoch:1-enoch:${Number(enoch[1])}:${Number(enoch[2])}`;
+
+  return null;
+}
+
 async function resolveAnyCitation(citation: string): Promise<Passage | null> {
   const trimmed = citation.trim();
   if (!trimmed) return null;
@@ -133,7 +153,14 @@ async function resolveAnyCitation(citation: string): Promise<Passage | null> {
   const direct = (await getPassageByKey(trimmed)) ?? (await resolvePassage(trimmed));
   if (direct) return direct;
 
-  // 2. Human citation parser ("Quran 2:255", "John 3:16", "Genesis 1:1")
+  // 2. Dharmic, Eastern & Enoch human citations ("Bhagavad Gita 2:47", "Tao Te Ching 1", "1 Enoch 1:1")
+  const dharmicKey = parseDharmicEasternKey(trimmed);
+  if (dharmicKey) {
+    const found = await getPassageByKey(dharmicKey);
+    if (found) return found;
+  }
+
+  // 3. Human citation parser ("Quran 2:255", "John 3:16", "Genesis 1:1", "Berakhot 1:1")
   const matches = parseCitation(trimmed);
   for (const m of matches) {
     if (m.passageKey) {
@@ -144,16 +171,65 @@ async function resolveAnyCitation(citation: string): Promise<Passage | null> {
   return null;
 }
 
+async function resolveCitationPassages(citation: string): Promise<{
+  passages: Passage[];
+  verseRange: VerseRange | null;
+}> {
+  const trimmed = citation.trim();
+  if (!trimmed) return { passages: [], verseRange: null };
+
+  // Detect verse range like "John 3:16-17", "Quran 2:255–257", or "torah:Genesis:1:1-3"
+  const rangeMatch = /^(.*[:.])(\d{1,3})\s*[-–—]\s*(\d{1,3})$/.exec(trimmed);
+  if (rangeMatch) {
+    const startVerse = Number(rangeMatch[2]);
+    const endVerse = Number(rangeMatch[3]);
+    if (startVerse > 0 && endVerse > startVerse) {
+      const startCitation = `${rangeMatch[1]}${startVerse}`;
+      const first = await resolveAnyCitation(startCitation);
+      if (first) {
+        const cappedEnd = Math.min(endVerse, startVerse + MAX_VERSE_RANGE_SPAN - 1);
+        const keyParts = first.passageKey.split(':');
+        if (keyParts.length >= 4) {
+          const keyPrefix = keyParts.slice(0, -1).join(':');
+          const keys: string[] = [];
+          for (let v = startVerse; v <= cappedEnd; v += 1) {
+            keys.push(`${keyPrefix}:${v}`);
+          }
+          const fetched = await getPassagesByKeys(keys);
+          const sorted = [...fetched].sort((a, b) => a.verse - b.verse);
+          if (sorted.length > 0) {
+            const firstFound = sorted[0];
+            const lastFound = sorted[sorted.length - 1];
+            return {
+              passages: sorted,
+              verseRange:
+                sorted.length > 1
+                  ? { startVerse: firstFound.verse, endVerse: lastFound.verse }
+                  : null,
+            };
+          }
+        }
+        return { passages: [first], verseRange: null };
+      }
+    }
+  }
+
+  const single = await resolveAnyCitation(trimmed);
+  return { passages: single ? [single] : [], verseRange: null };
+}
+
 export async function verifyCitation(
   citation: string,
   claimedQuote?: string
 ): Promise<CitationVerificationResult> {
-  const passage = await resolveAnyCitation(citation);
-  if (!passage) {
+  const { passages, verseRange } = await resolveCitationPassages(citation);
+  if (passages.length === 0) {
     return {
       citation: citation.trim(),
       verdict: 'citation_not_found',
       resolvedPassageKey: null,
+      resolvedPassageKeys: [],
+      verseRange: null,
       reference: null,
       textId: null,
       originalText: null,
@@ -166,19 +242,33 @@ export async function verifyCitation(
     };
   }
 
-  const reference = `${passage.book} ${passage.chapter}:${passage.verse}`;
+  const first = passages[0];
+  const last = passages[passages.length - 1];
+  const isRange = passages.length > 1;
+  const reference = isRange
+    ? `${first.book} ${first.chapter}:${first.verse}-${last.verse}`
+    : `${first.book} ${first.chapter}:${first.verse}`;
+  const resolvedPassageKeys = passages.map((p) => p.passageKey);
+
+  const originalText = passages
+    .map((p) => p.originalText)
+    .filter((t): t is string => Boolean(t && t.trim()))
+    .join(' ') || null;
+  const primaryTranslation = passages.map((p) => p.translation).join(' ');
   const cleanClaim = claimedQuote?.trim() ?? '';
 
   if (!cleanClaim) {
     return {
       citation: citation.trim(),
       verdict: 'citation_verified_no_quote',
-      resolvedPassageKey: passage.passageKey,
+      resolvedPassageKey: first.passageKey,
+      resolvedPassageKeys,
+      verseRange,
       reference,
-      textId: passage.textId,
-      originalText: passage.originalText,
-      primaryTranslation: passage.translation,
-      matchedTranslationName: passage.primaryTranslationName ?? 'primary',
+      textId: first.textId,
+      originalText,
+      primaryTranslation,
+      matchedTranslationName: first.primaryTranslationName ?? 'primary',
       claimedQuote: null,
       substringMatch: false,
       tokenOverlap: null,
@@ -186,10 +276,23 @@ export async function verifyCitation(
     };
   }
 
+  // Merge alternative translations per translator across the verse range
+  const altByTranslator = new Map<string, string[]>();
+  for (const p of passages) {
+    for (const alt of p.alternativeTranslations ?? []) {
+      const list = altByTranslator.get(alt.translator) ?? [];
+      list.push(alt.text);
+      altByTranslator.set(alt.translator, list);
+    }
+  }
+
   const candidates: Array<{ name: string; text: string }> = [
-    { name: passage.primaryTranslationName ?? 'primary', text: passage.translation },
-    ...(passage.originalText ? [{ name: 'original', text: passage.originalText }] : []),
-    ...(passage.alternativeTranslations ?? []).map((t) => ({ name: t.translator, text: t.text })),
+    { name: first.primaryTranslationName ?? 'primary', text: primaryTranslation },
+    ...(originalText ? [{ name: 'original', text: originalText }] : []),
+    ...[...altByTranslator.entries()].map(([translator, parts]) => ({
+      name: translator,
+      text: parts.join(' '),
+    })),
   ];
 
   const comparison = compareClaimedQuote(cleanClaim, candidates);
@@ -197,11 +300,13 @@ export async function verifyCitation(
   return {
     citation: citation.trim(),
     verdict: comparison.verdict,
-    resolvedPassageKey: passage.passageKey,
+    resolvedPassageKey: first.passageKey,
+    resolvedPassageKeys,
+    verseRange,
     reference,
-    textId: passage.textId,
-    originalText: passage.originalText,
-    primaryTranslation: passage.translation,
+    textId: first.textId,
+    originalText,
+    primaryTranslation,
     matchedTranslationName: comparison.matchedTranslationName,
     claimedQuote: cleanClaim,
     substringMatch: comparison.substringMatch,

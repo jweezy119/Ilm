@@ -23,6 +23,7 @@ Use Ilm's hosted MCP server (47,669 primary-source passages across 9 traditions:
 4. When a corpus verdict is \`unaddressed\`, report that silence honestly instead of forcing a weak match.
 5. Pass already-read keys in \`excludeKeys\` on \`ilm_search_passages\` to dig deeper without duplicates.
 6. Use \`ilm_weigh\` to weigh a claim per tradition with closed-set stances (\`supports | contradicts | qualifies | unrelated\`).
+7. Use \`ilm_audit_text\` to extract and verify every scripture citation and quote inside an article, transcript, or draft in one call.
 `;
 
 export interface McpResourceDefinition {

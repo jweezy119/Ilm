@@ -126,11 +126,11 @@ export function renderPrompt(
             content: {
               type: 'text',
               text: [
-                'Extract every scripture citation and attributed quote from the draft text below.',
-                'For each citation, call `ilm_verify_citation` with both `citation` and `claimedQuote` (when a quote is present).',
-                'Return a structured audit table listing:',
-                '- Claimed citation',
-                '- Verification verdict (`verified_exact`, `verified_paraphrase`, `mismatch`, or `citation_not_found`)',
+                '1. Call `ilm_audit_text` with the full draft text below to extract and verify every scripture citation and attributed quote across all 9 traditions in one shot.',
+                '2. For any nuanced or unextracted claim, follow up with `ilm_verify_citation` using both `citation` and `claimedQuote`.',
+                '3. Return a structured audit table listing:',
+                '- Claimed citation and clickable Ilm `url`',
+                '- Verification verdict (`verified_exact`, `verified_paraphrase`, `mismatch`, `citation_verified_no_quote`, or `citation_not_found`)',
                 '- Token overlap ratio',
                 '- Exact verbatim text from Ilm (so any hallucination or misquote can be corrected immediately).',
                 '',

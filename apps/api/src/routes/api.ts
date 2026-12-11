@@ -104,6 +104,7 @@ import { getBrainStats, recordCoStudyPair, recordQuerySignal } from '../services
 import { consumeMcpQuota } from '../services/mcp-usage';
 import { applySquareSubscriptionEvent, claimSquareLicense, subscriptionFromEvent, verifySquareSignature } from '../services/square';
 import { getWordConcordance } from '../services/concordance';
+import { auditText, MAX_AUDIT_TEXT_CHARS } from '../services/audit';
 
 import { HttpError } from '../lib/errors';
 import {
@@ -1008,6 +1009,30 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const revoked = await revokeLicense(request.params.id);
     return ok({ revoked });
   });
+
+  app.post(
+    '/api/audit',
+    {
+      bodyLimit: 64 * 1024,
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request: FastifyRequest<{ Body: { text?: string } }>, reply: FastifyReply) => {
+      const text = typeof request.body?.text === 'string' ? request.body.text.trim() : '';
+      if (!text) {
+        return fail(reply, 400, 'VALIDATION_ERROR', 'text is required');
+      }
+      if (text.length > MAX_AUDIT_TEXT_CHARS) {
+        return fail(
+          reply,
+          400,
+          'VALIDATION_ERROR',
+          `text must be at most ${MAX_AUDIT_TEXT_CHARS.toLocaleString()} characters`
+        );
+      }
+      reply.header('Cache-Control', 'no-store');
+      return ok(await auditText(text));
+    }
+  );
 
   /* ==========================================================================
      Agent-Native Discovery (/llms.txt, /openapi.json) & Hosted MCP (POST /mcp)

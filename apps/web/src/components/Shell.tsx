@@ -18,6 +18,9 @@ import {
   Bookmark,
   Route,
   Scale,
+  FileCheck2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { routing, LOCALE_NAMES } from '@/i18n/routing';
 import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
@@ -59,10 +62,138 @@ import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
 const NAV = [
   { href: '/', key: 'search', icon: Search },
   { href: '/weigh', key: 'weigh', icon: Scale },
+  { href: '/verify', key: 'verify', icon: FileCheck2 },
   { href: '/read', key: 'read', icon: BookOpen },
   { href: '/library', key: 'library', icon: Bookmark },
   { href: '/journeys', key: 'journeys', icon: Route },
 ] as const;
+
+/**
+ * Compact horizontal pill carousel for primary navigation.
+ *
+ * Replaces a tall vertical stack in the expanded rail (freeing space for Recent
+ * searches) and powers a 1-tap quick-strip on mobile without opening the drawer.
+ * Supports snap scrolling, mouse-wheel horizontal glide, RTL-aware chevrons,
+ * and automatic centering of the active route.
+ */
+function NavCarousel({
+  pathname,
+  onNavigate,
+  variant = 'rail',
+}: {
+  pathname: string;
+  onNavigate: (href: string) => void;
+  variant?: 'rail' | 'mobile-bar';
+}) {
+  const t = useTranslations('nav');
+  const locale = useLocale();
+  const isRtl = locale === 'ar' || locale === 'he';
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+
+  const syncScrollState = () => {
+    const el = trackRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 2) {
+      setCanPrev(false);
+      setCanNext(false);
+      return;
+    }
+    const offset = Math.abs(el.scrollLeft);
+    setCanPrev(offset > 4);
+    setCanNext(offset < maxScroll - 4);
+  };
+
+  useEffect(() => {
+    syncScrollState();
+    const el = trackRef.current;
+    if (!el) return;
+    const activeEl = el.querySelector<HTMLElement>('[aria-current="page"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+    const ro = new ResizeObserver(() => syncScrollState());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pathname, locale]);
+
+  const nudge = (direction: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const delta = (isRtl ? -direction : direction) * 150;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative flex items-center">
+      {canPrev ? (
+        <button
+          type="button"
+          onClick={() => nudge(-1)}
+          aria-label={t('scrollPrev')}
+          className="absolute start-0 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
+        >
+          {isRtl ? <ChevronRight className="h-3.5 w-3.5" aria-hidden /> : <ChevronLeft className="h-3.5 w-3.5" aria-hidden />}
+        </button>
+      ) : null}
+
+      <nav
+        ref={trackRef}
+        aria-label={t('main')}
+        onScroll={syncScrollState}
+        onWheel={(event) => {
+          const el = trackRef.current;
+          if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+          if (el.scrollWidth <= el.clientWidth) return;
+          event.preventDefault();
+          el.scrollBy({ left: isRtl ? -event.deltaY : event.deltaY });
+        }}
+        className={[
+          'flex w-full items-center gap-1.5 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          variant === 'rail' ? 'py-1' : 'px-3 py-1.5 sm:px-8',
+          canPrev ? 'ps-8' : '',
+          canNext ? 'pe-8' : '',
+        ].join(' ')}
+      >
+        {NAV.map((item) => {
+          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const Icon = item.icon;
+          const label = t(item.key);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => onNavigate(item.href)}
+              className={[
+                'inline-flex shrink-0 snap-center items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-all',
+                active
+                  ? 'border-accent/40 bg-accent/12 text-accent shadow-xs'
+                  : 'border-line bg-panel text-fg-muted hover:border-accent/35 hover:text-fg',
+              ].join(' ')}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      {canNext ? (
+        <button
+          type="button"
+          onClick={() => nudge(1)}
+          aria-label={t('scrollNext')}
+          className="absolute end-0 z-10 grid h-7 w-7 place-items-center rounded-full border border-line bg-bg/95 text-fg-muted shadow-sm backdrop-blur transition-colors hover:border-accent/50 hover:text-fg"
+        >
+          {isRtl ? <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * Language switcher.
@@ -248,29 +379,41 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {!collapsed ? t('newSearch') : null}
           </Link>
 
-          <nav className="mt-1 flex flex-col gap-0.5" aria-label={t('main')}>
-            {NAV.map((item) => {
-              const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-              const Icon = item.icon;
-              const label = t(item.key);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  title={collapsed ? label : undefined}
-                  onClick={() => {
-                    if (item.href === '/') clearSearch();
-                    setMobileOpen(false);
-                  }}
-                  className={`rail-item ${active ? 'rail-item-active' : ''} ${collapsed ? 'justify-center px-0' : ''}`}
-                >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  {!collapsed ? <span className="truncate">{label}</span> : null}
-                </Link>
-              );
-            })}
-          </nav>
+          {collapsed ? (
+            <nav className="mt-1 flex flex-col gap-0.5" aria-label={t('main')}>
+              {NAV.map((item) => {
+                const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+                const Icon = item.icon;
+                const label = t(item.key);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    title={label}
+                    onClick={() => {
+                      if (item.href === '/') clearSearch();
+                      setMobileOpen(false);
+                    }}
+                    className={`rail-item ${active ? 'rail-item-active' : ''} justify-center px-0`}
+                  >
+                    <Icon className="h-[18px] w-[18px] shrink-0" />
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="mt-1.5">
+              <NavCarousel
+                pathname={pathname}
+                variant="rail"
+                onNavigate={(href) => {
+                  if (href === '/') clearSearch();
+                  setMobileOpen(false);
+                }}
+              />
+            </div>
+          )}
 
           {/* Recent searches. In a chat-shaped tool the recent list is the thing
               people reach for most, and it belongs beside navigation rather than
@@ -479,6 +622,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
         </div>
+
+        {/* 1-tap mobile navigation carousel on non-reading routes so readers can jump
+            between Search, Weigh, Verify, Read, Library, and Journeys without opening the drawer. */}
+        {!scrollAwayHeader ? (
+          <div className="border-b border-line bg-bg/85 backdrop-blur lg:hidden">
+            <NavCarousel
+              pathname={pathname}
+              variant="mobile-bar"
+              onNavigate={(href) => {
+                if (href === '/') clearSearch();
+                setMobileOpen(false);
+              }}
+            />
+          </div>
+        ) : null}
 
         {/* The skip link targets this, so it needs an id of its own: the rail is
             before it in the DOM and holds the first focusable elements. */}

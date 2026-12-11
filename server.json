@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.jweezy119/ilm",
   "title": "Ilm — Sacred Text Grounding",
-  "description": "Zero-prose primary-source search, citation verification, statement weighing, shared figures, and 6-script lexicons across 47,669 passages in 9 sacred traditions.",
-  "version": "2.1.0",
+  "description": "Zero-prose primary-source search, one-shot citation auditing, anti-hallucination verification, statement weighing, shared figures, and 6-script lexicons across 47,669 passages in 9 sacred traditions.",
+  "version": "2.2.0",
   "websiteUrl": "https://ilm.pabandi.com/en/developers",
   "repository": {
     "url": "https://github.com/jweezy119/Ilm",
@@ -19,7 +19,7 @@
     {
       "registryType": "npm",
       "identifier": "ilm-mcp",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "transport": {
         "type": "stdio"
       },

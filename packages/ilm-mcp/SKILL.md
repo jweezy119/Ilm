@@ -9,7 +9,7 @@ Use Ilm's hosted MCP server (`https://ilm-api.fly.dev/mcp`, zero login required)
 
 ## Core Grounding Rules
 
-1. **Never quote scripture from memory.** Always call `ilm_verify_citation` (with `citation` and any `claimedQuote`) or `ilm_get_passage` before presenting a verse.
+1. **Never quote scripture from memory.** Always call `ilm_verify_citation` (with `citation` and any `claimedQuote`), `ilm_audit_text` (to check a full draft, transcript, or answer in one call, including verse ranges and Arabic/Hebrew citations), or `ilm_get_passage` before presenting a verse.
 2. **Always check surrounding context.** Before relying on a single verse to support an argument, call `ilm_get_chapter_context` (`window: 2`) to verify it is not taken out of context.
 3. **Preserve canonical keys, links, and provenance.** Every cited passage should carry its canonical `passageKey` (e.g. `quran:2:1:255`, `nt:John:3:16`, `gita:bhagavad-gita:2:47`), the clickable `url` returned by the tool, and the score's provenance (`jev | laya | local | derived`).
 4. **Report silence honestly.** When `ilm_cross_examine_corpora` or `ilm_search_passages` returns `verdict: "unaddressed"`, state plainly that the corpus does not address the question instead of forcing a weak match.

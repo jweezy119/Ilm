@@ -8,12 +8,12 @@
 
 [![Live App](https://img.shields.io/badge/Live%20App-ilm.pabandi.com-065f46?style=flat-square)](https://ilm.pabandi.com)
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
-[![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.0.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp.json)
+[![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.2.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp/server-card.json)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-92%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
 [![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm.pabandi.com/en/support)
 
-[Try Live App](https://ilm.pabandi.com) · [Cross-Examine 9 Traditions](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://ilm.pabandi.com/en/weigh) · [Figures Across Traditions](https://ilm.pabandi.com/en/figures) · [Study Journeys](https://ilm.pabandi.com/en/journeys) · [Developers & MCP](https://ilm.pabandi.com/en/developers) · [Pricing](https://ilm.pabandi.com/en/pricing)
+[Try Live App](https://ilm.pabandi.com) · [Cross-Examine 9 Traditions](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://ilm.pabandi.com/en/weigh) · [Citation Auditor](https://ilm.pabandi.com/en/verify) · [Figures Across Traditions](https://ilm.pabandi.com/en/figures) · [Study Journeys](https://ilm.pabandi.com/en/journeys) · [Developers & MCP](https://ilm.pabandi.com/en/developers) · [Pricing](https://ilm.pabandi.com/en/pricing)
 
 </div>
 
@@ -34,7 +34,7 @@ Ilm takes the opposite stance: **zero generated prose.** Every connection, verdi
 | **Provenance** | Opaque black-box answers | Every score tagged `jev` · `laya` · `local` · `derived` · `ngram` |
 | **Word definitions** | Model-invented glosses | Published dictionaries (Sefaria BDB/Jastrow/Klein, Wiktionary, 1611 KJV) + Semitic cognates |
 | **Running cost** | Expensive LLM tokens per query | Runs at **$0 AI spend** via Laya ONNX / MiniLM / deterministic fallback |
-| **Agent Access** | Unverified RAG prompts | Built-in **MCP Server v2** (`ilm-mcp@2.0.0`, 11 tools + `ilm://` resources + optional x402 per-call payment) |
+| **Agent Access** | Unverified RAG prompts | Built-in **MCP Server v2.2** (`ilm-mcp@2.2.0`, 12 tools + `ilm://` resources + optional x402 per-call payment) |
 | **Accounts & Ads** | Login walls, tracking, ad networks | Zero accounts, zero ads, open-source (**AGPL-3.0**) |
 
 ---
@@ -85,11 +85,11 @@ Tap any word in a passage to open published reference definitions — cached acr
 - **Teacher Embeds (`/embed/passage/...`, `/embed/search`, `/embed/weigh`):** Frame-scoped embeddable widgets for syllabi, blogs, and study guides.
 - **Public Shared Study Sets & Vertical Clips:** Share read-only study collections (`/shared/*`), vertical story cards (`/og/story`), MP3 audio, QR codes, or render vertical short-form clips locally via `tools/clips/`.
 
-### 8. MCP Server v2 (`ilm-mcp@2.0.0`) & x402 Agent Payments
-Ilm ships a first-class, zero-prose Model Context Protocol server (`POST /mcp`, `GET /.well-known/mcp.json`, plus a local stdio bridge in `packages/ilm-mcp/`):
-- **9 Free Read-Only Annotated Tools:** `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_get_passage`, `ilm_compare_passages`, `ilm_lookup_lexicon`, `ilm_get_figure`, `ilm_verify_citation`, `ilm_get_chapter_context`, `ilm_find_related_passages`.
+### 8. MCP Server v2.2 (`ilm-mcp@2.2.0`) & x402 Agent Payments
+Ilm ships a first-class, zero-prose Model Context Protocol server (`POST /mcp`, `GET /.well-known/mcp/server-card.json`, plus a local stdio bridge in `packages/ilm-mcp/`):
+- **10 Free Read-Only Annotated Tools:** `ilm_audit_text` (one-shot document/transcript citation auditor with verse ranges & Arabic/Hebrew parsing), `ilm_verify_citation`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_get_passage`, `ilm_compare_passages`, `ilm_lookup_lexicon`, `ilm_get_figure`, `ilm_get_chapter_context`, `ilm_find_related_passages`.
 - **2 Advanced Research Tools:** `ilm_weigh` (statement weighing) and `ilm_research` (long-context research via SubQ Savant with ranked-search fallback) — included with Developer API keys (`/en/pricing`, with self-serve Square key claiming) or payable per call by autonomous agents via **x402** (EVM & Solana, advertised to the Bazaar).
-- **`ilm://` Resources & 4 Research Prompts** with JSON-RPC batching so Claude, Cursor, Windsurf, and custom agents can verify citations and cross-examine all 9 traditions without hallucinating verses.
+- **`ilm://` Resources & 5 Research Prompts** with JSON-RPC batching so Claude, Cursor, Windsurf, and custom agents can verify citations and cross-examine all 9 traditions without hallucinating verses.
 
 ---
 
@@ -188,8 +188,9 @@ All routes return `{ success: true, data }` or `{ success: false, error: { code,
 
 ```
 GET    /health                                    liveness, judge chain, Laya circuit/cache, budget
-GET    /.well-known/mcp.json                      MCP Server v2 discovery metadata
-POST   /mcp                                       MCP JSON-RPC endpoint (11 tools, resources, prompts, optional x402)
+GET    /.well-known/mcp/server-card.json          MCP Server v2.2 discovery metadata
+POST   /api/audit                                 One-shot scripture citation & quote auditor (web UI at /en/verify)
+POST   /mcp                                       MCP JSON-RPC endpoint (12 tools, resources, prompts, optional x402)
 POST   /api/weigh                                 weigh a statement or question against chosen traditions
 POST   /api/license/claim                         self-serve API key claim for Square subscriptions
 GET    /api/traffic                               aggregate anonymized daily API & MCP call counts

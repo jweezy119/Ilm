@@ -1385,3 +1385,116 @@ export const WorkspaceBundleSchema = z.object({
     .default([]),
 });
 export type WorkspaceBundle = z.infer<typeof WorkspaceBundleSchema>;
+
+
+// ============================================================================
+// One-Shot Scripture & Citation Audit (Zero Prose)
+// ============================================================================
+
+export const CitationVerificationVerdictSchema = z.enum([
+  'verified_exact',
+  'verified_paraphrase',
+  'mismatch',
+  'citation_verified_no_quote',
+  'citation_not_found',
+]);
+export type CitationVerificationVerdict = z.infer<typeof CitationVerificationVerdictSchema>;
+
+export const VerseRangeSchema = z.object({
+  startVerse: z.number().int().positive(),
+  endVerse: z.number().int().positive(),
+});
+export type VerseRange = z.infer<typeof VerseRangeSchema>;
+
+export const TextAuditItemSchema = z.object({
+  rawCitation: z.string(),
+  citation: z.string(),
+  verdict: CitationVerificationVerdictSchema,
+  resolvedPassageKey: z.string().nullable(),
+  resolvedPassageKeys: z.array(z.string()).default([]),
+  verseRange: VerseRangeSchema.nullable().optional(),
+  url: z.string().nullable(),
+  reference: z.string().nullable(),
+  textId: z.string().nullable(),
+  originalText: z.string().nullable(),
+  primaryTranslation: z.string().nullable(),
+  matchedTranslationName: z.string().nullable(),
+  claimedQuote: z.string().nullable(),
+  contextSnippet: z.string(),
+  substringMatch: z.boolean(),
+  tokenOverlap: z.number().nullable(),
+  zeroProse: z.literal(true),
+});
+export type TextAuditItem = z.infer<typeof TextAuditItemSchema>;
+
+export const TextAuditSummarySchema = z.object({
+  totalCitations: z.number().int().nonnegative(),
+  verifiedExact: z.number().int().nonnegative(),
+  verifiedParaphrase: z.number().int().nonnegative(),
+  mismatch: z.number().int().nonnegative(),
+  citationOnly: z.number().int().nonnegative(),
+  notFound: z.number().int().nonnegative(),
+  corporaTouched: z.array(z.string()),
+});
+export type TextAuditSummary = z.infer<typeof TextAuditSummarySchema>;
+
+export const TextAuditResultSchema = z.object({
+  summary: TextAuditSummarySchema,
+  items: z.array(TextAuditItemSchema),
+  truncated: z.boolean(),
+  zeroProse: z.literal(true),
+});
+export type TextAuditResult = z.infer<typeof TextAuditResultSchema>;
+
+export interface QuoteDiffToken {
+  text: string;
+  matched: boolean;
+  isWord: boolean;
+}
+
+const QUOTE_DIFF_STOP_WORDS = new Set([
+  'the', 'and', 'of', 'to', 'in', 'a', 'is', 'it', 'that', 'for', 'on', 'with',
+  'as', 'be', 'by', 'at', 'from', 'or', 'an', 'are', 'was', 'were', 'this',
+  'not', 'but', 'have', 'has', 'had', 'he', 'she', 'they', 'we', 'you', 'i',
+]);
+
+function normalizeQuoteToken(input: string): string {
+  return input
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0590-\u05ff\u0600-\u06ff\u0370-\u03ff\u0900-\u097f\u4e00-\u9fff\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Deterministic word-level lexical diff between a claimed quote and a verbatim
+ * reference text. Preserves original spacing and punctuation so callers can
+ * render the quote inline with unmatched significant words highlighted.
+ */
+export function diffQuoteTokens(claimedQuote: string, referenceText: string): QuoteDiffToken[] {
+  const refWords = new Set(
+    normalizeQuoteToken(referenceText)
+      .split(' ')
+      .filter(Boolean)
+  );
+
+  const parts = claimedQuote.split(/(\s+)/);
+  return parts
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      if (/^\s+$/.test(part)) {
+        return { text: part, matched: true, isWord: false };
+      }
+      const norm = normalizeQuoteToken(part);
+      if (!norm) {
+        return { text: part, matched: true, isWord: false };
+      }
+      const subTokens = norm.split(' ').filter(Boolean);
+      const significant = subTokens.filter((w) => w.length >= 2 && !QUOTE_DIFF_STOP_WORDS.has(w));
+      const toCheck = significant.length > 0 ? significant : subTokens;
+      const matched = toCheck.every((w) => refWords.has(w));
+      return { text: part, matched, isWord: true };
+    });
+}

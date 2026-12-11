@@ -6,7 +6,7 @@ startCommand:
       apiKey:
         type: string
         title: Ilm API Key (optional)
-        description: Optional Ilm developer API key for higher rate limits. All 9 read-only tools work with zero credentials.
+        description: Optional Ilm developer API key for higher rate limits. All 10 read-only tools work with zero credentials.
   commandFunction: |-
     (config) => ({
       command: "npx",

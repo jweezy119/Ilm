@@ -26,6 +26,7 @@ import type {
   RelatedPassages,
   JourneySummary,
   JourneyGraph,
+  TextAuditResult,
   WeighResponse,
 } from '@ilm/shared';
 
@@ -714,6 +715,8 @@ export const api = {
 
   saveWeights: (userId: string, weights: RecommendationWeights) =>
     put<RecommendationWeights>(`/api/users/${encodeURIComponent(userId)}/weights`, weights),
+
+  audit: (text: string) => post<TextAuditResult>('/api/audit', { text }),
 };
 
 export default api;
