@@ -14,6 +14,12 @@
 
 import type { Passage, SearchResponse, TextId } from '@ilm/shared';
 import type { WorkerRequest, WorkerResponse } from '@/workers/local-index.worker';
+import {
+  MAX_VEC_OPFS_BYTES,
+  filterAndSortHits,
+  type FilterSortItem,
+  type FilterSortOptions,
+} from './quantized-vec';
 
 export const LOCAL_INDEX_OPT_IN_KEY = 'ilm-local-index-opt-in';
 export const MIN_REQUIRED_QUOTA_BYTES = 12 * 1024 * 1024; // 12 MB headroom for compact canon
@@ -120,7 +126,8 @@ export function isCompactScopeOnly(texts?: readonly TextId[]): boolean {
 
 type WorkerRequestBody =
   | { type: 'init'; endpoint: string }
-  | { type: 'search'; query: string; texts?: string[]; limit?: number }
+  | { type: 'search'; query: string; texts?: string[]; limit?: number; semantic?: boolean }
+  | { type: 'filterSort'; items: FilterSortItem[]; options?: FilterSortOptions }
   | { type: 'status' }
   | { type: 'clear' };
 
@@ -233,7 +240,8 @@ export async function tryLocalCompactSearch(
   query: string,
   texts: readonly TextId[],
   limit = 20,
-  deps: LocalIndexDeps = {}
+  deps: LocalIndexDeps = {},
+  semantic = true
 ): Promise<SearchResponse | null> {
   if (!isCompactScopeOnly(texts)) return null;
 
@@ -246,6 +254,7 @@ export async function tryLocalCompactSearch(
       query,
       texts: [...texts],
       limit,
+      semantic,
     });
     if (!res.ok || res.type !== 'search') {
       state = {
@@ -275,7 +284,7 @@ export async function tryLocalCompactSearch(
         limit,
         offset: 0,
         includeScores: true,
-        semantic: false,
+        semantic: Boolean(res.vectorReranked),
         expand: false,
         filters: { texts: [...texts] },
       },
@@ -327,4 +336,65 @@ export async function clearLocalSearchIndex(deps: LocalIndexDeps = {}): Promise<
   }
   state = { ...state, ready: false, unavailableReason: null };
   void deps;
+}
+
+export interface LocalIndexStatusSnapshot {
+  ready: boolean;
+  count: number;
+  bytes: number;
+  vectorReady: boolean;
+  vectorBytes: number;
+  vectorDim: number;
+  withinVectorBudget: boolean;
+}
+
+/**
+ * Queries the active worker for its current OPFS + Int8 vector footprint.
+ */
+export async function getLocalIndexStatus(): Promise<LocalIndexStatusSnapshot | null> {
+  if (!activeWorker) return null;
+  try {
+    const res = await sendWorkerRequest(activeWorker, { type: 'status' });
+    if (!res.ok || res.type !== 'status') return null;
+    return {
+      ready: res.ready,
+      count: res.count,
+      bytes: res.bytes,
+      vectorReady: res.vectorReady,
+      vectorBytes: res.vectorBytes,
+      vectorDim: res.vectorDim,
+      withinVectorBudget: res.vectorBytes <= MAX_VEC_OPFS_BYTES,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Offloads client-side filtering and sorting to the Dedicated Worker when
+ * available, falling back seamlessly to synchronous execution on the main
+ * thread if `Worker` is unavailable or throws.
+ */
+export async function offloadFilterSort<T extends FilterSortItem>(
+  items: readonly T[],
+  options: FilterSortOptions = {},
+  deps: { worker?: WorkerLike | null } = {}
+): Promise<{ items: T[]; offloaded: boolean }> {
+  const worker = deps.worker !== undefined ? deps.worker : activeWorker;
+  if (!worker) {
+    return { items: filterAndSortHits(items, options), offloaded: false };
+  }
+  try {
+    const res = await sendWorkerRequest(worker, {
+      type: 'filterSort',
+      items: [...items],
+      options,
+    });
+    if (res.ok && res.type === 'filterSort') {
+      return { items: res.items as T[], offloaded: true };
+    }
+  } catch {
+    // Fall back to synchronous main-thread filter/sort.
+  }
+  return { items: filterAndSortHits(items, options), offloaded: false };
 }

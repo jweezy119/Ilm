@@ -7,7 +7,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   TextIdSchema,
   TextId,
@@ -66,7 +66,7 @@ import {
   deleteCollection,
   LIBRARY_COOKIE,
 } from '../services/library';
-import { cached, corpusCache, catalogueCache } from '../lib/corpus-cache';
+import { cached, corpusCache, catalogueCache, LruCache } from '../lib/corpus-cache';
 import { repairStatus } from '../services/sefaria-repair';
 import {
   listJourneys,
@@ -1016,6 +1016,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ok({ revoked });
   });
 
+  const auditCache = new LruCache<Awaited<ReturnType<typeof auditText>>>({
+    ttlMs: 10 * 60_000,
+    max: 256,
+  });
+
   app.post(
     '/api/audit',
     {
@@ -1036,13 +1041,15 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         );
       }
       reply.header('Cache-Control', 'no-store');
-      return ok(await auditText(text));
+      const cacheKey = `audit:${createHash('sha256').update(text).digest('hex')}`;
+      const result = await cached(cacheKey, () => auditText(text), auditCache);
+      return ok(result);
     }
   );
 
   app.get('/api/savant/scopes', async (_request, reply: FastifyReply) => {
     const savant = getSavantClient().health();
-    reply.header('Cache-Control', 'public, max-age=60');
+    reply.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return ok({
       scopes: SAVANT_SCOPES,
       savant: {

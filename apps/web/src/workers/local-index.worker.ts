@@ -1,16 +1,33 @@
 /**
  * Dedicated OPFS Search Worker (Single-Threaded, NO COOP/COEP required).
  *
- * Owns the OPFS FileSystemSyncAccessHandle (`ilm-compact-v1.bin`) exclusively
- * on the worker thread — the UI never touches the file handle, and
- * SharedArrayBuffer is never used so `/embed/*` teacher iframes remain intact.
+ * Owns the OPFS FileSystemSyncAccessHandle files exclusively on the worker
+ * thread:
+ *   - `ilm-compact-v1.bin`: compact canon passages + inverted index (~12,200 passages)
+ *   - `ilm-compact-vec-int8-v1.bin`: 128-dim Int8 quantized matrix (hard <= 5 MiB cap)
  *
- * Handles keyword/structural search over the compact canon (~12,200 passages);
- * passage reads continue to use `ilm-corpus-v1` Cache Storage (`local-cache.ts`).
+ * The UI never touches file handles, SharedArrayBuffer is never used (keeping
+ * `/embed/*` teacher iframes intact), and passage reads remain on separate
+ * Cache Storage (`local-cache.ts`).
  */
+
+import {
+  VEC_DIM,
+  MAX_VEC_OPFS_BYTES,
+  buildInt8Matrix,
+  quantizeTextToInt8,
+  cosineInt8,
+  blendLexicalAndVector,
+  encodeInt8Matrix,
+  decodeInt8Matrix,
+  filterAndSortHits,
+  type FilterSortItem,
+  type FilterSortOptions,
+} from '../lib/quantized-vec';
 
 export const COMPACT_SCHEMA_VERSION = 1;
 const OPFS_FILE_NAME = 'ilm-compact-v1.bin';
+const OPFS_VEC_FILE_NAME = 'ilm-compact-vec-int8-v1.bin';
 
 export type CompactPassageTuple = [
   passageKey: string,
@@ -30,7 +47,8 @@ export interface CompactCanonPayload {
 
 export type WorkerRequest =
   | { id: number; type: 'init'; endpoint: string }
-  | { id: number; type: 'search'; query: string; texts?: string[]; limit?: number }
+  | { id: number; type: 'search'; query: string; texts?: string[]; limit?: number; semantic?: boolean }
+  | { id: number; type: 'filterSort'; items: FilterSortItem[]; options?: FilterSortOptions }
   | { id: number; type: 'status' }
   | { id: number; type: 'clear' };
 
@@ -45,9 +63,20 @@ export interface LocalSearchHit {
 }
 
 export type WorkerResponse =
-  | { id: number; ok: true; type: 'init'; count: number; fromOpfs: boolean }
-  | { id: number; ok: true; type: 'search'; hits: LocalSearchHit[]; total: number; tookMs: number }
-  | { id: number; ok: true; type: 'status'; ready: boolean; count: number; bytes: number }
+  | { id: number; ok: true; type: 'init'; count: number; fromOpfs: boolean; vectorReady: boolean; vectorBytes: number }
+  | { id: number; ok: true; type: 'search'; hits: LocalSearchHit[]; total: number; tookMs: number; vectorReranked: boolean }
+  | { id: number; ok: true; type: 'filterSort'; items: FilterSortItem[]; tookMs: number }
+  | {
+      id: number;
+      ok: true;
+      type: 'status';
+      ready: boolean;
+      count: number;
+      bytes: number;
+      vectorReady: boolean;
+      vectorBytes: number;
+      vectorDim: number;
+    }
   | { id: number; ok: true; type: 'clear' }
   | { id: number; ok: false; code: 'OPFS_UNAVAILABLE' | 'SCHEMA_DRIFT' | 'WORKER_ERROR'; error: string };
 
@@ -63,6 +92,10 @@ interface SyncAccessHandleLike {
 let loadedPassages: CompactPassageTuple[] = [];
 let invertedIndex = new Map<string, number[]>();
 let storedBytes = 0;
+
+let vectorMatrix: Int8Array | null = null;
+let vectorDim = VEC_DIM;
+let vectorBytes = 0;
 
 function tokenize(text: string): string[] {
   return text
@@ -117,7 +150,7 @@ function buildIndex(passages: CompactPassageTuple[]): void {
   invertedIndex = next;
 }
 
-async function openOpfsHandle(): Promise<SyncAccessHandleLike> {
+async function openOpfsHandle(fileName: string): Promise<SyncAccessHandleLike> {
   const storage = (globalThis as { navigator?: { storage?: { getDirectory?: () => Promise<unknown> } } }).navigator
     ?.storage;
   if (!storage || typeof storage.getDirectory !== 'function') {
@@ -128,19 +161,82 @@ async function openOpfsHandle(): Promise<SyncAccessHandleLike> {
       createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>;
     }>;
   };
-  const fileHandle = await root.getFileHandle(OPFS_FILE_NAME, { create: true });
+  const fileHandle = await root.getFileHandle(fileName, { create: true });
   if (typeof fileHandle.createSyncAccessHandle !== 'function') {
     throw new Error('OPFS_UNAVAILABLE');
   }
   return fileHandle.createSyncAccessHandle();
 }
 
-async function initIndex(endpoint: string): Promise<{ count: number; fromOpfs: boolean }> {
-  if (loadedPassages.length > 0) {
-    return { count: loadedPassages.length, fromOpfs: true };
+async function loadOrBuildVectorIndex(passages: CompactPassageTuple[]): Promise<void> {
+  // Respect the hard <= 5 MiB OPFS cap; if the corpus somehow exceeds it,
+  // stay lexical-only without failing the worker.
+  const estimatedBytes = 16 + passages.length * VEC_DIM;
+  if (estimatedBytes > MAX_VEC_OPFS_BYTES) {
+    vectorMatrix = null;
+    vectorBytes = 0;
+    return;
   }
 
-  const handle = await openOpfsHandle();
+  let handle: SyncAccessHandleLike | null = null;
+  try {
+    handle = await openOpfsHandle(OPFS_VEC_FILE_NAME);
+    const existingSize = handle.getSize();
+    if (existingSize > 0 && existingSize <= MAX_VEC_OPFS_BYTES) {
+      const buf = new Uint8Array(existingSize);
+      handle.read(buf, { at: 0 });
+      const decoded = decodeInt8Matrix(buf);
+      if (decoded.count === passages.length && decoded.dim === VEC_DIM) {
+        vectorMatrix = decoded.matrix;
+        vectorDim = decoded.dim;
+        vectorBytes = existingSize;
+        return;
+      }
+    }
+
+    const texts = passages.map((p) => p[5]);
+    const matrix = buildInt8Matrix(texts, VEC_DIM);
+    const encoded = encodeInt8Matrix(matrix, passages.length, VEC_DIM);
+    handle.truncate(0);
+    handle.write(encoded, { at: 0 });
+    handle.flush();
+    vectorMatrix = matrix;
+    vectorDim = VEC_DIM;
+    vectorBytes = encoded.byteLength;
+  } catch {
+    // Non-fatal: build in-memory Int8 matrix if OPFS secondary file is unavailable,
+    // or degrade cleanly to lexical-only if quantization fails.
+    try {
+      const matrix = buildInt8Matrix(
+        passages.map((p) => p[5]),
+        VEC_DIM
+      );
+      vectorMatrix = matrix;
+      vectorDim = VEC_DIM;
+      vectorBytes = 16 + matrix.byteLength;
+    } catch {
+      vectorMatrix = null;
+      vectorBytes = 0;
+    }
+  } finally {
+    handle?.close();
+  }
+}
+
+async function initIndex(
+  endpoint: string
+): Promise<{ count: number; fromOpfs: boolean; vectorReady: boolean; vectorBytes: number }> {
+  if (loadedPassages.length > 0) {
+    return {
+      count: loadedPassages.length,
+      fromOpfs: true,
+      vectorReady: vectorMatrix !== null,
+      vectorBytes,
+    };
+  }
+
+  const handle = await openOpfsHandle(OPFS_FILE_NAME);
+  let fromOpfs = false;
   try {
     const existingSize = handle.getSize();
     if (existingSize > 0) {
@@ -149,30 +245,44 @@ async function initIndex(endpoint: string): Promise<{ count: number; fromOpfs: b
       const parsed = validateCompactPayload(JSON.parse(new TextDecoder().decode(buf)));
       storedBytes = existingSize;
       buildIndex(parsed.passages);
-      return { count: parsed.passages.length, fromOpfs: true };
+      fromOpfs = true;
+    } else {
+      const res = await fetch(endpoint);
+      if (!res.ok) throw new Error(`HTTP ${res.status} fetching compact canon`);
+      const envelope = (await res.json()) as { success?: boolean; data?: unknown };
+      const payload = validateCompactPayload(envelope?.data ?? envelope);
+      const encoded = new TextEncoder().encode(JSON.stringify(payload));
+      handle.truncate(0);
+      handle.write(encoded, { at: 0 });
+      handle.flush();
+      storedBytes = encoded.byteLength;
+      buildIndex(payload.passages);
+      fromOpfs = false;
     }
-
-    const res = await fetch(endpoint);
-    if (!res.ok) throw new Error(`HTTP ${res.status} fetching compact canon`);
-    const envelope = (await res.json()) as { success?: boolean; data?: unknown };
-    const payload = validateCompactPayload(envelope?.data ?? envelope);
-    const encoded = new TextEncoder().encode(JSON.stringify(payload));
-    handle.truncate(0);
-    handle.write(encoded, { at: 0 });
-    handle.flush();
-    storedBytes = encoded.byteLength;
-    buildIndex(payload.passages);
-    return { count: payload.passages.length, fromOpfs: false };
   } finally {
     handle.close();
   }
+
+  await loadOrBuildVectorIndex(loadedPassages);
+
+  return {
+    count: loadedPassages.length,
+    fromOpfs,
+    vectorReady: vectorMatrix !== null,
+    vectorBytes,
+  };
 }
 
-function runSearch(query: string, texts?: string[], limit = 20): { hits: LocalSearchHit[]; total: number; tookMs: number } {
+function runSearch(
+  query: string,
+  texts?: string[],
+  limit = 20,
+  semantic = true
+): { hits: LocalSearchHit[]; total: number; tookMs: number; vectorReranked: boolean } {
   const started = Date.now();
   const qTokens = [...new Set(tokenize(query))];
   if (qTokens.length === 0 || loadedPassages.length === 0) {
-    return { hits: [], total: 0, tookMs: Math.max(1, Date.now() - started) };
+    return { hits: [], total: 0, tookMs: Math.max(1, Date.now() - started), vectorReranked: false };
   }
 
   const allowedTexts = texts && texts.length > 0 ? new Set(texts) : null;
@@ -194,11 +304,55 @@ function runSearch(query: string, texts?: string[], limit = 20): { hits: LocalSe
     return sum + Math.log(1 + N / (1 + df));
   }, 0.0001);
 
-  const ranked = [...scores.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, Math.min(50, Math.max(1, limit)));
+  const clampedLimit = Math.min(50, Math.max(1, limit));
+  const useVectors = semantic && vectorMatrix !== null && vectorMatrix.length === N * vectorDim;
+  const qVec = useVectors ? quantizeTextToInt8(query, vectorDim) : null;
 
-  const hits: LocalSearchHit[] = ranked.map(([idx, rawScore]) => {
+  let candidates: Array<[number, number]>;
+  let vectorReranked = false;
+
+  if (scores.size > 0) {
+    // Filter-then-rerank: take top 200 lexical candidates and rerank with Int8 cosine.
+    const pool = [...scores.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 200);
+
+    if (useVectors && qVec && vectorMatrix) {
+      vectorReranked = true;
+      candidates = pool
+        .map(([idx, rawScore]): [number, number] => {
+          const lexNorm = Math.min(0.99, rawScore / maxPossible);
+          const vecSim = cosineInt8(qVec, vectorMatrix!, idx, vectorDim);
+          return [idx, blendLexicalAndVector(lexNorm, vecSim, 0.25)];
+        })
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, clampedLimit);
+    } else {
+      candidates = pool
+        .slice(0, clampedLimit)
+        .map(([idx, rawScore]): [number, number] => [
+          idx,
+          Math.round(Math.min(0.99, rawScore / maxPossible) * 1000) / 1000,
+        ]);
+    }
+  } else if (useVectors && qVec && vectorMatrix) {
+    // Zero exact lexical hits: scan Int8 matrix off the main thread for semantic candidates.
+    vectorReranked = true;
+    const scanned: Array<[number, number]> = [];
+    for (let i = 0; i < N; i += 1) {
+      if (allowedTexts && !allowedTexts.has(loadedPassages[i][1])) continue;
+      const sim = cosineInt8(qVec, vectorMatrix, i, vectorDim);
+      if (sim >= 0.62) {
+        scanned.push([i, Math.round(Math.min(0.92, sim * 0.85) * 1000) / 1000]);
+      }
+    }
+    scanned.sort((a, b) => b[1] - a[1]);
+    candidates = scanned.slice(0, clampedLimit);
+  } else {
+    candidates = [];
+  }
+
+  const hits: LocalSearchHit[] = candidates.map(([idx, finalScore]) => {
     const [passageKey, textId, book, chapter, verse, translation] = loadedPassages[idx];
     return {
       passageKey,
@@ -207,14 +361,15 @@ function runSearch(query: string, texts?: string[], limit = 20): { hits: LocalSe
       chapter,
       verse,
       translation,
-      score: Math.round(Math.min(0.99, rawScore / maxPossible) * 1000) / 1000,
+      score: finalScore,
     };
   });
 
   return {
     hits,
-    total: scores.size,
+    total: scores.size > 0 ? scores.size : candidates.length,
     tookMs: Math.max(1, Date.now() - started),
+    vectorReranked,
   };
 }
 
@@ -222,15 +377,18 @@ async function clearOpfs(): Promise<void> {
   loadedPassages = [];
   invertedIndex = new Map();
   storedBytes = 0;
+  vectorMatrix = null;
+  vectorBytes = 0;
   try {
     const storage = (globalThis as { navigator?: { storage?: { getDirectory?: () => Promise<unknown> } } }).navigator
       ?.storage;
     if (storage?.getDirectory) {
       const root = (await storage.getDirectory()) as { removeEntry?: (name: string) => Promise<void> };
-      await root.removeEntry?.(OPFS_FILE_NAME);
+      await root.removeEntry?.(OPFS_FILE_NAME).catch(() => {});
+      await root.removeEntry?.(OPFS_VEC_FILE_NAME).catch(() => {});
     }
   } catch {
-    // Ignore if file does not exist.
+    // Ignore if files do not exist.
   }
 }
 
@@ -242,8 +400,13 @@ export async function handleWorkerMessage(msg: WorkerRequest): Promise<WorkerRes
         return { id: msg.id, ok: true, type: 'init', ...res };
       }
       case 'search': {
-        const res = runSearch(msg.query, msg.texts, msg.limit);
+        const res = runSearch(msg.query, msg.texts, msg.limit, msg.semantic ?? true);
         return { id: msg.id, ok: true, type: 'search', ...res };
+      }
+      case 'filterSort': {
+        const started = Date.now();
+        const items = filterAndSortHits(msg.items, msg.options);
+        return { id: msg.id, ok: true, type: 'filterSort', items, tookMs: Math.max(1, Date.now() - started) };
       }
       case 'status':
         return {
@@ -253,6 +416,9 @@ export async function handleWorkerMessage(msg: WorkerRequest): Promise<WorkerRes
           ready: loadedPassages.length > 0,
           count: loadedPassages.length,
           bytes: storedBytes,
+          vectorReady: vectorMatrix !== null,
+          vectorBytes,
+          vectorDim,
         };
       case 'clear':
         await clearOpfs();

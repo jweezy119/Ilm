@@ -126,10 +126,12 @@ function SearchInner() {
   const router = useRouter();
   const params = useSearchParams();
   const t = useTranslations('search');
+  const tSettings = useTranslations('settings');
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [localIndexNotice, setLocalIndexNotice] = useState<string | null>(null);
   const [semantic, setSemantic] = useState(true);
   const [semanticOverridden, setSemanticOverridden] = useState(false);
   const slowConnection = useSlowConnection();
@@ -190,14 +192,44 @@ function SearchInner() {
 
       setLoading(true);
       setError(null);
+      setLocalIndexNotice(null);
 
       try {
-        const result = await api.search({
-          query: trimmed,
-          limit: 40,
-          semantic: useSemantic,
-          filters: isNarrow(texts) ? { texts } : undefined,
-        });
+        let result = null;
+        // Opt-in local compact-canon search via Dedicated OPFS Worker (lazy-imported
+        // so zero worker/vector bytes are shipped on first paint).
+        const localOptIn =
+          process.env.NEXT_PUBLIC_ILM_LOCAL_SQLITE === '1' ||
+          (typeof window !== 'undefined' &&
+            (() => {
+              try {
+                return window.localStorage.getItem('ilm-local-index-opt-in') === '1';
+              } catch {
+                return false;
+              }
+            })());
+
+        if (localOptIn && isNarrow(texts)) {
+          const mod = await import('@/lib/local-sqlite');
+          if (mod.isCompactScopeOnly(texts)) {
+            result = await mod.tryLocalCompactSearch(trimmed, texts, 40, {}, useSemantic);
+            if (!result) {
+              const st = mod.getLocalIndexState();
+              if (st.unavailableReason && st.unavailableReason !== 'feature_disabled') {
+                setLocalIndexNotice(tSettings('localIndexUnavailable'));
+              }
+            }
+          }
+        }
+
+        if (!result) {
+          result = await api.search({
+            query: trimmed,
+            limit: 40,
+            semantic: useSemantic,
+            filters: isNarrow(texts) ? { texts } : undefined,
+          });
+        }
         if (isStale()) return;
         // The store's query drives the result header and both empty states, so it
         // has to follow the search that just ran.
@@ -229,7 +261,7 @@ function SearchInner() {
         if (!isStale()) setLoading(false);
       }
     },
-    [setQuery, setResponse, remember, router, effectiveSemantic]
+    [setQuery, setResponse, remember, router, effectiveSemantic, tSettings]
   );
 
   const resetToHome = useCallback(() => {
@@ -715,6 +747,16 @@ function SearchInner() {
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 </Link>
               </div>
+            ) : null}
+
+            {localIndexNotice ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="mt-4 rounded-xl border border-line bg-status-info-soft px-3.5 py-2.5 text-xs text-status-info"
+              >
+                {localIndexNotice}
+              </p>
             ) : null}
 
             {error ? (
