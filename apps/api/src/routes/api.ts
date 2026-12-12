@@ -1054,6 +1054,49 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  // Compact canon bundle (~12,200 passages) for the opt-in OPFS Dedicated Worker
+  // local search index. Schema-versioned so clients detect drift cleanly.
+  app.get('/api/corpus/compact', async (_request, reply: FastifyReply) => {
+    const payload = await cached(
+      'corpus:compact:v1',
+      async () => {
+        const rows = await prisma.passage.findMany({
+          where: {
+            OR: [
+              { textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } },
+              { textId: 'nt', bookSlug: { in: ['Matthew', 'Mark', 'Luke', 'John'] } },
+            ],
+          },
+          select: {
+            passageKey: true,
+            textId: true,
+            bookSlug: true,
+            chapterNum: true,
+            verseNum: true,
+            primaryTranslation: true,
+          },
+          orderBy: [{ textId: 'asc' }, { verseOrder: 'asc' }],
+        });
+        return {
+          schemaVersion: 1 as const,
+          scope: 'all-compact' as const,
+          count: rows.length,
+          passages: rows.map((r) => [
+            r.passageKey,
+            r.textId,
+            r.bookSlug,
+            r.chapterNum,
+            r.verseNum,
+            r.primaryTranslation,
+          ]),
+        };
+      },
+      catalogueCache
+    );
+    reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return ok(payload);
+  });
+
   app.post(
     '/api/savant/deep-read',
     {
