@@ -107,6 +107,7 @@
     "crossLingualTerm": "{count} more"
   },
   "common": {
+    "printHandout": "Print handout",
     "loading": "Loading…",
     "error": "Something went wrong.",
     "retry": "Try again",
@@ -884,7 +885,14 @@
     "calcFormulaDerived": "Rule: strength = matched_terms / total_terms (derived). Deterministic mode never asserts contradiction.",
     "calcChoice": "choice {pct}",
     "calcGate": "gate {pct}",
-    "calcTerms": "matched {matched}/{total} terms"
+    "calcTerms": "matched {matched}/{total} terms",
+    "simTitle": "Classroom sensitivity explorer (client-side simulation)",
+    "simReset": "Reset defaults",
+    "simThresholdLabel": "Mixed verdict threshold",
+    "simQualifyLabel": "Weight given to qualifying passages",
+    "simSimulatedVerdict": "Simulated verdict:",
+    "simChangedNote": "Differs from official ({official})",
+    "simUnchangedNote": "Matches official verdict"
   },
   "sharedStudy": {
     "title": "Shared study set",

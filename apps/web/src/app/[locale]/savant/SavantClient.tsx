@@ -27,6 +27,7 @@ import type {
   TextId,
 } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
+import { PrintHandoutButton } from '@/components/PrintHandoutButton';
 import { SavantResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
 import { formatCostUsd, formatCount, formatPercent } from '@/lib/format';
@@ -571,6 +572,7 @@ export default function SavantClient() {
                   )}
                   {copiedMd ? t('copiedMarkdown') : t('copyMarkdown')}
                 </button>
+                <PrintHandoutButton className="btn btn-secondary inline-flex items-center gap-1.5 text-xs print:hidden" />
               </div>
             </div>
 

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, FileText, Loader2, Scale, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, FileText, Loader2, RotateCcw, Scale, SlidersHorizontal, Users, X } from 'lucide-react';
 import type {
   TextId,
   WeighEvidence,
@@ -18,10 +18,16 @@ import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { ExportMenu } from '@/components/ExportMenu';
+import { PrintHandoutButton } from '@/components/PrintHandoutButton';
 import { SaveButton } from '@/components/SaveButton';
 import { PassageContextDrawer } from '@/components/PassageContextDrawer';
 import { useComparisonStore } from '@/store';
 import { weighToMarkdown } from '@/lib/share-export';
+import {
+  DEFAULT_MIXED_THRESHOLD,
+  DEFAULT_QUALIFY_WEIGHT,
+  recomputeWeighSensitivity,
+} from '@/lib/weigh-sensitivity';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
 const STANCE_KEY: Record<string, string> = {
@@ -299,11 +305,33 @@ function FigureBreakdownCard({ figure }: { figure: WeighFigureBreakdown }) {
   );
 }
 
-function ScoreBreakdownPanel({ scoring }: { scoring: WeighScoringBreakdown }) {
+function ScoreBreakdownPanel({
+  scoring,
+  result,
+}: {
+  scoring: WeighScoringBreakdown;
+  result: WeighResponse;
+}) {
   const t = useTranslations('weigh');
   const [open, setOpen] = useState(false);
+  const [mixedThreshold, setMixedThreshold] = useState(scoring.mixedThreshold || DEFAULT_MIXED_THRESHOLD);
+  const [qualifyWeight, setQualifyWeight] = useState(DEFAULT_QUALIFY_WEIGHT);
+
   const totalWeight = scoring.supportTotal + scoring.contradictTotal + scoring.qualifyTotal + scoring.mentionTotal;
   const pct = (v: number) => (totalWeight > 0 ? Math.round((v / totalWeight) * 100) : 0);
+
+  const sensitivity = useMemo(
+    () =>
+      recomputeWeighSensitivity(result.inputKind, result.traditions, result.overall, {
+        mixedThreshold,
+        qualifyWeight,
+      }),
+    [result.inputKind, result.traditions, result.overall, mixedThreshold, qualifyWeight]
+  );
+
+  const isModified =
+    Math.abs(mixedThreshold - DEFAULT_MIXED_THRESHOLD) > 0.001 ||
+    Math.abs(qualifyWeight - DEFAULT_QUALIFY_WEIGHT) > 0.001;
 
   return (
     <div className="mt-3 border-t border-line-soft pt-3">
@@ -391,6 +419,81 @@ function ScoreBreakdownPanel({ scoring }: { scoring: WeighScoringBreakdown }) {
               ? t('calcFormulaDerived')
               : t('calcFormulaJev', { threshold: scoring.mixedThreshold.toFixed(2) })}
           </p>
+
+          {/* Interactive classroom sensitivity simulator (client-side what-if math) */}
+          <div className="no-print space-y-2.5 border-t border-line-soft pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-fg">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-accent" aria-hidden />
+                {t('simTitle')}
+              </span>
+              {isModified ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMixedThreshold(DEFAULT_MIXED_THRESHOLD);
+                    setQualifyWeight(DEFAULT_QUALIFY_WEIGHT);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden />
+                  {t('simReset')}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-fg-muted">
+                  <span>{t('simThresholdLabel')}</span>
+                  <span className="font-mono tabular-nums text-fg">{mixedThreshold.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={0.6}
+                  step={0.05}
+                  value={mixedThreshold}
+                  onChange={(e) => setMixedThreshold(Number(e.target.value))}
+                  className="w-full accent-accent"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-fg-muted">
+                  <span>{t('simQualifyLabel')}</span>
+                  <span className="font-mono tabular-nums text-fg">{qualifyWeight.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.5}
+                  step={0.05}
+                  value={qualifyWeight}
+                  onChange={(e) => setQualifyWeight(Number(e.target.value))}
+                  className="w-full accent-accent"
+                />
+              </label>
+            </div>
+
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-soft bg-panel/60 px-3 py-2 text-[11px]"
+            >
+              <span className="text-fg-muted">
+                {t('simSimulatedVerdict')}{' '}
+                <strong className="font-semibold text-fg">
+                  {t(OVERALL_KEY[sensitivity.simulatedOverall] ?? 'overallUnknown')}
+                </strong>
+              </span>
+              <span className="font-mono tabular-nums text-fg-faint">
+                {sensitivity.changedFromOfficial
+                  ? t('simChangedNote', { official: t(OVERALL_KEY[result.overall] ?? 'overallUnknown') })
+                  : t('simUnchangedNote')}
+              </span>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>
@@ -536,7 +639,8 @@ function WeighInner() {
         description={t('intro')}
         action={
           result && shareUrl ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="no-print flex flex-wrap items-center gap-2">
+              <PrintHandoutButton />
               <button type="button" onClick={() => void copyMarkdown()} className="btn btn-secondary">
                 {copiedMd ? <Check className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
                 {copiedMd ? t('copiedMarkdown') : t('markdown')}
@@ -756,7 +860,7 @@ function WeighInner() {
               ))}
             </div>
 
-            {result.scoring ? <ScoreBreakdownPanel scoring={result.scoring} /> : null}
+            {result.scoring ? <ScoreBreakdownPanel scoring={result.scoring} result={result} /> : null}
           </section>
 
           {result.figureBreakdown ? <FigureBreakdownCard figure={result.figureBreakdown} /> : null}

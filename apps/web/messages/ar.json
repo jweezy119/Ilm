@@ -107,6 +107,7 @@
     "crossLingualTerm": "{count} إضافية"
   },
   "common": {
+    "printHandout": "طباعة ورقة عمل",
     "loading": "جارٍ التحميل…",
     "error": "حدث خطأ ما.",
     "retry": "أعد المحاولة",
@@ -884,7 +885,14 @@
     "calcFormulaDerived": "القاعدة: القوة = المصطلحات المتطابقة / إجمالي المصطلحات (مشتق). الوضع الحتمي لا يدّعي المعارضة.",
     "calcChoice": "تصنيف {pct}",
     "calcGate": "بوابة {pct}",
-    "calcTerms": "تطابق {matched}/{total} كلمات"
+    "calcTerms": "تطابق {matched}/{total} كلمات",
+    "simTitle": "مستكشف حساسية الأوزان للفصل (محاكاة محلية)",
+    "simReset": "إعادة الضبط",
+    "simThresholdLabel": "عتبة الحكم المختلط",
+    "simQualifyLabel": "وزن الآيات المقيِّدة",
+    "simSimulatedVerdict": "الحكم المحاكى:",
+    "simChangedNote": "يختلف عن الرسمي ({official})",
+    "simUnchangedNote": "يطابق الحكم الرسمي"
   },
   "sharedStudy": {
     "title": "مجموعة دراسة مشتركة",

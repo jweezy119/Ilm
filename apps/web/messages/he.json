@@ -107,6 +107,7 @@
     "crossLingualTerm": "עוד {count}"
   },
   "common": {
+    "printHandout": "הדפס דף עבודה",
     "loading": "טוען…",
     "error": "משהו השתבש.",
     "retry": "לנסות שוב",
@@ -884,7 +885,14 @@
     "calcFormulaDerived": "כלל: עוצמה = מונחים תואמים / סך המונחים (נגזר). מצב דטרמיניסטי אינו קובע סתירה.",
     "calcChoice": "סיווג {pct}",
     "calcGate": "שער {pct}",
-    "calcTerms": "התאמה {matched}/{total} מונחים"
+    "calcTerms": "התאמה {matched}/{total} מונחים",
+    "simTitle": "סימולטור רגישות לכיתה (חישוב מקומי)",
+    "simReset": "איפוס ברירת מחדל",
+    "simThresholdLabel": "סף פסיקה מעורבת",
+    "simQualifyLabel": "משקל לקטעים מסייגים",
+    "simSimulatedVerdict": "פסיקה מדומה:",
+    "simChangedNote": "שונה מהרשמי ({official})",
+    "simUnchangedNote": "תואם לפסיקה הרשמית"
   },
   "sharedStudy": {
     "title": "ערכת לימוד משותפת",
