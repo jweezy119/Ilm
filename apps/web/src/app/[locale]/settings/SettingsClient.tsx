@@ -6,6 +6,7 @@ import type { RecommendationWeights } from '@ilm/shared';
 import { DEFAULT_WEIGHTS } from '@ilm/shared/constants';
 import { api, ApiError, clearApiReadCache, type Health, type CorpusStats } from '@/lib/api';
 import { clearLocalCache, getLocalCacheStats } from '@/lib/local-cache';
+import { getLocalIndexOptIn, setLocalIndexOptIn } from '@/lib/local-sqlite';
 import { Page, PageHeader } from '@/components/Shell';
 import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
@@ -40,10 +41,12 @@ export default function SettingsPage() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [localCacheCount, setLocalCacheCount] = useState<number | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
+  const [localIndexOptIn, setLocalIndexOptInState] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
     void getLocalCacheStats().then((s) => setLocalCacheCount(s.entries));
+    setLocalIndexOptInState(getLocalIndexOptIn());
   }, []);
   const [error, setError] = useState<string | null>(null);
 
@@ -250,6 +253,28 @@ export default function SettingsPage() {
             className="btn btn-secondary text-xs"
           >
             {ts('localCacheClear')}
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-medium">
+              <Cpu className="h-4 w-4 text-accent" aria-hidden />
+              {ts('localIndexTitle')}
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-fg-muted">{ts('localIndexBody')}</p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={localIndexOptIn}
+            onClick={() => {
+              const next = !localIndexOptIn;
+              setLocalIndexOptIn(next);
+              setLocalIndexOptInState(next);
+            }}
+            className={localIndexOptIn ? 'btn btn-primary text-xs' : 'btn btn-secondary text-xs'}
+          >
+            {localIndexOptIn ? ts('localIndexDisable') : ts('localIndexEnable')}
           </button>
         </div>
       </section>
