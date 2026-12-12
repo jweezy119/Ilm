@@ -106,7 +106,9 @@ describe('PR (d) Dedicated OPFS Worker & Local Search Index', () => {
 
   it('falls back to network on worker throw, terminates wedged worker, and exposes localized unavailable copy', async () => {
     const mock = makeMockWorker((msg) => {
-      if (msg.type === 'init') return { id: msg.id, ok: true, type: 'init', count: 100, fromOpfs: true };
+      if (msg.type === 'init') {
+        return { id: msg.id, ok: true, type: 'init', count: 100, fromOpfs: true, vectorReady: true, vectorBytes: 12816 };
+      }
       return 'THROW_ERROR';
     });
 
@@ -134,7 +136,7 @@ describe('PR (d) Dedicated OPFS Worker & Local Search Index', () => {
     const mock = makeMockWorker((msg) => {
       if (msg.type === 'init') {
         expect(persist).not.toHaveBeenCalled(); // Must NOT persist during init
-        return { id: msg.id, ok: true, type: 'init', count: 2, fromOpfs: false };
+        return { id: msg.id, ok: true, type: 'init', count: 2, fromOpfs: false, vectorReady: true, vectorBytes: 272 };
       }
       if (msg.type === 'search') {
         return {
@@ -143,6 +145,7 @@ describe('PR (d) Dedicated OPFS Worker & Local Search Index', () => {
           type: 'search',
           total: 1,
           tookMs: 2,
+          vectorReranked: true,
           hits: [
             {
               passageKey: 'tao:tao-te-ching:56:1',
@@ -190,10 +193,14 @@ describe('PR (d) Dedicated OPFS Worker & Local Search Index', () => {
     const localSqliteCode = stripComments(readFileSync(join(WEB_ROOT, 'src/lib/local-sqlite.ts'), 'utf8'));
     const workerCode = stripComments(readFileSync(join(WEB_ROOT, 'src/workers/local-index.worker.ts'), 'utf8'));
     const nextConfigCode = stripComments(readFileSync(join(WEB_ROOT, 'next.config.js'), 'utf8'));
+    const searchClientCode = stripComments(readFileSync(join(WEB_ROOT, 'src/app/[locale]/SearchClient.tsx'), 'utf8'));
 
     expect(localSqliteCode).not.toContain('ilm-corpus-v1');
     expect(workerCode).not.toContain('ilm-corpus-v1');
     expect(workerCode).not.toContain('SharedArrayBuffer');
     expect(nextConfigCode).not.toContain('Cross-Origin-Embedder-Policy');
+    // SearchClient must lazy-import local-sqlite so 0 bytes land on first paint.
+    expect(searchClientCode).toContain("import('@/lib/local-sqlite')");
+    expect(searchClientCode).not.toMatch(/^import\s+.*from\s+['"]@\/lib\/local-sqlite['"]/m);
   });
 });
