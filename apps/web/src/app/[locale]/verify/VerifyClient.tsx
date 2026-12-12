@@ -25,6 +25,7 @@ import type {
   TextId,
 } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
+import { PrintHandoutButton } from '@/components/PrintHandoutButton';
 import { AuditResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
 import { formatCount, formatPercent } from '@/lib/format';
@@ -411,18 +412,21 @@ export default function VerifyClient() {
             </div>
 
             {report.items.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => void copyMarkdown()}
-                className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
-              >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" aria-hidden />
-                )}
-                {copied ? t('copiedMarkdown') : t('copyMarkdown')}
-              </button>
+              <div className="no-print flex flex-wrap items-center gap-2">
+                <PrintHandoutButton className="btn btn-secondary inline-flex items-center gap-1.5 text-xs print:hidden" />
+                <button
+                  type="button"
+                  onClick={() => void copyMarkdown()}
+                  className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-status-ok-fg" aria-hidden />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                  {copied ? t('copiedMarkdown') : t('copyMarkdown')}
+                </button>
+              </div>
             ) : null}
           </div>
 

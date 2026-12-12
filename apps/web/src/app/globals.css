@@ -601,3 +601,37 @@ mark {
     scroll-behavior: auto !important;
   }
 }
+
+/* Classroom handout print mode: crisp ink on white, no nav chrome, unbroken cards */
+@media print {
+  :root,
+  .dark {
+    --bg: 255 255 255;
+    --panel: 250 250 250;
+    --raised: 255 255 255;
+    --fg: 17 17 17;
+    --fg-muted: 55 55 55;
+    --fg-faint: 90 90 90;
+    --line: 200 200 200;
+    --line-soft: 225 225 225;
+  }
+
+  nav,
+  aside,
+  footer,
+  .no-print,
+  #ilm-mobile-drawer {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  section,
+  article,
+  li {
+    break-inside: avoid;
+  }
+}
