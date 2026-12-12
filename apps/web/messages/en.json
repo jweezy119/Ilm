@@ -744,7 +744,24 @@
     "title": "You are offline",
     "description": "Ilm will not show you a cached answer to a question you just asked.",
     "emptyTitle": "No connection",
-    "emptyBody": "Search and passages need the network, because a text or a score saved earlier may no longer be current. Reconnect and try again — the pages you had open will pick up where they left off."
+    "emptyBody": "Search and passages need the network, because a text or a score saved earlier may no longer be current. Reconnect and try again — the pages you had open will pick up where they left off.",
+    "statusOnline": "Back online — live search and verification are ready.",
+    "statusOffline": "Offline mode — only locally cached primary-source passages and installed local indexes are available.",
+    "reloadNow": "Reload",
+    "scopeTitle": "Available on this device",
+    "scopeScanning": "Checking local device cache…",
+    "cachedPassagesCount": "{count} cached passages",
+    "cachedChaptersCount": "{count} cached chapters",
+    "compactInstalled": "Compact canon installed (OPFS)",
+    "compactNotInstalled": "Compact canon not installed",
+    "compactScopeNames": "Searchable offline right now: {texts}",
+    "localSearchPlaceholder": "Search local compact canon offline…",
+    "localSearchButton": "Search locally",
+    "localSearchCount": "{count} local primary-source matches in {ms} ms (derived)",
+    "compactHint": "To search ~12,200 passages offline with zero network calls, enable Local Compact-Canon Index while online.",
+    "openSettings": "Open Settings",
+    "cachedPassagesHeading": "Cached passages ready to read",
+    "filterCachedPlaceholder": "Filter cached passages…"
   },
   "install": {
     "title": "Keep Ilm on this device",
@@ -1034,7 +1051,9 @@
     "verdictMismatch": "Quote mismatch",
     "verdictCitationOnly": "Citation verified",
     "verdictNotFound": "Not found",
-    "loadingAria": "Auditing scripture citations…"
+    "loadingAria": "Auditing scripture citations…",
+    "offlineBanner": "You are offline — primary-source citation auditing requires a live database connection.",
+    "openOfflineScope": "View local offline scope"
   },
   "savant": {
     "title": "Whole-Canon Deep Read",
@@ -1084,6 +1103,10 @@
     "outputTokens": "{count} output tokens",
     "modelLabel": "Model",
     "coolingDownBanner": "Savant cooling down — deterministic search active; results below remain primary-source verified.",
+    "fallbackBudgetBanner": "Savant daily budget cap reached — deterministic search active; results below remain primary-source verified.",
+    "fallbackRateLimitBanner": "Savant rate-limited — deterministic search active; results below remain primary-source verified.",
+    "offlineBanner": "You are offline — whole-canon Savant reads require a network connection.",
+    "openOfflineScope": "Search local offline scope",
     "whyVerified": "Why this is verified",
     "hideVerified": "Hide verification",
     "verifiedSourceNote": "Canonical passage key verified directly against Ilm’s Postgres corpus — zero generated commentary.",

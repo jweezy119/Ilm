@@ -16,6 +16,7 @@ import {
   Loader2,
   ShieldCheck,
   Sparkles,
+  WifiOff,
   Zap,
 } from 'lucide-react';
 import type {
@@ -29,6 +30,8 @@ import { Page, PageHeader } from '@/components/Shell';
 import { SavantResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
 import { formatCostUsd, formatCount, formatPercent } from '@/lib/format';
+import { classifySavantFallback } from '@/lib/offline-scope';
+import { useOnlineStatus } from '@/lib/use-online-status';
 import { cn, getLanguageDirection, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
 
 interface ScopeOption {
@@ -237,6 +240,7 @@ function FindingCard({ finding, locale }: { finding: SavantFinding; locale: stri
 export default function SavantClient() {
   const t = useTranslations('savant');
   const locale = useLocale();
+  const online = useOnlineStatus();
   const telemetryDetailsId = useId();
   const [scope, setScope] = useState<SavantScopeId>(PRESETS[0].scope);
   const [query, setQuery] = useState(PRESETS[0].query);
@@ -424,6 +428,23 @@ export default function SavantClient() {
         </div>
       </section>
 
+      {/* Intentional offline notice: assertive alert when browser is offline */}
+      {!online ? (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs text-status-warn-fg"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+            {t('offlineBanner')}
+          </span>
+          <Link href="/offline" className="font-semibold underline underline-offset-2">
+            {t('openOfflineScope')}
+          </Link>
+        </div>
+      ) : null}
+
       {/* Assertive live region reserved strictly for API errors / rate limits */}
       {error ? (
         <div
@@ -440,22 +461,31 @@ export default function SavantClient() {
 
       {!loading && report ? (
         <section className="space-y-4">
-          {/* Honest fallback banner: assertive alert when Savant cools down or hits budget */}
-          {report.source === 'derived' ? (
-            <div
-              role="alert"
-              aria-live="assertive"
-              className="flex items-start gap-2.5 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs text-status-warn-fg"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <div className="space-y-0.5">
-                <p className="font-medium">{t('coolingDownBanner')}</p>
-                {report.fallbackReason ? (
-                  <p className="opacity-90">{report.fallbackReason}</p>
-                ) : null}
+          {/* Honest fallback banner: assertive alert distinguishing budget cap, rate limit, or cooldown */}
+          {report.source === 'derived' ? (() => {
+            const kind = classifySavantFallback(report.fallbackReason);
+            const headline =
+              kind === 'budget'
+                ? t('fallbackBudgetBanner')
+                : kind === 'rate_limit'
+                  ? t('fallbackRateLimitBanner')
+                  : t('coolingDownBanner');
+            return (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="flex items-start gap-2.5 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs text-status-warn-fg"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <div className="space-y-0.5">
+                  <p className="font-medium">{headline}</p>
+                  {report.fallbackReason ? (
+                    <p className="opacity-90">{report.fallbackReason}</p>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
+            );
+          })() : null}
 
           {/* Compact Telemetry Strip with Progressive Disclosure */}
           <div className="rounded-2xl border border-line bg-raised p-4">
