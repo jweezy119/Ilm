@@ -13,9 +13,9 @@ import { join } from 'node:path';
 const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8');
 
 const PAGES = [
-  'src/app/[locale]/page.tsx',
+  'src/app/[locale]/SearchClient.tsx',
   'src/app/[locale]/explore/page.tsx',
-  'src/app/[locale]/settings/page.tsx',
+  'src/app/[locale]/settings/SettingsClient.tsx',
   'src/app/[locale]/contact/page.tsx',
   'src/app/[locale]/support/page.tsx',
   'src/app/[locale]/privacy/page.tsx',
@@ -32,12 +32,12 @@ describe('reader-facing copy', () => {
   });
 
   it('explains an unconfigured model honestly instead of asking the reader to fix it', () => {
-    const settings = read('src/app/[locale]/settings/page.tsx');
+    const settings = read('src/app/[locale]/settings/SettingsClient.tsx');
     expect(settings).toContain('labelled with the source that produced it');
   });
 
   it('keeps the pinned composer clear of the comparison tray', () => {
-    const search = read('src/app/[locale]/page.tsx');
+    const search = read('src/app/[locale]/SearchClient.tsx');
     expect(search).toContain("passageKeys.length > 0 && podcastSegments.length > 0");
   });
 

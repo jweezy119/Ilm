@@ -13,7 +13,7 @@ import { join } from 'node:path';
  */
 const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8');
 
-const search = read('src/app/[locale]/page.tsx');
+const search = read('src/app/[locale]/SearchClient.tsx');
 const reader = read('src/app/[locale]/read/page.tsx');
 
 describe('mobile performance', () => {
@@ -60,7 +60,7 @@ describe('mobile performance', () => {
   });
 
   it('does not run diagnostics before a reader asks for them', () => {
-    const settings = read('src/app/[locale]/settings/page.tsx');
+    const settings = read('src/app/[locale]/settings/SettingsClient.tsx');
     expect(settings).toContain('if (!diagnosticsOpen) return');
     expect(settings).toContain('<details className="group mt-6"');
     expect(settings).toContain("ts('diagnosticsTitle')");

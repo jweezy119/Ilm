@@ -3,11 +3,13 @@ import { persist } from 'zustand/middleware';
 import {
   MAX_COMPARISON_PASSAGES,
   DEFAULT_WEIGHTS as SHARED_DEFAULT_WEIGHTS,
-  type JourneySummary,
-  type Passage,
-  type RecommendationWeights,
-  type SearchResponse,
-  type TextId,
+} from '@ilm/shared/constants';
+import type {
+  JourneySummary,
+  Passage,
+  RecommendationWeights,
+  SearchResponse,
+  TextId,
 } from '@ilm/shared';
 import { api } from '@/lib/api';
 

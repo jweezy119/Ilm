@@ -1,6 +1,7 @@
 /** Presentation helpers for text identity, direction, and passage references. */
 
-import { TEXT_METADATA, type Passage, type TextId } from '@ilm/shared';
+import { TEXT_METADATA } from '@ilm/shared/constants';
+import type { Passage, TextId } from '@ilm/shared';
 
 export const TEXT_IDS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'];
 

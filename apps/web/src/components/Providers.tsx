@@ -1,11 +1,20 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { ThemeProvider } from './ThemeProvider';
 import { PodcastProvider } from './PodcastContext';
-import { GlobalPodcastPlayer } from './GlobalPodcastPlayer';
-import { GlobalAiSidebar } from './GlobalAiSidebar';
-import { CompareTray } from './CompareTray';
 import { RouteProgressBar } from './RouteProgressBar';
+
+// Heavy floating islands — never needed on initial HTML paint, so hydrate lazily.
+const CompareTray = dynamic(() => import('./CompareTray').then((m) => m.CompareTray), { ssr: false });
+const GlobalPodcastPlayer = dynamic(
+  () => import('./GlobalPodcastPlayer').then((m) => m.GlobalPodcastPlayer),
+  { ssr: false }
+);
+const GlobalAiSidebar = dynamic(
+  () => import('./GlobalAiSidebar').then((m) => m.GlobalAiSidebar),
+  { ssr: false }
+);
 
 /**
  * Client boundary for the app shell.

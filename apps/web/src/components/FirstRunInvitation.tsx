@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ArrowLeft, ArrowRight, Search, Sparkles, X } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
-import { getShortcutLabel } from '@/lib/quick-jump';
+import { getShortcutLabel } from '@/lib/shortcut';
 
 const DISMISS_KEY = 'ilm-first-run-dismissed-v1';
 

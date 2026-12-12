@@ -17,7 +17,8 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { TRADITION_FAMILIES, type CrossExaminationResponse, type TextId, type TraditionFamily } from '@ilm/shared';
+import { TRADITION_FAMILIES } from '@ilm/shared/constants';
+import type { CrossExaminationResponse, TextId, TraditionFamily } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareCardButton } from '@/components/ShareCardButton';

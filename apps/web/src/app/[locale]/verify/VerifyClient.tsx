@@ -16,12 +16,12 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import {
-  diffQuoteTokens,
-  type CitationVerificationVerdict,
-  type TextAuditItem,
-  type TextAuditResult,
-  type TextId,
+import { diffQuoteTokens } from '@ilm/shared/constants';
+import type {
+  CitationVerificationVerdict,
+  TextAuditItem,
+  TextAuditResult,
+  TextId,
 } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { AuditResultSkeleton } from '@/components/Skeletons';

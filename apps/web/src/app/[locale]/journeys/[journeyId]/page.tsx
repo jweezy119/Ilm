@@ -22,11 +22,25 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { Page, PageHeader } from '@/components/Shell';
-import { JourneyGraphView } from '@/components/JourneyGraphView';
-import { JourneyWalkMode } from '@/components/JourneyWalkMode';
-import { JourneyPassageFinder } from '@/components/JourneyPassageFinder';
-import { JourneySharePanel } from '@/components/JourneySharePanel';
+
+const JourneyGraphView = dynamic(
+  () => import('@/components/JourneyGraphView').then((m) => m.JourneyGraphView),
+  { ssr: false }
+);
+const JourneyWalkMode = dynamic(
+  () => import('@/components/JourneyWalkMode').then((m) => m.JourneyWalkMode),
+  { ssr: false }
+);
+const JourneyPassageFinder = dynamic(
+  () => import('@/components/JourneyPassageFinder').then((m) => m.JourneyPassageFinder),
+  { ssr: false }
+);
+const JourneySharePanel = dynamic(
+  () => import('@/components/JourneySharePanel').then((m) => m.JourneySharePanel),
+  { ssr: false }
+);
 import { usePodcast, type SpeechSegment } from '@/components/PodcastContext';
 import { api, ApiError } from '@/lib/api';
 import { MAX_COMPARISON, useComparisonStore, useGamificationStore, useJourneysStore } from '@/store';

@@ -39,7 +39,7 @@ const FILES = [
   'src/app/[locale]/passage/[...key]/PassageClient.tsx',
   'src/app/[locale]/ask/AskClient.tsx',
   'src/app/[locale]/explore/page.tsx',
-  'src/app/[locale]/settings/page.tsx',
+  'src/app/[locale]/settings/SettingsClient.tsx',
   // The legal pages use getTranslations on the server; this guard only parses
   // client-side useTranslations bindings.
   // read/page.tsx used to be here with a `speechT` it never called, which made

@@ -91,7 +91,7 @@ describe('nothing points at nothing', () => {
         'src/app/[locale]/terms/page.tsx',
         'src/app/[locale]/contact/page.tsx',
         'src/app/[locale]/support/page.tsx',
-        'src/app/[locale]/settings/page.tsx',
+        'src/app/[locale]/settings/SettingsClient.tsx',
       ]) {
         const source = read(file);
 
@@ -121,7 +121,7 @@ describe('nothing points at nothing', () => {
     // They existed with nothing pointing at them. Play requires a public URL, which
     // they had, so the store listing would have passed while the app told nobody
     // anything — discoverability is not the same as availability.
-    const settings = read('src/app/[locale]/settings/page.tsx');
+    const settings = read('src/app/[locale]/settings/SettingsClient.tsx');
     for (const route of ['/privacy', '/terms', '/contact', '/support']) {
       expect(settings, `settings does not link to ${route}`).toContain(`href="${route}"`);
     }
