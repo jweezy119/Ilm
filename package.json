@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @ilm/shared && npm run build -w @ilm/api && npm run build -w @ilm/web",
+    "budget": "node scripts/check-bundle-budgets.mjs",
     "build:shared": "npm run build -w @ilm/shared",
     "build:api": "npm run build -w @ilm/api",
     "build:web": "npm run build -w @ilm/web",

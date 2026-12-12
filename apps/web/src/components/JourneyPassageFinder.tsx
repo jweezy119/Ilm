@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Bookmark, Check, Loader2, Plus, Search, X } from 'lucide-react';
-import { parseCitation, type LibraryEntry, type SearchResult, type TextId } from '@ilm/shared';
+import { parseCitation } from '@ilm/shared/constants';
+import type { LibraryEntry, SearchResult, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { TEXT_IDS, cn, getTextLabel, truncate } from '@/lib/utils';
 import { passageReference } from '@/lib/passage-ref';

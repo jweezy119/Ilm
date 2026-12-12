@@ -1,4 +1,5 @@
-import { parseCitation, type SavantScopeId } from '@ilm/shared';
+import { parseCitation } from '@ilm/shared/constants';
+import type { SavantScopeId } from '@ilm/shared';
 import { CURATED_WORLD_JOURNEYS } from './curated-journeys';
 
 export interface QuickJumpItem {
@@ -95,17 +96,7 @@ function foldArabic(input: string): string {
     .trim();
 }
 
-/**
- * Returns `⌘K` on macOS/iOS and `Ctrl+K` on Windows/Linux.
- */
-export function getShortcutLabel(platformOrUa?: string): '⌘K' | 'Ctrl+K' {
-  const probe =
-    platformOrUa ??
-    (typeof navigator !== 'undefined'
-      ? `${(navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? ''} ${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`
-      : '');
-  return /\b(?:mac|macintosh|macintel|iphone|ipad|ipod|darwin)\b/i.test(probe) ? '⌘K' : 'Ctrl+K';
-}
+export { getShortcutLabel } from './shortcut';
 
 export interface ResolvedQuickCitation {
   passageKey: string | null;

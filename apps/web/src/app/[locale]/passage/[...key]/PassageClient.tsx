@@ -1,28 +1,51 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { FigureNotice, RelatedPanel } from '@/components/RelatedPanel';
 import { SaveButton } from '@/components/SaveButton';
-import { AddToJourney } from '@/components/AddToJourney';
 import { CopyCitation } from '@/components/CopyCitation';
-import { ShareCardButton } from '@/components/ShareCardButton';
-import { ExportMenu } from '@/components/ExportMenu';
+
+const FigureNotice = dynamic(
+  () => import('@/components/RelatedPanel').then((m) => m.FigureNotice),
+  { ssr: false }
+);
+const RelatedPanel = dynamic(
+  () => import('@/components/RelatedPanel').then((m) => m.RelatedPanel),
+  { ssr: false }
+);
+const ResearchToolsBar = dynamic(
+  () => import('@/components/ResearchToolsBar').then((m) => m.ResearchToolsBar),
+  { ssr: false }
+);
+const AddToJourney = dynamic(
+  () => import('@/components/AddToJourney').then((m) => m.AddToJourney),
+  { ssr: false }
+);
+const ShareCardButton = dynamic(
+  () => import('@/components/ShareCardButton').then((m) => m.ShareCardButton),
+  { ssr: false }
+);
+const ExportMenu = dynamic(
+  () => import('@/components/ExportMenu').then((m) => m.ExportMenu),
+  { ssr: false }
+);
 import { useParams } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, ArrowRight, Compass, Loader2, Pause, Play, Scale, Sparkles } from 'lucide-react';
 import type { CrossRef, Passage } from '@ilm/shared';
 import { api, ApiError, type RecommendationExplanation } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { LookupableText, LEXICON_LANGUAGES } from '@/components/LexiconPanel';
-import { GlossableText } from '@/components/GlossableText';
+const GlossableText = dynamic(
+  () => import('@/components/GlossableText').then((m) => m.GlossableText),
+  { ssr: false }
+);
 import { usePodcast } from '@/components/PodcastContext';
 import { verseLabel } from '@/lib/reciters';
-import { GLOSSARY_TEXTS } from '@/lib/glossary';
 import { SourceBadge, SOURCE_SENTENCE } from '@/components/SourceBadge';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { TranslationSwitcher, useTranslationChoice } from '@/components/TranslationSwitcher';
-import { ResearchToolsBar } from '@/components/ResearchToolsBar';
 import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
 import { useSettingsStore } from '@/store';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, truncate, TEXT_STYLES } from '@/lib/utils';
@@ -234,7 +257,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
                   original text above is tappable for Hebrew and Aramaic words. The
                   two are separate sources: one is a bundled curated glossary, the
                   other the published Sefaria dictionaries. */}
-              {GLOSSARY_TEXTS.has(passage.textId) ? (
+              {passage.textId === 'quran' ? (
                 <>
                   <GlossableText
                     text={translation.active.text}

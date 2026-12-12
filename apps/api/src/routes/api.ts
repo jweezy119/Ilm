@@ -526,9 +526,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get('/api/lexicon', async (request: FastifyRequest<{ Querystring: { word?: string } }>) => {
+  app.get('/api/lexicon', async (request: FastifyRequest<{ Querystring: { word?: string } }>, reply: FastifyReply) => {
     const word = (request.query.word ?? '').trim();
     if (!word) throw new HttpError(400, 'VALIDATION_ERROR', 'A word is required');
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
     // Bounded so a long sentence cannot be sent as one lookup.
     if (word.length > 64) throw new HttpError(400, 'VALIDATION_ERROR', 'That is too long to be a single word');
     return ok(await lookupWord(word));
@@ -600,6 +601,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       return fail(reply, 400, 'INVALID_KEY', 'Passage keys look like textId:book:chapter:verse, e.g. quran:2:1:255');
     }
       const passage = await getPassageByKey(key);
+      if (passage) {
+        reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+      }
       if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with key ${key}`);
       return ok({ ...passage, crossReferences: await crossReferencesFor(request, passage.id, request.query.refresh === '1') });
     }
@@ -1381,7 +1385,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
    * coverage and nothing else, so the scan is now asked for explicitly and
    * memoised for anyone who does.
    */
-  app.get('/api/texts', async (request: FastifyRequest<{ Querystring: { include?: string } }>) => {
+  app.get('/api/texts', async (request: FastifyRequest<{ Querystring: { include?: string } }>, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
     const stats = await getCorpusStats();
     const passages = stats.totals.passages;
     const coverage = await coverageCache(passages);

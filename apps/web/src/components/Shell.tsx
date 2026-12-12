@@ -24,11 +24,16 @@ import {
 } from 'lucide-react';
 import { routing, LOCALE_NAMES } from '@/i18n/routing';
 import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from './ThemeProvider';
-import { QuickJumpModal } from './QuickJumpModal';
-import { getShortcutLabel } from '@/lib/quick-jump';
+import { getShortcutLabel } from '@/lib/shortcut';
 import { useUiStore, useComparisonStore, useSearchStore } from '@/store';
+
+const QuickJumpModal = dynamic(
+  () => import('./QuickJumpModal').then((m) => m.QuickJumpModal),
+  { ssr: false }
+);
 
 /**
  * Nav items carry a message key, not a label.
@@ -723,7 +728,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </nav>
       </div>
-      <QuickJumpModal open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} />
+      {quickJumpOpen ? (
+        <QuickJumpModal open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} />
+      ) : null}
     </div>
   );
 }

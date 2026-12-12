@@ -10,7 +10,8 @@
  * and imported in one click by any recipient.
  */
 
-import { JOURNEY_LIMITS, PassageKeySchema, type JourneyGraph } from '@ilm/shared';
+import { isValidPassageKey, JOURNEY_LIMITS } from '@ilm/shared/constants';
+import type { JourneyGraph } from '@ilm/shared';
 import { getTextLabel } from '@/lib/utils';
 import { passageReference } from '@/lib/passage-ref';
 
@@ -60,7 +61,7 @@ export function encodeJourneyShare(
   options: { includeNotes?: boolean } = {}
 ): string {
   const cleanKeys = [...new Set(input.keys)]
-    .filter((k) => PassageKeySchema.safeParse(k).success)
+    .filter((k) => isValidPassageKey(k))
     .slice(0, JOURNEY_LIMITS.maxNodes);
 
   const wire: CompactWirePayload = {
@@ -98,10 +99,9 @@ export function decodeJourneyShare(token: string | null | undefined): SharedJour
     const seen = new Set<string>();
     for (const raw of parsed.k) {
       if (typeof raw !== 'string') continue;
-      const check = PassageKeySchema.safeParse(raw);
-      if (!check.success || seen.has(check.data)) continue;
-      seen.add(check.data);
-      keys.push(check.data);
+      if (!isValidPassageKey(raw) || seen.has(raw)) continue;
+      seen.add(raw);
+      keys.push(raw);
       if (keys.length >= JOURNEY_LIMITS.maxNodes) break;
     }
     if (keys.length === 0) return null;

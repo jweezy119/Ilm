@@ -87,7 +87,7 @@ describe('installability', () => {
     expect(manifest).toContain("action: '/en'");
     expect(manifest).toMatch(/method: 'GET'/);
     expect(manifest).toContain("params: { title: 'title', text: 'text', url: 'url' }");
-    expect(read('src/app/[locale]/page.tsx')).toContain("params.get('text')");
+    expect(read('src/app/[locale]/SearchClient.tsx')).toContain("params.get('text')");
   });
 
   it('registers a service worker that has a fetch handler', () => {
@@ -128,7 +128,7 @@ describe('installability', () => {
   it('serves a static offline notice and an install action', () => {
     expect(existsSync(join(root, 'src/app/[locale]/offline/page.tsx'))).toBe(true);
     expect(read('src/components/InstallApp.tsx')).toContain('beforeinstallprompt');
-    expect(read('src/app/[locale]/page.tsx')).toContain('<InstallApp />');
+    expect(read('src/app/[locale]/SearchClient.tsx')).toContain('<InstallApp />');
   });
 
   it('keeps the screen on while audio is playing', () => {

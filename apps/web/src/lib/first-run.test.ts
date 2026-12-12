@@ -14,14 +14,14 @@ const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8')
 
 describe('first-run entry', () => {
   it('keeps one primary input and hides the starting links behind a disclosure', () => {
-    const page = read('src/app/[locale]/page.tsx');
+    const page = read('src/app/[locale]/SearchClient.tsx');
     expect(page).toContain('<details className="group mt-8">');
     expect(page).toContain("{t('startHere')}");
     expect(page).toContain('ref={inputRef}');
   });
 
   it('focuses the same input from a desktop shortcut', () => {
-    const page = read('src/app/[locale]/page.tsx');
+    const page = read('src/app/[locale]/SearchClient.tsx');
     expect(page).toContain("event.key.toLowerCase() === 'k'");
     expect(page).toContain("inputRef.current?.focus()");
   });

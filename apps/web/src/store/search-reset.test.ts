@@ -48,7 +48,7 @@ describe('landing page & search reset guards', () => {
 
   it('clears search state from Shell home/new-search links and clean / URLs', () => {
     const shell = readFileSync(resolve(__dirname, '../components/Shell.tsx'), 'utf8');
-    const home = readFileSync(resolve(__dirname, '../app/[locale]/page.tsx'), 'utf8');
+    const home = readFileSync(resolve(__dirname, '../app/[locale]/SearchClient.tsx'), 'utf8');
 
     expect(shell).toContain('const clearSearch = useSearchStore((s) => s.clear);');
     expect(shell).toContain('clearSearch();');
