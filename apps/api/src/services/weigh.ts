@@ -19,14 +19,18 @@ import {
   CorpusVerdict,
   ScoreSource,
   WeighEvidence,
+  WeighEvidenceCalculation,
+  WeighFigureBreakdown,
   WeighInputKind,
   WeighOverall,
   WeighPassageStance,
   WeighResponse,
+  WeighScoringBreakdown,
   WeighTradition,
 } from '@ilm/shared';
 import { searchPassages } from './search';
 import { getPassagesByKeys } from './passage';
+import { getFigure } from './figures';
 import {
   askJev,
   clamp01,
@@ -43,6 +47,49 @@ const TEXT_IDS = TextIdSchema.options;
 const DEFAULT_TEXTS = 3;
 /** Three simultaneous corpus searches: enough speed, inside pgbouncer's pool. */
 const SEARCH_WORKERS = 3;
+export const WEIGH_MIXED_THRESHOLD = 0.3;
+
+const TRACKED_FIGURE_PATTERNS: ReadonlyArray<{
+  slug: string;
+  aliases: string[];
+  searchAliases: string[];
+}> = [
+  { slug: 'moses', aliases: ['moses', 'musa', 'moshe', 'موسى', 'משה', 'μωϋσῆς', 'μωυσης'], searchAliases: ['moses', 'musa', 'moshe'] },
+  { slug: 'abraham', aliases: ['abraham', 'ibrahim', 'avraham', 'إبراهيم', 'ابراهيم', 'אברהם'], searchAliases: ['abraham', 'ibrahim', 'avraham'] },
+  { slug: 'jesus', aliases: ['jesus', 'isa', 'yeshua', 'christ', 'عيسى', 'ישו', 'ἰησοῦς'], searchAliases: ['jesus', 'isa', 'christ'] },
+  { slug: 'mary', aliases: ['mary', 'maryam', 'miriam', 'مريم', 'מרים'], searchAliases: ['mary', 'maryam', 'miriam'] },
+  { slug: 'noah', aliases: ['noah', 'nuh', 'noach', 'نوح', 'נח'], searchAliases: ['noah', 'nuh'] },
+  { slug: 'adam', aliases: ['adam', 'آدم', 'אדם'], searchAliases: ['adam'] },
+  { slug: 'david', aliases: ['david', 'dawud', 'داود', 'דוד'], searchAliases: ['david', 'dawud'] },
+  { slug: 'joseph', aliases: ['joseph', 'yusuf', 'yosef', 'يوسف', 'יוסף'], searchAliases: ['joseph', 'yusuf'] },
+  { slug: 'solomon', aliases: ['solomon', 'sulayman', 'shlomo', 'سليمان', 'שלמה'], searchAliases: ['solomon', 'sulayman'] },
+  { slug: 'gabriel', aliases: ['gabriel', 'jibril', 'gavriel', 'جبريل', 'גבריאל'], searchAliases: ['gabriel', 'jibril'] },
+  { slug: 'enoch', aliases: ['enoch', 'idris', 'chanoch', 'إدريس', 'ادريس', 'חנוך'], searchAliases: ['enoch', 'idris'] },
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Word-boundary detection of any of the 11 canonical shared figures across
+ * English, Arabic, Hebrew, Greek, and common transliterations.
+ */
+export function detectFigureInInput(input: string): { slug: string; searchAliases: string[] } | null {
+  const lower = input.toLowerCase();
+  for (const fig of TRACKED_FIGURE_PATTERNS) {
+    for (const alias of fig.aliases) {
+      const isAscii = /^[a-z0-9]+$/i.test(alias);
+      const re = isAscii
+        ? new RegExp(`\\b${escapeRegex(alias)}\\b`, 'i')
+        : new RegExp(`(^|[\\s,.;:!?()/"'«»-])${escapeRegex(alias)}($|[\\s,.;:!?()/"'«»-])`, 'i');
+      if (re.test(lower)) {
+        return { slug: fig.slug, searchAliases: fig.searchAliases };
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * Stance options per input kind.
@@ -131,7 +178,8 @@ async function classifyInput(input: string): Promise<{ kind: WeighInputKind; sou
 async function retrieve(
   input: string,
   texts: TextId[],
-  perText: number
+  perText: number,
+  extraTerms: readonly string[] = []
 ): Promise<Partial<Record<TextId, Passage[]>>> {
   const out: Partial<Record<TextId, Passage[]>> = {};
   /*
@@ -146,7 +194,7 @@ async function retrieve(
   const themedTerms =
     expansion.theme && expansion.confidence >= 0.5 ? themeSearchTerms(expansion.theme).slice(0, 3) : [];
 
-  const terms = [...new Set([...themedTerms, ...significantTerms(input)])].slice(0, 6);
+  const terms = [...new Set([...extraTerms, ...themedTerms, ...significantTerms(input)])].slice(0, 8);
 
   if (terms.length > 0) {
     const queue = [...texts];
@@ -231,7 +279,12 @@ async function retrieve(
   return out;
 }
 
-function toEvidence(passage: Passage, scored: ScoredStance, source: ScoreSource): WeighEvidence {
+function toEvidence(
+  passage: Passage,
+  scored: ScoredStance,
+  source: ScoreSource,
+  calculation?: WeighEvidenceCalculation
+): WeighEvidence {
   return {
     passageKey: passage.passageKey,
     textId: passage.textId,
@@ -241,6 +294,7 @@ function toEvidence(passage: Passage, scored: ScoredStance, source: ScoreSource)
     stance: scored.stance,
     strength: scored.strength,
     source,
+    ...(calculation ? { calculation } : {}),
   };
 }
 
@@ -251,22 +305,84 @@ function countStances(evidence: WeighEvidence[]): Record<string, number> {
 }
 
 /** Deterministic stance from literal overlap only. Never claims contradiction. */
-function localStance(kind: WeighInputKind, input: string, passage: Passage): ScoredStance {
+function localStance(
+  kind: WeighInputKind,
+  input: string,
+  passage: Passage
+): ScoredStance & { matchedTerms: string[]; totalTerms: number } {
   const wanted = significantTerms(input);
-  if (wanted.size === 0) return { stance: 'unrelated', strength: 0 };
+  if (wanted.size === 0) return { stance: 'unrelated', strength: 0, matchedTerms: [], totalTerms: 0 };
 
   const present = significantTerms(passage.translation);
-  let shared = 0;
-  for (const term of wanted) if (present.has(term)) shared += 1;
-  if (shared === 0) return { stance: 'unrelated', strength: 0 };
+  const matchedTerms: string[] = [];
+  for (const term of wanted) if (present.has(term)) matchedTerms.push(term);
+  if (matchedTerms.length === 0) {
+    return { stance: 'unrelated', strength: 0, matchedTerms: [], totalTerms: wanted.size };
+  }
 
-  const strength = clamp01(shared / wanted.size);
+  const strength = clamp01(matchedTerms.length / wanted.size);
   // Literal overlap is evidence of addressing a topic, not of agreeing with a
   // claim. Supporting is the least it can honestly say; contradicting needs a
   // model that can read negation.
   const stance: WeighPassageStance =
     kind === 'statement' ? 'mentions' : kind === 'yes_no_question' ? 'mentions' : 'partial';
-  return { stance, strength };
+  return { stance, strength, matchedTerms, totalTerms: wanted.size };
+}
+
+/**
+ * Pure structured math summary mirroring `overallOf()` so readers and students
+ * can inspect the exact sums and thresholds behind every verdict.
+ */
+export function buildScoringBreakdown(
+  kind: WeighInputKind,
+  traditions: WeighTradition[],
+  source: ScoreSource
+): WeighScoringBreakdown {
+  let supportTotal = 0;
+  let contradictTotal = 0;
+  let qualifyTotal = 0;
+  let mentionTotal = 0;
+  let passagesExamined = 0;
+  let traditionsAddressed = 0;
+
+  for (const tradition of traditions) {
+    if (tradition.verdict === 'addressed' || tradition.verdict === 'partial') {
+      traditionsAddressed += 1;
+    }
+    passagesExamined += tradition.evidence.length;
+    for (const item of tradition.evidence) {
+      if (item.stance === 'supports' || item.stance === 'affirms' || item.stance === 'answers') {
+        supportTotal += item.strength;
+      } else if (item.stance === 'contradicts' || item.stance === 'denies') {
+        contradictTotal += item.strength;
+      } else if (item.stance === 'qualifies' || item.stance === 'partial') {
+        qualifyTotal += item.strength;
+      } else if (item.stance === 'mentions') {
+        mentionTotal += item.strength;
+      }
+    }
+  }
+
+  const round3 = (n: number) => Math.round(n * 1000) / 1000;
+  const isNeural = source === 'jev' || source === 'laya';
+  const formula =
+    !isNeural
+      ? 'literal_term_overlap'
+      : kind === 'statement'
+        ? 'support_vs_contradict_sum'
+        : 'corpus_addressed_gate';
+
+  return {
+    method: isNeural ? 'jev_choice_noul' : 'derived_lexical_overlap',
+    supportTotal: round3(supportTotal),
+    contradictTotal: round3(contradictTotal),
+    qualifyTotal: round3(qualifyTotal),
+    mentionTotal: round3(mentionTotal),
+    mixedThreshold: WEIGH_MIXED_THRESHOLD,
+    passagesExamined,
+    traditionsAddressed,
+    formula,
+  };
 }
 
 export function overallOf(kind: WeighInputKind, traditions: WeighTradition[]): WeighOverall {
@@ -291,7 +407,7 @@ export function overallOf(kind: WeighInputKind, traditions: WeighTradition[]): W
   if (support === 0 && contradict === 0) {
     return traditions.some((t) => t.verdict === 'unaddressed') ? 'unaddressed' : 'unknown';
   }
-  if (support > 0 && contradict > 0 && Math.min(support, contradict) > 0.3) return 'mixed';
+  if (support > 0 && contradict > 0 && Math.min(support, contradict) > WEIGH_MIXED_THRESHOLD) return 'mixed';
   if (contradict > support) return 'contradicted';
   return 'supported';
 }
@@ -339,8 +455,34 @@ export async function weighInput(input: {
     ).map((passage) => [passage.passageKey, passage])
   );
 
+  const detectedFigure = detectFigureInInput(statement);
+  const figurePromise: Promise<WeighFigureBreakdown | undefined> = detectedFigure
+    ? getFigure(detectedFigure.slug, 1)
+        .then((detail) =>
+          detail
+            ? {
+                slug: detail.slug,
+                name: detail.name,
+                totalMentions: detail.totalMentions,
+                corpora: detail.corpora.map((c) => ({
+                  textId: c.textId,
+                  mentions: c.mentions,
+                  unit: c.unit,
+                  forms: c.forms,
+                })),
+              }
+            : undefined
+        )
+        .catch(() => undefined)
+    : Promise.resolve(undefined);
+
   const freshTexts = texts.filter((textId) => !rememberedByText.has(textId));
-  const candidatesByText = await retrieve(statement, freshTexts, perText);
+  const candidatesByText = await retrieve(
+    statement,
+    freshTexts,
+    perText,
+    detectedFigure?.searchAliases ?? []
+  );
 
   // The gate question reads the same candidates whether they were just found
   // or remembered, so both are put in one place.
@@ -417,7 +559,18 @@ export async function weighInput(input: {
         .map((row) => {
           const passage = rememberedPassages.get(row.passageKey);
           if (!passage) return null;
-          return toEvidence(passage, { stance: row.stance as WeighPassageStance, strength: row.score }, row.source);
+          const overlap = localStance(kind, statement, passage);
+          return toEvidence(
+            passage,
+            { stance: row.stance as WeighPassageStance, strength: row.score },
+            row.source,
+            {
+              matchedTerms: overlap.matchedTerms,
+              totalTerms: overlap.totalTerms,
+              gateProbability: gate !== undefined ? clamp01(gate) : undefined,
+              rawChoiceProbability: row.source === 'jev' ? row.score : undefined,
+            }
+          );
         })
         .filter((item): item is WeighEvidence => Boolean(item));
       // No judge answered the gate: the stored strengths are the only evidence
@@ -427,15 +580,27 @@ export async function weighInput(input: {
       evidence = candidates
         .map((passage, i) => {
           const answer = judged!.answers[`s_${textId}_${i}`];
-          const scored = answer ? stanceFromChoice(answer) : localStance(kind, statement, passage);
-          return toEvidence(passage, scored, answer ? judged!.source : 'derived');
+          const overlap = localStance(kind, statement, passage);
+          const scored = answer ? stanceFromChoice(answer) : overlap;
+          return toEvidence(passage, scored, answer ? judged!.source : 'derived', {
+            matchedTerms: overlap.matchedTerms,
+            totalTerms: overlap.totalTerms,
+            gateProbability: gate !== undefined ? clamp01(gate) : undefined,
+            rawChoiceProbability: answer ? scored.strength : undefined,
+          });
         })
         .sort((a, b) => b.strength - a.strength);
     } else {
       // No judge: literal overlap can rank passages but cannot rule on a claim.
       // The verdict stays explicitly unjudged rather than reading silence as a no.
       evidence = candidates
-        .map((passage) => toEvidence(passage, localStance(kind, statement, passage), 'derived'))
+        .map((passage) => {
+          const overlap = localStance(kind, statement, passage);
+          return toEvidence(passage, overlap, 'derived', {
+            matchedTerms: overlap.matchedTerms,
+            totalTerms: overlap.totalTerms,
+          });
+        })
         .sort((a, b) => b.strength - a.strength);
       addressed = evidence.length > 0 ? Math.max(...evidence.map((e) => e.strength)) * 0.5 : 0;
       verdict = 'unknown';
@@ -463,6 +628,8 @@ export async function weighInput(input: {
 
   const overall = overallOf(kind, traditions);
   const source = overallSource(traditions);
+  const scoring = buildScoringBreakdown(kind, traditions, source);
+  const figureBreakdown = await figurePromise;
 
   // Remember only passages and calibrated numbers, plus the stance label, so a
   // repeat of the same input can be answered without another model request.
@@ -491,5 +658,7 @@ export async function weighInput(input: {
     traditions,
     source,
     tookMs: Date.now() - startedAt,
+    scoring,
+    ...(figureBreakdown ? { figureBreakdown } : {}),
   };
 }

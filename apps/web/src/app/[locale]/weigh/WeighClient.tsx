@@ -4,8 +4,15 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Check, FileText, Loader2, Scale, X } from 'lucide-react';
-import type { TextId, WeighEvidence, WeighResponse, WeighTradition } from '@ilm/shared';
+import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, FileText, Loader2, Scale, Users, X } from 'lucide-react';
+import type {
+  TextId,
+  WeighEvidence,
+  WeighFigureBreakdown,
+  WeighResponse,
+  WeighScoringBreakdown,
+  WeighTradition,
+} from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
@@ -64,12 +71,15 @@ const VERDICT_KEY: Record<string, string> = {
   unknown: 'verdictUnknown',
 };
 
-const STARTERS = [
-  'Forgiving others is required',
-  'Is fasting required?',
-  'The soul is eternal',
-  'What happens after death?',
-];
+type StarterCategory = 'figures' | 'claims' | 'questions';
+
+const STARTER_KEYS: Record<StarterCategory, string[]> = {
+  figures: ['presetMoses', 'presetAbraham', 'presetJesusMary'],
+  claims: ['presetForgiving', 'presetSoul', 'presetCharity', 'presetCreation'],
+  questions: ['presetFasting', 'presetAfterlife', 'presetInterest'],
+};
+
+const DEPTH_OPTIONS = [3, 5] as const;
 
 /** Matching stances first, then qualifying, then opposing. Unrelated is only counted. */
 const ORDER: Record<string, number> = {
@@ -164,6 +174,27 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
       <div className="h-1 overflow-hidden rounded-full bg-line-soft" aria-hidden>
         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(item.strength * 100)}%` }} />
       </div>
+      {item.calculation ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-fg-faint">
+          {typeof item.calculation.rawChoiceProbability === 'number' ? (
+            <span>{t('calcChoice', { pct: percent(item.calculation.rawChoiceProbability) })}</span>
+          ) : null}
+          {typeof item.calculation.gateProbability === 'number' ? (
+            <span>{t('calcGate', { pct: percent(item.calculation.gateProbability) })}</span>
+          ) : null}
+          {typeof item.calculation.totalTerms === 'number' && item.calculation.totalTerms > 0 ? (
+            <span>
+              {t('calcTerms', {
+                matched: item.calculation.matchedTerms?.length ?? 0,
+                total: item.calculation.totalTerms,
+              })}
+              {item.calculation.matchedTerms && item.calculation.matchedTerms.length > 0
+                ? ` (${item.calculation.matchedTerms.slice(0, 4).join(', ')})`
+                : ''}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       <p className="text-sm leading-relaxed text-fg">
         {item.translation.length > 260 ? `${item.translation.slice(0, 260)}…` : item.translation}
       </p>
@@ -213,6 +244,159 @@ function TraditionSection({ tradition }: { tradition: WeighTradition }) {
   );
 }
 
+function FigureBreakdownCard({ figure }: { figure: WeighFigureBreakdown }) {
+  const t = useTranslations('weigh');
+  return (
+    <section
+      aria-label={t('figureTitle', { name: figure.name })}
+      className="rounded-2xl border border-line bg-panel/60 p-4"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Users className="h-4 w-4 text-accent" aria-hidden />
+          <h2 className="text-sm font-semibold text-fg">{t('figureTitle', { name: figure.name })}</h2>
+          <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-fg-muted">
+            {t('figureTotal', { count: figure.totalMentions })}
+          </span>
+        </div>
+        <Link
+          href={`/figure/${encodeURIComponent(figure.slug)}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+        >
+          {t('figureViewFull')}
+          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden />
+        </Link>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {figure.corpora.map((corpus) => (
+          <div key={corpus.textId} className="rounded-xl border border-line bg-bg/80 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className={getTextChipClass(corpus.textId)}>{getTextLabel(corpus.textId)}</span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-fg">
+                {corpus.mentions}{' '}
+                <span className="font-sans text-[11px] font-normal text-fg-faint">
+                  {corpus.unit === 'surah' ? t('unitSurah') : t('unitVerse')}
+                </span>
+              </span>
+            </div>
+            {corpus.forms.length > 0 ? (
+              <p className="mt-2 flex flex-wrap gap-1 text-xs text-fg-muted" dir="auto">
+                {corpus.forms.slice(0, 4).map((form) => (
+                  <span
+                    key={form}
+                    className="rounded border border-line-soft bg-panel px-1.5 py-0.5 text-[11px] text-fg"
+                  >
+                    {form}
+                  </span>
+                ))}
+              </p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <p className="mt-2.5 text-[11px] text-fg-faint">{t('figureUnitNote')}</p>
+    </section>
+  );
+}
+
+function ScoreBreakdownPanel({ scoring }: { scoring: WeighScoringBreakdown }) {
+  const t = useTranslations('weigh');
+  const [open, setOpen] = useState(false);
+  const totalWeight = scoring.supportTotal + scoring.contradictTotal + scoring.qualifyTotal + scoring.mentionTotal;
+  const pct = (v: number) => (totalWeight > 0 ? Math.round((v / totalWeight) * 100) : 0);
+
+  return (
+    <div className="mt-3 border-t border-line-soft pt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-controls="weigh-scoring-breakdown"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+      >
+        <Calculator className="h-3.5 w-3.5" aria-hidden />
+        <span>{t('howCalculated')}</span>
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+
+      {open ? (
+        <div
+          id="weigh-scoring-breakdown"
+          className="mt-3 space-y-3 rounded-xl border border-line bg-bg/70 p-3.5 text-xs"
+        >
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-lg border border-line-soft bg-panel/60 p-2">
+              <div className="text-[11px] text-fg-faint">{t('calcSupportSum')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-status-ok">
+                {scoring.supportTotal.toFixed(2)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-line-soft bg-panel/60 p-2">
+              <div className="text-[11px] text-fg-faint">{t('calcContradictSum')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-status-danger">
+                {scoring.contradictTotal.toFixed(2)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-line-soft bg-panel/60 p-2">
+              <div className="text-[11px] text-fg-faint">{t('calcQualifySum')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-status-warn">
+                {scoring.qualifyTotal.toFixed(2)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-line-soft bg-panel/60 p-2">
+              <div className="text-[11px] text-fg-faint">{t('calcMentionSum')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums text-status-info">
+                {scoring.mentionTotal.toFixed(2)}
+              </div>
+            </div>
+          </div>
+
+          {totalWeight > 0 ? (
+            <div className="flex h-2 overflow-hidden rounded-full bg-line-soft" aria-hidden>
+              {scoring.supportTotal > 0 ? (
+                <div className="bg-status-ok" style={{ width: `${pct(scoring.supportTotal)}%` }} />
+              ) : null}
+              {scoring.qualifyTotal > 0 ? (
+                <div className="bg-status-warn" style={{ width: `${pct(scoring.qualifyTotal)}%` }} />
+              ) : null}
+              {scoring.mentionTotal > 0 ? (
+                <div className="bg-status-info" style={{ width: `${pct(scoring.mentionTotal)}%` }} />
+              ) : null}
+              {scoring.contradictTotal > 0 ? (
+                <div className="bg-status-danger" style={{ width: `${pct(scoring.contradictTotal)}%` }} />
+              ) : null}
+            </div>
+          ) : null}
+
+          <dl className="grid gap-1.5 text-[11px] text-fg-muted sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-fg-faint">{t('calcMethodLabel')}</dt>
+              <dd className="font-mono text-fg">
+                {scoring.method === 'jev_choice_noul' ? t('calcMethodJev') : t('calcMethodDerived')}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-fg-faint">{t('calcExaminedLabel')}</dt>
+              <dd className="font-mono tabular-nums text-fg">
+                {t('calcExaminedValue', {
+                  passages: scoring.passagesExamined,
+                  traditions: scoring.traditionsAddressed,
+                })}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="font-mono text-[11px] text-fg-faint">
+            {scoring.formula === 'literal_term_overlap'
+              ? t('calcFormulaDerived')
+              : t('calcFormulaJev', { threshold: scoring.mixedThreshold.toFixed(2) })}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function WeighInner() {
   const router = useRouter();
   const params = useSearchParams();
@@ -220,6 +404,7 @@ function WeighInner() {
   const t = useTranslations('weigh');
 
   const urlInput = (params.get('input') ?? '').trim();
+  const urlLimit = params.get('limit') === '5' ? 5 : 3;
   const urlTexts = useMemo(
     () =>
       (params.get('texts') ?? '')
@@ -232,13 +417,15 @@ function WeighInner() {
 
   const [input, setInput] = useState(urlInput);
   const [selected, setSelected] = useState<Set<TextId>>(new Set(urlTexts.length > 0 ? urlTexts : TEXT_IDS));
+  const [depth, setDepth] = useState<3 | 5>(urlLimit);
+  const [starterCategory, setStarterCategory] = useState<StarterCategory>('figures');
   const [result, setResult] = useState<WeighResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMd, setCopiedMd] = useState(false);
   const seqRef = useRef(0);
 
-  const run = useCallback(async (value: string, texts: TextId[]) => {
+  const run = useCallback(async (value: string, texts: TextId[], limit: 3 | 5) => {
     const trimmed = value.trim();
     if (trimmed.length < 2) return;
     const seq = ++seqRef.current;
@@ -248,7 +435,7 @@ function WeighInner() {
       const data = await api.weigh({
         input: trimmed,
         texts: texts.length === TEXT_IDS.length ? undefined : texts,
-        limit: 3,
+        limit,
       });
       if (seq === seqRef.current) setResult(data);
     } catch (caught) {
@@ -258,7 +445,7 @@ function WeighInner() {
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   /*
    * The URL is the state.
@@ -271,20 +458,22 @@ function WeighInner() {
     const texts = urlTexts.length > 0 ? urlTexts : TEXT_IDS;
     setInput(urlInput);
     setSelected(new Set(texts));
-    if (urlInput.length >= 2) void run(urlInput, texts);
+    setDepth(urlLimit);
+    if (urlInput.length >= 2) void run(urlInput, texts, urlLimit);
     else setResult(null);
     // urlTexts is derived from params; the joined key is its stable identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlInput, urlTextsKey, run]);
+  }, [urlInput, urlTextsKey, urlLimit, run]);
 
   const submit = useCallback(
-    (value: string, texts: TextId[]) => {
+    (value: string, texts: TextId[], nextLimit: 3 | 5 = depth) => {
       const trimmed = value.trim();
       if (trimmed.length < 2) return;
       const textsParam = texts.length === TEXT_IDS.length ? '' : `&texts=${[...texts].join(',')}`;
-      router.push(`/weigh?input=${encodeURIComponent(trimmed)}${textsParam}`, { scroll: false });
+      const limitParam = nextLimit === 5 ? '&limit=5' : '';
+      router.push(`/weigh?input=${encodeURIComponent(trimmed)}${textsParam}${limitParam}`, { scroll: false });
     },
-    [router]
+    [router, depth]
   );
 
   const clear = () => {
@@ -432,7 +621,29 @@ function WeighInner() {
             );
           })}
         </div>
-        <p className="mt-2 text-[11px] text-fg-faint">{t('traditionHint')}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-fg-faint">{t('traditionHint')}</p>
+          <div className="inline-flex items-center gap-1 rounded-full border border-line bg-bg p-0.5 text-[11px]">
+            <span className="px-2 text-fg-faint">{t('depthLabel')}</span>
+            {DEPTH_OPTIONS.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={depth === opt}
+                onClick={() => {
+                  setDepth(opt);
+                  if (result) submit(input, [...selected], opt);
+                }}
+                className={cn(
+                  'rounded-full px-2.5 py-0.5 font-medium transition-colors',
+                  depth === opt ? 'bg-accent text-accent-fg' : 'text-fg-muted hover:text-fg'
+                )}
+              >
+                {opt === 3 ? t('depthStandard') : t('depthDeep')}
+              </button>
+            ))}
+          </div>
+        </div>
       </fieldset>
 
       {error ? (
@@ -444,21 +655,45 @@ function WeighInner() {
 
       {!result && !loading ? (
         <section className="rounded-2xl border border-line bg-panel/40 p-6">
-          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-fg-faint">{t('starters')}</p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-fg-faint">{t('starters')}</p>
+            <div role="tablist" aria-label={t('starters')} className="inline-flex flex-wrap gap-1">
+              {(['figures', 'claims', 'questions'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={starterCategory === cat}
+                  onClick={() => setStarterCategory(cat)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                    starterCategory === cat
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-line bg-bg text-fg-muted hover:text-fg'
+                  )}
+                >
+                  {t(`cat_${cat}`)}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {STARTERS.map((starter) => (
-              <button
-                key={starter}
-                type="button"
-                onClick={() => {
-                  setInput(starter);
-                  submit(starter, [...selected]);
-                }}
-                className="rounded-full border border-line bg-bg px-3.5 py-1.5 text-sm text-fg transition-colors hover:border-accent/50 hover:bg-panel"
-              >
-                {starter}
-              </button>
-            ))}
+            {STARTER_KEYS[starterCategory].map((key) => {
+              const starter = t(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setInput(starter);
+                    submit(starter, [...selected]);
+                  }}
+                  className="rounded-full border border-line bg-bg px-3.5 py-1.5 text-start text-sm text-fg transition-colors hover:border-accent/50 hover:bg-panel"
+                >
+                  {starter}
+                </button>
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -520,7 +755,11 @@ function WeighInner() {
                 </span>
               ))}
             </div>
+
+            {result.scoring ? <ScoreBreakdownPanel scoring={result.scoring} /> : null}
           </section>
+
+          {result.figureBreakdown ? <FigureBreakdownCard figure={result.figureBreakdown} /> : null}
 
           {result.traditions.length === 0 ? (
             <p className="rounded-2xl border border-line bg-panel/40 p-6 text-sm text-fg-muted">{t('noMatchBody')}</p>

@@ -1284,6 +1284,14 @@ export const WeighOverallSchema = z.enum([
 ]);
 export type WeighOverall = z.infer<typeof WeighOverallSchema>;
 
+export const WeighEvidenceCalculationSchema = z.object({
+  matchedTerms: z.array(z.string()).optional(),
+  totalTerms: z.number().int().nonnegative().optional(),
+  gateProbability: z.number().min(0).max(1).optional(),
+  rawChoiceProbability: z.number().min(0).max(1).optional(),
+});
+export type WeighEvidenceCalculation = z.infer<typeof WeighEvidenceCalculationSchema>;
+
 export const WeighEvidenceSchema = z.object({
   passageKey: z.string(),
   textId: TextIdSchema,
@@ -1295,8 +1303,41 @@ export const WeighEvidenceSchema = z.object({
   /** 0-1: how strongly the stance holds, from the judge's own distribution. */
   strength: z.number().min(0).max(1),
   source: ScoreSourceSchema,
+  /** Transparent math inputs explaining how this passage's strength was computed. */
+  calculation: WeighEvidenceCalculationSchema.optional(),
 });
 export type WeighEvidence = z.infer<typeof WeighEvidenceSchema>;
+
+export const WeighScoringBreakdownSchema = z.object({
+  method: z.enum(['jev_choice_noul', 'derived_lexical_overlap']),
+  supportTotal: z.number().nonnegative(),
+  contradictTotal: z.number().nonnegative(),
+  qualifyTotal: z.number().nonnegative(),
+  mentionTotal: z.number().nonnegative(),
+  mixedThreshold: z.number().min(0).max(1),
+  passagesExamined: z.number().int().nonnegative(),
+  traditionsAddressed: z.number().int().nonnegative(),
+  formula: z.enum(['support_vs_contradict_sum', 'literal_term_overlap', 'corpus_addressed_gate']),
+});
+export type WeighScoringBreakdown = z.infer<typeof WeighScoringBreakdownSchema>;
+
+export const WeighFigureCorpusSchema = z.object({
+  textId: TextIdSchema,
+  mentions: z.number().int().nonnegative(),
+  /** Honest corpus unit ('surah' for Quran, 'verse' for other corpora). */
+  unit: z.string(),
+  /** Alternate surface forms used in this corpus (e.g. موسى, משה, Μωϋσῆς). */
+  forms: z.array(z.string()),
+});
+export type WeighFigureCorpus = z.infer<typeof WeighFigureCorpusSchema>;
+
+export const WeighFigureBreakdownSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  totalMentions: z.number().int().nonnegative(),
+  corpora: z.array(WeighFigureCorpusSchema),
+});
+export type WeighFigureBreakdown = z.infer<typeof WeighFigureBreakdownSchema>;
 
 export const WeighTraditionSchema = z.object({
   textId: TextIdSchema,
@@ -1316,6 +1357,10 @@ export const WeighResponseSchema = z.object({
   traditions: z.array(WeighTraditionSchema),
   source: ScoreSourceSchema,
   tookMs: z.number().int().nonnegative(),
+  /** Structured math explaining how `overall` and per-passage strengths were calculated. */
+  scoring: WeighScoringBreakdownSchema.optional(),
+  /** Verified cross-tradition figure mention counts & alternate names when a tracked figure is named. */
+  figureBreakdown: WeighFigureBreakdownSchema.optional(),
 });
 export type WeighResponse = z.infer<typeof WeighResponseSchema>;
 
