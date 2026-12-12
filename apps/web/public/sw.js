@@ -12,11 +12,12 @@
  *   - one static offline notice per locale, used only when navigation fails.
  */
 
-const STATIC_CACHE = 'ilm-static-v4';
+const STATIC_CACHE = 'ilm-static-v5';
 const TOPICS_CACHE = 'ilm-topics-v4';
 const CORPUS_CACHE = 'ilm-corpus-v4';
 const MAX_CORPUS_ENTRIES = 250;
 const OFFLINE_URLS = ['/en/offline', '/ar/offline', '/he/offline'];
+const SHELL_ASSETS = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 const offlineFor = (pathname) => {
   const match = pathname.match(/^\/(en|ar|he)(?:\/|$)/);
@@ -35,7 +36,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(STATIC_CACHE)
       .then((cache) =>
-        Promise.all(OFFLINE_URLS.map((url) => cache.add(url).catch(() => undefined)))
+        Promise.all([...OFFLINE_URLS, ...SHELL_ASSETS].map((url) => cache.add(url).catch(() => undefined)))
       )
       .then(() => self.skipWaiting())
   );

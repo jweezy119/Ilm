@@ -14,6 +14,7 @@ import {
   Loader2,
   ShieldAlert,
   Sparkles,
+  WifiOff,
   XCircle,
 } from 'lucide-react';
 import { diffQuoteTokens } from '@ilm/shared/constants';
@@ -27,6 +28,7 @@ import { Page, PageHeader } from '@/components/Shell';
 import { AuditResultSkeleton } from '@/components/Skeletons';
 import { api, ApiError } from '@/lib/api';
 import { formatCount, formatPercent } from '@/lib/format';
+import { useOnlineStatus } from '@/lib/use-online-status';
 import { cn, getLanguageDirection, getScriptFont, getTextChipClass, getTextLabel } from '@/lib/utils';
 
 type PresetKey = 'presetAiAudit' | 'presetComparative' | 'presetHallucination' | 'presetMultilingual';
@@ -267,6 +269,7 @@ function AuditCard({ item, locale }: { item: TextAuditItem; locale: string }) {
 export default function VerifyClient() {
   const t = useTranslations('verify');
   const locale = useLocale();
+  const online = useOnlineStatus();
   const [text, setText] = useState(PRESETS[0].text);
   const [report, setReport] = useState<TextAuditResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -353,6 +356,22 @@ export default function VerifyClient() {
           </div>
         </div>
       </section>
+
+      {!online ? (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs text-status-warn-fg"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+            {t('offlineBanner')}
+          </span>
+          <Link href="/offline" className="font-semibold underline underline-offset-2">
+            {t('openOfflineScope')}
+          </Link>
+        </div>
+      ) : null}
 
       {error ? (
         <div

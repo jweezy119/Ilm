@@ -4,16 +4,14 @@ import { hasLocale } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import { Page, PageHeader } from '@/components/Shell';
+import { OfflineClient } from './OfflineClient';
 
 /**
  * The one page the service worker is allowed to serve without a network.
  *
- * It carries no data, no scores and no passage text. Its whole job is to say
- * plainly that the connection is gone and that the app will not guess what a
- * text says from a cached page. Every other page keeps going to the network.
- *
- * Kept as plain strings: passing an icon component from this server component
- * into the client `Empty` would cross the boundary as a function and fail.
+ * Keeps the static shell zero-prose and honest about what is unavailable,
+ * while hydrating `<OfflineClient />` to discover any locally cached passages
+ * (`ilm-corpus-v1`) or opt-in OPFS compact canon (`ilm-compact-v1.bin`).
  */
 export default async function OfflinePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -24,10 +22,11 @@ export default async function OfflinePage({ params }: { params: Promise<{ locale
   return (
     <Page>
       <PageHeader title={t('title')} description={t('description')} />
-      <section className="card max-w-[68ch] p-5">
+      <section className="card max-w-2xl p-5">
         <h2 className="text-sm font-medium">{t('emptyTitle')}</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-fg-muted">{t('emptyBody')}</p>
+        <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t('emptyBody')}</p>
       </section>
+      <OfflineClient />
     </Page>
   );
 }
