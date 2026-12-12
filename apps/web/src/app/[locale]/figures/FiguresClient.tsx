@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
-import { Users, ArrowRight } from 'lucide-react';
+import { Users, ArrowRight, ArrowLeftRight } from 'lucide-react';
 import type { FigureSummary } from '@ilm/shared';
 import { api } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
@@ -33,6 +33,12 @@ export function FiguresClient() {
       <PageHeader
         title="Figures across traditions"
         description="People named across multiple sacred corpora, with their surface forms in each script, explicit textual basis, and per-corpus mention counts."
+        action={
+          <Link href="/figures/compare" className="btn btn-secondary text-xs">
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
+            Compare two figures
+          </Link>
+        }
       />
 
       {error ? <Empty icon={Users} title="Could not load figures">{error}</Empty> : null}

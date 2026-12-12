@@ -1149,5 +1149,23 @@
     "skip": "Skip",
     "skipAria": "Dismiss quick start invitation",
     "shortcutHint": "Command palette"
+  },
+  "figuresCompare": {
+    "metaTitle": "Compare Two Figures Across Traditions",
+    "metaDescription": "Side-by-side comparison of shared figures across sacred corpora, with exact alternate-script names and per-corpus mention units.",
+    "title": "Compare two figures",
+    "description": "Compare verified mention counts and original-script alternate names across every tradition side by side.",
+    "allFigures": "All figures",
+    "figureALabel": "First figure",
+    "figureBLabel": "Second figure",
+    "swap": "Swap figures",
+    "loadError": "Could not load figure comparison.",
+    "corporaCount": "Appears in {count} corpora",
+    "sharedCorporaLabel": "Shared corpora",
+    "colTradition": "Tradition",
+    "unitSurah": "surahs",
+    "unitVerse": "verses",
+    "unitHonestyNote": "Counts are shown with each corpus's native unit (Quran per surah; other corpora per verse) so different units are never conflated.",
+    "weighFigure": "Weigh {name}"
   }
 }
