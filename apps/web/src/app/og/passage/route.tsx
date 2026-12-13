@@ -1,13 +1,23 @@
 import { ImageResponse } from 'next/og';
 import { fetchPassageForMeta } from '@/lib/server-api';
 import { getTextLabel } from '@/lib/utils';
+import {
+  IlmOgFooter,
+  IlmOgHeader,
+  OG_CACHE_CONTROL,
+  OG_CANVAS_STYLE,
+  loadOgFonts,
+} from '@/lib/og-brand';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const passageKey = (searchParams.get('key') ?? '').trim();
-  const passage = await fetchPassageForMeta(passageKey);
+  const [passage, fonts] = await Promise.all([
+    fetchPassageForMeta(passageKey),
+    loadOgFonts(),
+  ]);
 
-  const corpusLabel = passage ? getTextLabel(passage.textId) : 'ILM';
+  const corpusLabel = passage ? getTextLabel(passage.textId) : 'PRIMARY SOURCE';
   const refLabel = passage
     ? `${passage.book} ${passage.chapter}:${passage.verse}`
     : passageKey || 'Sacred Text Comparison';
@@ -21,54 +31,30 @@ export async function GET(request: Request) {
     (
       <div
         style={{
-          height: '100%',
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          backgroundColor: '#fdfcfa',
-          padding: 72,
+          ...OG_CANVAS_STYLE,
+          padding: '52px 64px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', fontSize: 24, color: '#065f46', letterSpacing: 4, fontWeight: 700 }}>
-            ILM
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              fontSize: 20,
-              color: '#065f46',
-              backgroundColor: '#ecfdf5',
-              padding: '8px 18px',
-              borderRadius: 999,
-              fontWeight: 600,
-            }}
-          >
-            {corpusLabel}
-          </div>
-        </div>
+        <IlmOgHeader sectionLabel="PRIMARY-SOURCE PASSAGE" badgeText={corpusLabel} logoSize={44} />
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', fontSize: 48, fontWeight: 700, color: '#1c1917', lineHeight: 1.15 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div style={{ display: 'flex', fontSize: 44, fontWeight: 700, color: '#fafaf9', lineHeight: 1.15 }}>
             {refLabel}
           </div>
-          <div style={{ display: 'flex', fontSize: 30, color: '#44403c', lineHeight: 1.4 }}>
+          <div style={{ display: 'flex', fontSize: 28, color: '#d6d3d1', lineHeight: 1.4 }}>
             “{excerpt}”
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20, color: '#78716c' }}>
-          <span>Primary-source citation · Zero generated commentary</span>
-          <span>ilm.pabandi.com</span>
-        </div>
+        <IlmOgFooter leftText="Primary-source citation · Zero generated commentary" />
       </div>
     ),
     {
       width: 1200,
       height: 630,
+      ...(fonts.length > 0 ? { fonts } : {}),
       headers: {
-        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+        'Cache-Control': OG_CACHE_CONTROL,
       },
     }
   );

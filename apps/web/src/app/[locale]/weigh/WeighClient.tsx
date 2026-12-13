@@ -780,7 +780,7 @@ function WeighInner() {
                 />
               ) : null}
               <ShareCardButton
-                cardUrl={`/og/weigh?input=${encodeURIComponent(result.input)}${textsParam}`}
+                cardUrl={`/og/weigh?input=${encodeURIComponent(result.input)}&locale=${encodeURIComponent(locale)}${textsParam}`}
                 filename={`ilm-weigh-${result.input.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.png`}
                 title={`Weigh: “${result.input}” · Ilm`}
                 shareText={shareText}

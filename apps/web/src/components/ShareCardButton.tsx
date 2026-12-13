@@ -48,6 +48,7 @@ export function ShareCardButton({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -236,6 +237,30 @@ export function ShareCardButton({
           <span className="sr-only" role="status" aria-live="polite">
             {doneLabel}
           </span>
+
+          {cardUrl ? (
+            <div className="mb-2 space-y-1 px-1 pt-1">
+              <p className="px-1 text-[10px] font-medium uppercase tracking-wider text-fg-faint">
+                {t('cardPreviewTitle')}
+              </p>
+              <div className="relative aspect-[1200/630] w-full overflow-hidden rounded-xl border border-line bg-panel">
+                {!previewLoaded ? (
+                  <div className="skeleton-shimmer absolute inset-0" aria-hidden />
+                ) : null}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={cardUrl}
+                  alt={t('cardPreviewAlt', { title })}
+                  onLoad={() => setPreviewLoaded(true)}
+                  onError={() => setPreviewLoaded(true)}
+                  className={cn(
+                    'h-full w-full object-cover transition-opacity',
+                    previewLoaded ? 'opacity-100' : 'opacity-0'
+                  )}
+                />
+              </div>
+            </div>
+          ) : null}
 
           {cardUrl ? (
             <button type="button" role="menuitem" onClick={() => void handleDownloadPng()} disabled={busy} className={itemClass}>

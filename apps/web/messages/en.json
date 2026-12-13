@@ -698,6 +698,8 @@
   },
   "share": {
     "open": "Share",
+    "cardPreviewTitle": "Ilm share card preview",
+    "cardPreviewAlt": "Share card preview for {title}",
     "copied": "Copied",
     "failed": "Could not copy to the clipboard.",
     "media": "Media",

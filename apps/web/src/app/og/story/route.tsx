@@ -1,18 +1,24 @@
 import { ImageResponse } from 'next/og';
 import { fetchPassageForMeta } from '@/lib/server-api';
 import { getTextLabel } from '@/lib/utils';
+import {
+  IlmOgFooter,
+  IlmOgHeader,
+  OG_CACHE_CONTROL,
+  OG_CANVAS_STYLE,
+  loadOgFonts,
+} from '@/lib/og-brand';
 
 /**
  * Vertical 1080x1920 card, sized for an Instagram Story or a Short's cover.
- *
- * Same content rules as the landscape cards: the verbatim passage, its
- * citation, and the corpus. No commentary, and no original-script text, because
- * the default font stack has no reliable glyphs for every writing system.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const passageKey = (searchParams.get('key') ?? '').trim();
-  const passage = await fetchPassageForMeta(passageKey);
+  const [passage, fonts] = await Promise.all([
+    fetchPassageForMeta(passageKey),
+    loadOgFonts(),
+  ]);
 
   const corpusLabel = passage ? getTextLabel(passage.textId) : 'ILM';
   const refLabel = passage
@@ -28,33 +34,11 @@ export async function GET(request: Request) {
     (
       <div
         style={{
-          height: '100%',
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          backgroundColor: '#0c0a09',
-          color: '#fafaf9',
-          padding: '90px 80px',
+          ...OG_CANVAS_STYLE,
+          padding: '84px 76px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', fontSize: 38, color: '#34d399', letterSpacing: 8, fontWeight: 700 }}>ILM</div>
-          <div
-            style={{
-              display: 'flex',
-              fontSize: 28,
-              color: '#a7f3d0',
-              backgroundColor: '#064e3b',
-              border: '1px solid #059669',
-              padding: '10px 24px',
-              borderRadius: 999,
-              fontWeight: 600,
-            }}
-          >
-            {corpusLabel}
-          </div>
-        </div>
+        <IlmOgHeader sectionLabel="PRIMARY SOURCE" badgeText={corpusLabel} logoSize={56} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 38, color: '#a8a29e', letterSpacing: 2 }}>
@@ -75,32 +59,20 @@ export async function GET(request: Request) {
               </span>
             ) : null}
           </div>
-          <div style={{ display: 'flex', fontSize, fontWeight: 600, lineHeight: 1.3, color: '#fafaf9' }}>
+          <div style={{ display: 'flex', fontSize, fontWeight: 700, lineHeight: 1.3, color: '#fafaf9' }}>
             “{excerpt}”
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div
-            style={{
-              display: 'flex',
-              height: 2,
-              width: '100%',
-              backgroundColor: '#292524',
-            }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 28, color: '#78716c' }}>
-            <span>Primary source · no generated commentary</span>
-            <span style={{ color: '#34d399', fontWeight: 600 }}>ilm.pabandi.com</span>
-          </div>
-        </div>
+        <IlmOgFooter leftText="Primary source · no generated commentary" fontSize={26} />
       </div>
     ),
     {
       width: 1080,
       height: 1920,
+      ...(fonts.length > 0 ? { fonts } : {}),
       headers: {
-        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'Cache-Control': OG_CACHE_CONTROL,
       },
     }
   );
