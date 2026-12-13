@@ -801,6 +801,32 @@
     "localIndexClear": "Clear OPFS",
     "localIndexCleared": "Local OPFS index cleared from this device.",
     "localIndexFootprint": "{count} passages · {opfsMb} MB OPFS · {vecMb} / 5.00 MB Int8 vectors",
+    "lenses": {
+      "title": "Reading lenses",
+      "subtitle": "Choose what kind of connection to prioritize — sliders below update automatically.",
+      "barLabel": "Current weight balance (sums to 100%)",
+      "custom": "Custom",
+      "balanced": {
+        "label": "Balanced",
+        "description": "All five connection signals weighted evenly across traditions."
+      },
+      "linguistic": {
+        "label": "Word & Root Study",
+        "description": "See how the same concept appears across languages, roots, and shared vocabulary."
+      },
+      "narrative": {
+        "label": "Stories & Figures",
+        "description": "Prioritize shared figures, parallel narratives, and recurring events."
+      },
+      "thematic": {
+        "label": "Themes & Teachings",
+        "description": "Focus on shared moral concepts, ethics, and doctrinal topics."
+      },
+      "historical": {
+        "label": "Historical Context",
+        "description": "Emphasize passages close in historical era, region, and textual lineage."
+      }
+    },
     "gamifiedTitle": "Gamified journey mode",
     "gamifiedBody": "Show XP, reading streaks, milestone badges, and fact-based discovery checks while walking journeys. Progress is stored locally on this device for instant feedback; your saved journeys and notes stay synced.",
     "gamifiedEnabled": "Enabled",
@@ -918,7 +944,40 @@
     "reasoningPrimaryAnchorFor": "Primary anchor for:",
     "reasoningPrimaryAnchorAgainst": "Primary anchor against:",
     "reasoningNoOpposingFound": "0 opposing passages cleared the 60% relevance floor.",
-    "reasoningPolaritySource": "Counter-term polarity map v{version}"
+    "reasoningPolaritySource": "Counter-term polarity map v{version}",
+    "bands": {
+      "strong": "Strong match",
+      "good": "Good match",
+      "partial": "Partial match",
+      "faint": "Faint match",
+      "matchReadout": "{band} · {pct} relevance",
+      "disclaimer": "Match strength is how closely the passage matches your query — not how true the passage is."
+    },
+    "source": {
+      "jev": "Score source: AI classifier (jev) — outputs probabilities only, never prose.",
+      "laya": "Score source: open-source System 1 model (laya) — outputs probabilities only.",
+      "local": "Score source: local cross-encoder model (local) running on this server.",
+      "derived": "Score source: exact word-overlap rule (derived) — no AI model involved.",
+      "manual": "Score source: curated assignment (manual)."
+    },
+    "plainMath": {
+      "summaryJev": "Ilm checks whether each tradition addresses the topic, then totals supporting vs. opposing passage match scores.",
+      "mixedThreshold": "When both sides pass {threshold}, the verdict is Mixed.",
+      "derivedRule": "Scored by deterministic word-overlap rules (derived) — never asserts contradiction.",
+      "stanceConfidence": "Stance match {pct}",
+      "topicRelevance": "Topic relevance {pct}",
+      "termsMatched": "{matched} of {total} key words matched"
+    },
+    "legend": {
+      "trigger": "What do these numbers mean?",
+      "close": "Hide guide",
+      "bandsTitle": "Match strength bands",
+      "bandsBody": "Strong (75%+), Good (45–74%), Partial (15–44%), Faint (<15%). Measures query relevance — not truth.",
+      "sourcesTitle": "AI classifier vs. exact rule",
+      "sourcesBody": "Tap any source badge to see whether a score came from a structured classifier (jev/laya/local) or a deterministic word-overlap rule (derived).",
+      "alignmentTitle": "Tradition alignment",
+      "alignmentBody": "Share of addressed traditions leaning supporting vs. opposing — never a measure of truth."
+    }
   },
   "sharedStudy": {
     "title": "Shared study set",
