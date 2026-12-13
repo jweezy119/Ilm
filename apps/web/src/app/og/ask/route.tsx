@@ -1,6 +1,13 @@
 import { ImageResponse } from 'next/og';
 import type { CorpusVerdict, TextId } from '@ilm/shared';
 import { fetchCrossExamineForMeta } from '@/lib/server-api';
+import {
+  IlmOgFooter,
+  IlmOgHeader,
+  OG_CACHE_CONTROL,
+  OG_CANVAS_STYLE,
+  loadOgFonts,
+} from '@/lib/og-brand';
 
 const NINE_TRADITIONS: ReadonlyArray<{ id: TextId; label: string }> = [
   { id: 'quran', label: 'Quran' },
@@ -38,7 +45,10 @@ export async function GET(request: Request) {
       : rawQuery
     : 'What do the texts actually say?';
 
-  const data = rawQuery ? await fetchCrossExamineForMeta(rawQuery) : null;
+  const [data, fonts] = await Promise.all([
+    rawQuery ? fetchCrossExamineForMeta(rawQuery) : Promise.resolve(null),
+    loadOgFonts(),
+  ]);
 
   const cards = NINE_TRADITIONS.map((trad) => {
     const entry = data?.resultsByCorpus?.[trad.id];
@@ -54,52 +64,24 @@ export async function GET(request: Request) {
     (
       <div
         style={{
-          height: '100%',
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          backgroundColor: '#0c0a09',
-          color: '#fafaf9',
-          padding: '52px 60px',
+          ...OG_CANVAS_STYLE,
+          padding: '44px 56px',
         }}
       >
-        {/* Top bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ display: 'flex', fontSize: 22, fontWeight: 700, letterSpacing: 4, color: '#34d399' }}>
-              ILM
-            </div>
-            <div style={{ display: 'flex', fontSize: 18, color: '#78716c' }}>·</div>
-            <div style={{ display: 'flex', fontSize: 18, color: '#d6d3d1', letterSpacing: 1.5 }}>
-              9-TRADITION CROSS-EXAMINATION
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              fontSize: 16,
-              color: '#a7f3d0',
-              backgroundColor: '#064e3b',
-              border: '1px solid #059669',
-              padding: '6px 16px',
-              borderRadius: 999,
-              fontWeight: 600,
-            }}
-          >
-            Zero generated prose
-          </div>
-        </div>
+        <IlmOgHeader
+          sectionLabel="9-TRADITION CROSS-EXAMINATION"
+          badgeText="Zero generated prose"
+          logoSize={40}
+          compact
+        />
 
-        {/* Question */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-          <div style={{ display: 'flex', fontSize: 44, fontWeight: 700, lineHeight: 1.15, color: '#fafaf9' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+          <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, lineHeight: 1.15, color: '#fafaf9' }}>
             “{displayQuery}”
           </div>
         </div>
 
-        {/* 3x3 Tradition Verdict Grid */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
           {cards.map((c) => (
             <div
               key={c.id}
@@ -107,46 +89,44 @@ export async function GET(request: Request) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                width: 348,
-                padding: '14px 18px',
-                borderRadius: 14,
-                backgroundColor: '#1c1917',
+                width: 350,
+                padding: '12px 16px',
+                borderRadius: 12,
+                backgroundColor: '#151917',
                 border: `1px solid ${c.border}`,
               }}
             >
-              <div style={{ display: 'flex', fontSize: 19, fontWeight: 600, color: '#f5f5f4' }}>
+              <div style={{ display: 'flex', fontSize: 18, fontWeight: 700, color: '#f5f5f4' }}>
                 {c.label}
               </div>
               <div
                 style={{
                   display: 'flex',
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: 700,
                   letterSpacing: 1.2,
                   color: c.fg,
                   backgroundColor: c.bg,
-                  padding: '5px 11px',
+                  border: `1px solid ${c.border}`,
+                  padding: '4px 10px',
                   borderRadius: 999,
                 }}
               >
-                {!data ? '9 TEXTS' : c.verdictLabel}
+                {c.verdictLabel}
               </div>
             </div>
           ))}
         </div>
 
-        {/* Footer */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 18, color: '#a8a29e' }}>
-          <div style={{ display: 'flex' }}>Primary sources side by side · Silence reported honestly</div>
-          <div style={{ display: 'flex', color: '#34d399', fontWeight: 600 }}>ilm.pabandi.com</div>
-        </div>
+        <IlmOgFooter fontSize={16} />
       </div>
     ),
     {
       width: 1200,
       height: 630,
+      ...(fonts.length > 0 ? { fonts } : {}),
       headers: {
-        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'Cache-Control': OG_CACHE_CONTROL,
       },
     }
   );

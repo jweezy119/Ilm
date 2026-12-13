@@ -2,12 +2,16 @@ import { ImageResponse } from 'next/og';
 import { decodeJourneyShare } from '@/lib/journey-export';
 import { fetchPassagesBatchForMeta } from '@/lib/server-api';
 import { getTextLabel } from '@/lib/utils';
+import {
+  IlmOgFooter,
+  IlmOgHeader,
+  OG_CACHE_CONTROL,
+  OG_CANVAS_STYLE,
+  loadOgFonts,
+} from '@/lib/og-brand';
 
 /**
  * Landscape card for a shared study set.
- *
- * The token carries the name and the passage keys, so the card can render
- * without any stored copy of the collection.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -17,7 +21,10 @@ export async function GET(request: Request) {
   const name = payload?.name ?? 'Shared Study Set';
   const description = payload?.description ?? 'A read-only set of sacred-text passages shared through Ilm.';
   const keys = payload?.keys ?? [];
-  const passages = keys.length > 0 ? await fetchPassagesBatchForMeta(keys.slice(0, 8)) : [];
+  const [passages, fonts] = await Promise.all([
+    keys.length > 0 ? fetchPassagesBatchForMeta(keys.slice(0, 8)) : Promise.resolve([]),
+    loadOgFonts(),
+  ]);
 
   const displayDescription = description.length > 150 ? `${description.slice(0, 150).trim()}…` : description;
 
@@ -25,79 +32,60 @@ export async function GET(request: Request) {
     (
       <div
         style={{
-          height: '100%',
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          backgroundColor: '#0c0a09',
-          color: '#fafaf9',
-          padding: '52px 60px',
+          ...OG_CANVAS_STYLE,
+          padding: '48px 56px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ display: 'flex', fontSize: 22, fontWeight: 700, letterSpacing: 4, color: '#34d399' }}>ILM</div>
-            <div style={{ display: 'flex', fontSize: 18, color: '#78716c' }}>·</div>
-            <div style={{ display: 'flex', fontSize: 18, color: '#d6d3d1', letterSpacing: 1.5 }}>SHARED STUDY SET</div>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              fontSize: 16,
-              color: '#a7f3d0',
-              backgroundColor: '#064e3b',
-              border: '1px solid #059669',
-              padding: '6px 16px',
-              borderRadius: 999,
-              fontWeight: 600,
-            }}
-          >
-            Read-only · no account
-          </div>
-        </div>
+        <IlmOgHeader
+          sectionLabel="SHARED STUDY SET"
+          badgeText="Read-only · no account"
+          logoSize={44}
+        />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', fontSize: 48, fontWeight: 700, lineHeight: 1.1 }}>{name}</div>
-          <div style={{ display: 'flex', fontSize: 26, color: '#a8a29e', lineHeight: 1.3 }}>{displayDescription}</div>
+          <div style={{ display: 'flex', fontSize: 44, fontWeight: 700, lineHeight: 1.1 }}>{name}</div>
+          <div style={{ display: 'flex', fontSize: 24, color: '#a8a29e', lineHeight: 1.35 }}>{displayDescription}</div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            {(passages.length > 0 ? passages : keys.slice(0, 3).map((key) => ({ passageKey: key, textId: key.split(':')[0], book: '', chapter: 0, verse: 0 }))).slice(0, 4).map((passage) => (
-              <div
-                key={passage.passageKey}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 16px',
-                  borderRadius: 12,
-                  backgroundColor: '#1c1917',
-                  border: '1px solid #292524',
-                  fontSize: 18,
-                  color: '#e7e5e4',
-                }}
-              >
-                <span style={{ color: '#34d399', fontWeight: 600 }}>
-                  {getTextLabel(passage.textId as Parameters<typeof getTextLabel>[0])}
-                </span>
-                {passage.book ? <span>{passage.book} {passage.chapter}:{passage.verse}</span> : null}
-              </div>
-            ))}
+            {(passages.length > 0
+              ? passages
+              : keys.slice(0, 3).map((key) => ({ passageKey: key, textId: key.split(':')[0], book: '', chapter: 0, verse: 0 }))
+            )
+              .slice(0, 4)
+              .map((passage) => (
+                <div
+                  key={passage.passageKey}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 16px',
+                    borderRadius: 12,
+                    backgroundColor: '#151917',
+                    border: '1px solid #242926',
+                    fontSize: 18,
+                    color: '#e7e5e4',
+                  }}
+                >
+                  <span style={{ color: '#34d399', fontWeight: 700 }}>
+                    {getTextLabel(passage.textId as Parameters<typeof getTextLabel>[0])}
+                  </span>
+                  {passage.book ? <span>{passage.book} {passage.chapter}:{passage.verse}</span> : null}
+                </div>
+              ))}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 18, color: '#a8a29e' }}>
-            <span>{keys.length} passages · encoded in the link</span>
-            <span style={{ color: '#34d399', fontWeight: 600 }}>ilm.pabandi.com</span>
-          </div>
+          <IlmOgFooter leftText={`${keys.length} passages · encoded in the link`} />
         </div>
       </div>
     ),
     {
       width: 1200,
       height: 630,
-      headers: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
+      ...(fonts.length > 0 ? { fonts } : {}),
+      headers: { 'Cache-Control': OG_CACHE_CONTROL },
     }
   );
 }
