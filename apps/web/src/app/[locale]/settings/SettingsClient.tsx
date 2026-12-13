@@ -6,7 +6,14 @@ import type { RecommendationWeights } from '@ilm/shared';
 import { DEFAULT_WEIGHTS } from '@ilm/shared/constants';
 import { api, ApiError, clearApiReadCache, type Health, type CorpusStats } from '@/lib/api';
 import { clearLocalCache, getLocalCacheStats } from '@/lib/local-cache';
-import { getLocalIndexOptIn, setLocalIndexOptIn } from '@/lib/local-sqlite';
+import {
+  clearLocalSearchIndex,
+  getLocalIndexOptIn,
+  getLocalIndexState,
+  setLocalIndexOptIn,
+  warmupLocalCompactIndex,
+  type LocalIndexStatusSnapshot,
+} from '@/lib/local-sqlite';
 import { Page, PageHeader } from '@/components/Shell';
 import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
@@ -42,6 +49,9 @@ export default function SettingsPage() {
   const [localCacheCount, setLocalCacheCount] = useState<number | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [localIndexOptIn, setLocalIndexOptInState] = useState(false);
+  const [localIndexBusy, setLocalIndexBusy] = useState(false);
+  const [localIndexSnapshot, setLocalIndexSnapshot] = useState<LocalIndexStatusSnapshot | null>(null);
+  const [localIndexMsg, setLocalIndexMsg] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
@@ -256,26 +266,93 @@ export default function SettingsPage() {
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-medium">
-              <Cpu className="h-4 w-4 text-accent" aria-hidden />
-              {ts('localIndexTitle')}
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-fg-muted">{ts('localIndexBody')}</p>
+        <div className="mt-4 space-y-3 border-t border-line-soft pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-medium">
+                <Cpu className="h-4 w-4 text-accent" aria-hidden />
+                {ts('localIndexTitle')}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-fg-muted">{ts('localIndexBody')}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={localIndexOptIn}
+                onClick={() => {
+                  const next = !localIndexOptIn;
+                  setLocalIndexOptIn(next);
+                  setLocalIndexOptInState(next);
+                  if (!next) {
+                    setLocalIndexSnapshot(null);
+                    setLocalIndexMsg(null);
+                  }
+                }}
+                className={localIndexOptIn ? 'btn btn-primary text-xs' : 'btn btn-secondary text-xs'}
+              >
+                {localIndexOptIn ? ts('localIndexDisable') : ts('localIndexEnable')}
+              </button>
+              {localIndexOptIn ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={localIndexBusy}
+                    onClick={async () => {
+                      setLocalIndexBusy(true);
+                      setLocalIndexMsg(null);
+                      const snap = await warmupLocalCompactIndex();
+                      setLocalIndexSnapshot(snap);
+                      if (!snap) {
+                        const st = getLocalIndexState();
+                        setLocalIndexMsg(st.unavailableReason ? ts('localIndexUnavailable') : null);
+                      }
+                      setLocalIndexBusy(false);
+                    }}
+                    className="btn btn-secondary text-xs"
+                  >
+                    {localIndexBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+                    {localIndexBusy ? ts('localIndexInstalling') : ts('localIndexInstallNow')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={localIndexBusy}
+                    onClick={async () => {
+                      setLocalIndexBusy(true);
+                      await clearLocalSearchIndex();
+                      setLocalIndexSnapshot(null);
+                      setLocalIndexMsg(ts('localIndexCleared'));
+                      setLocalIndexBusy(false);
+                    }}
+                    className="btn btn-secondary text-xs"
+                  >
+                    {ts('localIndexClear')}
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
-          <button
-            type="button"
-            aria-pressed={localIndexOptIn}
-            onClick={() => {
-              const next = !localIndexOptIn;
-              setLocalIndexOptIn(next);
-              setLocalIndexOptInState(next);
-            }}
-            className={localIndexOptIn ? 'btn btn-primary text-xs' : 'btn btn-secondary text-xs'}
-          >
-            {localIndexOptIn ? ts('localIndexDisable') : ts('localIndexEnable')}
-          </button>
+
+          {localIndexSnapshot ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-status-ok-border bg-status-ok-bg px-3 py-2 font-mono text-xs tabular-nums text-status-ok-fg"
+            >
+              {ts('localIndexFootprint', {
+                count: localIndexSnapshot.count.toLocaleString(),
+                opfsMb: (localIndexSnapshot.bytes / (1024 * 1024)).toFixed(2),
+                vecMb: (localIndexSnapshot.vectorBytes / (1024 * 1024)).toFixed(2),
+              })}
+            </p>
+          ) : localIndexMsg ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-status-info-border bg-status-info-bg px-3 py-2 text-xs text-status-info-fg"
+            >
+              {localIndexMsg}
+            </p>
+          ) : null}
         </div>
       </section>
 

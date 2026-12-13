@@ -371,6 +371,18 @@ export async function getLocalIndexStatus(): Promise<LocalIndexStatusSnapshot | 
 }
 
 /**
+ * Explicit user-initiated warmup (from Settings) that downloads/hydrates the
+ * OPFS compact canon + Int8 vector matrix and returns the exact storage footprint.
+ */
+export async function warmupLocalCompactIndex(
+  deps: LocalIndexDeps = {}
+): Promise<LocalIndexStatusSnapshot | null> {
+  const worker = await ensureWorkerReady({ ...deps, optInOverride: true });
+  if (!worker) return null;
+  return getLocalIndexStatus();
+}
+
+/**
  * Offloads client-side filtering and sorting to the Dedicated Worker when
  * available, falling back seamlessly to synchronous execution on the main
  * thread if `Worker` is unavailable or throws.

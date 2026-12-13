@@ -1062,9 +1062,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // Compact canon bundle (~12,200 passages) for the opt-in OPFS Dedicated Worker
-  // local search index. Schema-versioned so clients detect drift cleanly.
-  app.get('/api/corpus/compact', async (_request, reply: FastifyReply) => {
-    const payload = await cached(
+  // local search index. Schema-versioned with weak ETag + 304 Not Modified so
+  // mobile revalidations transfer 0 bytes.
+  app.get('/api/corpus/compact', async (request, reply: FastifyReply) => {
+    const cachedEntry = await cached(
       'corpus:compact:v1',
       async () => {
         const rows = await prisma.passage.findMany({
@@ -1084,7 +1085,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
           },
           orderBy: [{ textId: 'asc' }, { verseOrder: 'asc' }],
         });
-        return {
+        const payload = {
           schemaVersion: 1 as const,
           scope: 'all-compact' as const,
           count: rows.length,
@@ -1097,11 +1098,25 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
             r.primaryTranslation,
           ]),
         };
+        const digest = createHash('sha256')
+          .update(`${payload.schemaVersion}:${payload.count}:${rows[0]?.passageKey ?? ''}:${rows[rows.length - 1]?.passageKey ?? ''}`)
+          .digest('hex')
+          .slice(0, 12);
+        return { payload, etag: `W/"compact-v1-${payload.count}-${digest}"` };
       },
       catalogueCache
     );
+
     reply.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
-    return ok(payload);
+    reply.header('ETag', cachedEntry.etag);
+    reply.header('X-Compact-Count', String(cachedEntry.payload.count));
+
+    const ifNoneMatch = request.headers['if-none-match'];
+    if (typeof ifNoneMatch === 'string' && ifNoneMatch.trim() === cachedEntry.etag) {
+      return reply.code(304).send();
+    }
+
+    return ok(cachedEntry.payload);
   });
 
   app.post(
