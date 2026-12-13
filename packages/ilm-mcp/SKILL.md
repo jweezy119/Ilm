@@ -29,6 +29,7 @@ Use Ilm's hosted MCP server (`https://ilm-api.fly.dev/mcp`, zero login required)
 ### Weighing a Claim Against Traditions
 1. Call `ilm_weigh` with `input` and optional `texts`.
 2. Present each tradition's closed-set stance (`supports`, `contradicts`, `qualifies`, `unrelated`) alongside the cited `passageKey` and `url`.
+3. When optional `reasoning` is present, surface `traditionAlignmentScore` as **Tradition alignment** (never truth/consensus), `counterSearchTerms`, and `strongestFor` / `strongestAgainst` primary anchor references.
 
 ### Original-Script Word & Cognate Study
 1. Call `ilm_lookup_lexicon` with a Hebrew, Aramaic, Arabic, Greek, or archaic English word to retrieve published dictionary senses (Sefaria BDB/Jastrow/Klein, Wiktionary, 1611 KJV) and attested Semitic cognate roots.

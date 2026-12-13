@@ -1,0 +1,68 @@
+{
+  "_comment": "Ilm Weigh Polarity Map (v1.0.0) — Public, versioned artifact of uncontested lexical polarity pairs used for counter-evidence steelmanning. Contested doctrinal pairs (e.g., faith<->works, law<->grace) are deliberately deferred to v2. Context-trap phrases in `contextStoplist` suppress false-positive opposite-polarity triggers (e.g., 'sword of the Spirit' in Eph 6:17, 'peace offering' in Lev 3).",
+  "version": "1.0.0",
+  "contextStoplist": [
+    {
+      "phrase": "sword of the spirit",
+      "reference": "Ephesians 6:17",
+      "suppressDomains": ["peace_war"]
+    },
+    {
+      "phrase": "peace offering",
+      "reference": "Leviticus 3",
+      "suppressDomains": ["peace_war"]
+    }
+  ],
+  "pairs": [
+    {
+      "id": "forgiveness_retribution",
+      "sideA": ["forgive", "forgiving", "forgiveness", "pardon", "mercy"],
+      "sideB": ["vengeance", "retribution", "punish", "punishment", "retaliate"]
+    },
+    {
+      "id": "fasting_feast",
+      "sideA": ["fast", "fasting", "abstain"],
+      "sideB": ["feast", "feasting", "eat", "exempt"]
+    },
+    {
+      "id": "usury_charity",
+      "sideA": ["usury", "interest", "riba"],
+      "sideB": ["charity", "alms", "lend", "generosity"]
+    },
+    {
+      "id": "immortal_mortal",
+      "sideA": ["immortal", "eternal", "everlasting", "imperishable"],
+      "sideB": ["mortal", "perish", "dust", "transient"]
+    },
+    {
+      "id": "silence_speech",
+      "sideA": ["silence", "silent", "stillness", "quiet"],
+      "sideB": ["speak", "speech", "proclaim", "declare"]
+    },
+    {
+      "id": "peace_war",
+      "sideA": ["peace", "peaceful", "peacemaker"],
+      "sideB": ["war", "sword", "battle", "fight"]
+    },
+    {
+      "id": "wealth_poverty",
+      "sideA": ["wealth", "rich", "riches", "treasure"],
+      "sideB": ["poor", "poverty", "needy", "humble"]
+    },
+    {
+      "id": "pride_humility",
+      "sideA": ["pride", "proud", "arrogant", "boast"],
+      "sideB": ["humble", "humility", "meek", "lowly"]
+    },
+    {
+      "id": "anger_patience",
+      "sideA": ["anger", "wrath", "fury", "rage"],
+      "sideB": ["patience", "patient", "forbearance", "gentle"]
+    },
+    {
+      "id": "secret_public",
+      "sideA": ["secret", "hidden", "private"],
+      "sideB": ["public", "openly", "before men", "proclaim"]
+    }
+  ]
+}

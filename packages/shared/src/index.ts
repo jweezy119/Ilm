@@ -1350,6 +1350,44 @@ export const WeighTraditionSchema = z.object({
 });
 export type WeighTradition = z.infer<typeof WeighTraditionSchema>;
 
+export const WeighClaimStructureSchema = z.enum([
+  'simple',
+  'universal',
+  'comparative',
+  'conditional',
+  'quantitative_figure',
+]);
+export type WeighClaimStructure = z.infer<typeof WeighClaimStructureSchema>;
+
+export const WeighAnchorSchema = z.object({
+  passageKey: z.string(),
+  textId: TextIdSchema,
+  reference: z.string(),
+  strength: z.number().min(0).max(1),
+});
+export type WeighAnchor = z.infer<typeof WeighAnchorSchema>;
+
+export const WeighReasoningSchema = z.object({
+  claimStructure: WeighClaimStructureSchema,
+  /** Literal English counter-terms used to steelman opposition (never translated). */
+  counterSearchTerms: z.array(z.string()),
+  /** Polarity map version used (from apps/api/src/services/weigh-reasoning/polarities.json). */
+  polarityVersion: z.string().optional(),
+  /** Share of addressed traditions leaning supporting vs. opposing (0-1); not a measure of truth. */
+  traditionAlignmentScore: z.number().min(0).max(1),
+  traditionAlignment: z.object({
+    supporting: z.array(TextIdSchema),
+    opposing: z.array(TextIdSchema),
+    qualified: z.array(TextIdSchema),
+    silent: z.array(TextIdSchema),
+  }),
+  /** Traditions where counter-retrieval ran but no counter-passage cleared the 0.60 relevance floor. */
+  counterSilentTraditions: z.array(TextIdSchema).optional(),
+  strongestFor: WeighAnchorSchema.nullable(),
+  strongestAgainst: WeighAnchorSchema.nullable(),
+});
+export type WeighReasoning = z.infer<typeof WeighReasoningSchema>;
+
 export const WeighResponseSchema = z.object({
   input: z.string(),
   inputKind: WeighInputKindSchema,
@@ -1361,6 +1399,8 @@ export const WeighResponseSchema = z.object({
   scoring: WeighScoringBreakdownSchema.optional(),
   /** Verified cross-tradition figure mention counts & alternate names when a tracked figure is named. */
   figureBreakdown: WeighFigureBreakdownSchema.optional(),
+  /** Structured zero-prose reasoning: claim structure, counter-terms, alignment & anchors. */
+  reasoning: WeighReasoningSchema.optional(),
 });
 export type WeighResponse = z.infer<typeof WeighResponseSchema>;
 

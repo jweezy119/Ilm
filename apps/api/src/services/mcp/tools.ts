@@ -266,7 +266,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_weigh',
     description:
-      'Weigh a statement or question against chosen traditions. Returns, per passage, a closed-set stance (supports | contradicts | qualifies | mentions | unrelated | affirms | denies | answers | partial) with a 0-1 strength, plus a per-tradition rollup. Verbatim passages only; zero generated commentary.',
+      'Weigh a statement or question against chosen traditions. Returns, per passage, a closed-set stance (supports | contradicts | qualifies | mentions | unrelated | affirms | denies | answers | partial) with a 0-1 strength, a per-tradition rollup, and optional additive `scoring`, `figureBreakdown`, and `reasoning` (`claimStructure`, `counterSearchTerms`, `traditionAlignmentScore`, `traditionAlignment`, `strongestFor`, `strongestAgainst`). Verbatim passages only; zero generated commentary.',
     annotations: {
       title: 'Weigh a Claim Against Scripture',
       readOnlyHint: true,

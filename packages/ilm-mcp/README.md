@@ -36,7 +36,7 @@ Free anonymous tier includes **600 req/min** for the 10 read-only lookup tools (
 
 ## Capabilities (v2.2.0)
 - **10 Free Read-Only Annotated Tools:** `ilm_audit_text` (one-shot document/transcript citation auditor with verse ranges and Arabic/Hebrew extraction), `ilm_verify_citation` (anti-hallucination fact-checker), `ilm_get_chapter_context` (±N verse window), `ilm_find_related_passages`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_compare_passages`, `ilm_get_passage`, `ilm_lookup_lexicon`, `ilm_get_figure`
-- **2 Advanced Research Tools (API key or x402 per-call):** `ilm_weigh` (weigh a claim or question against chosen traditions), `ilm_research` (long-context corpus research via SubQ Savant with ranked-search fallback)
+- **2 Advanced Research Tools (API key or x402 per-call):** `ilm_weigh` (weigh a claim or question against chosen traditions — backward-compatible superset of v2.2.0 that may also return optional `scoring`, `figureBreakdown`, and `reasoning` including `traditionAlignmentScore` and `counterSearchTerms`), `ilm_research` (long-context corpus research via SubQ Savant with ranked-search fallback)
 - **Resources & URI Templates:** `ilm://corpora`, `ilm://brain/stats`, `ilm://figures`, `ilm://passage/{passageKey}`, `ilm://figure/{slug}`, `ilm://lexicon/{word}`
 - **5 Scholarly Prompts:** `cross_examine_topic`, `verify_scripture_claims`, `audit_scripture_draft`, `trace_semitic_root`, `compare_shared_figure`
 - **Server Card:** `https://ilm-api.fly.dev/.well-known/mcp/server-card.json`
