@@ -4,11 +4,12 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, FileText, Loader2, RotateCcw, Scale, SlidersHorizontal, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, ExternalLink, FileText, Loader2, RotateCcw, Scale, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import type {
   TextId,
   WeighEvidence,
   WeighFigureBreakdown,
+  WeighReasoning,
   WeighResponse,
   WeighScoringBreakdown,
   WeighTradition,
@@ -500,6 +501,131 @@ function ScoreBreakdownPanel({
   );
 }
 
+const POLARITIES_ARTIFACT_URL =
+  'https://github.com/jweezy119/Ilm/blob/master/apps/api/src/services/weigh-reasoning/polarities.json';
+
+function ReasoningStrip({ reasoning }: { reasoning: WeighReasoning }) {
+  const t = useTranslations('weigh');
+  const [expanded, setExpanded] = useState(false);
+
+  const claimTypeKey = `reasoningType_${reasoning.claimStructure}`;
+  const { supporting, opposing, qualified, silent } = reasoning.traditionAlignment;
+
+  return (
+    <div className="mt-3 border-t border-line-soft pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            title={t('reasoningAlignmentTooltip')}
+            className="inline-flex items-center gap-1.5 rounded-full border border-status-info-border bg-status-info-bg px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-status-info-fg"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t('reasoningAlignmentLabel', { pct: percent(reasoning.traditionAlignmentScore) })}
+          </span>
+          <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 text-[11px] font-medium text-fg-muted">
+            {t(claimTypeKey)}
+          </span>
+          {reasoning.counterSearchTerms.length > 0 ? (
+            <span className="inline-flex flex-wrap items-center gap-1 text-[11px] text-fg-faint">
+              <span>{t('reasoningCounterChecked')}</span>
+              <span className="opacity-80">{t('reasoningSearchTermsQualifier')}</span>
+              {reasoning.counterSearchTerms.map((term) => (
+                <code
+                  key={term}
+                  lang="en"
+                  dir="ltr"
+                  className="rounded border border-line-soft bg-panel px-1.5 py-0.5 font-mono text-[10px] text-fg"
+                >
+                  {term}
+                </code>
+              ))}
+            </span>
+          ) : null}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          aria-controls="weigh-reasoning-details"
+          className="no-print inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+        >
+          <span>{expanded ? t('reasoningHideDetails') : t('reasoningShowDetails')}</span>
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} aria-hidden />
+        </button>
+      </div>
+
+      {expanded ? (
+        <div
+          id="weigh-reasoning-details"
+          className="mt-3 space-y-3 rounded-xl border border-line bg-bg/70 p-3.5 text-xs"
+        >
+          <p className="text-[11px] text-fg-faint">{t('reasoningAlignmentTooltip')}</p>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-lg border border-status-ok-border bg-status-ok-bg px-2.5 py-2 text-status-ok-fg">
+              <div className="text-[10px] uppercase tracking-wider opacity-80">{t('reasoningBucketSupporting')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{supporting.length}</div>
+            </div>
+            <div className="rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-2 text-status-danger-fg">
+              <div className="text-[10px] uppercase tracking-wider opacity-80">{t('reasoningBucketOpposing')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{opposing.length}</div>
+            </div>
+            <div className="rounded-lg border border-status-warn-border bg-status-warn-bg px-2.5 py-2 text-status-warn-fg">
+              <div className="text-[10px] uppercase tracking-wider opacity-80">{t('reasoningBucketQualified')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{qualified.length}</div>
+            </div>
+            <div className="rounded-lg border border-line bg-panel px-2.5 py-2 text-fg-muted">
+              <div className="text-[10px] uppercase tracking-wider opacity-80">{t('reasoningBucketSilent')}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{silent.length}</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {reasoning.strongestFor ? (
+              <Link
+                href={passageHref(reasoning.strongestFor.passageKey)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-status-ok-border bg-status-ok-bg px-3 py-1 text-[11px] font-medium text-status-ok-fg hover:opacity-90"
+              >
+                <span>{t('reasoningPrimaryAnchorFor')}</span>
+                <span className="font-mono">{reasoning.strongestFor.reference}</span>
+                <span className="font-mono tabular-nums opacity-80">({percent(reasoning.strongestFor.strength)})</span>
+              </Link>
+            ) : null}
+            {reasoning.strongestAgainst ? (
+              <Link
+                href={passageHref(reasoning.strongestAgainst.passageKey)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-status-danger-border bg-status-danger-bg px-3 py-1 text-[11px] font-medium text-status-danger-fg hover:opacity-90"
+              >
+                <span>{t('reasoningPrimaryAnchorAgainst')}</span>
+                <span className="font-mono">{reasoning.strongestAgainst.reference}</span>
+                <span className="font-mono tabular-nums opacity-80">({percent(reasoning.strongestAgainst.strength)})</span>
+              </Link>
+            ) : reasoning.counterSearchTerms.length > 0 ? (
+              <span className="text-[11px] text-fg-faint">{t('reasoningNoOpposingFound')}</span>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2 text-[11px] text-fg-faint">
+            <span>
+              {t('reasoningPolaritySource', { version: reasoning.polarityVersion ?? '1.0.0' })}
+            </span>
+            <a
+              href={POLARITIES_ARTIFACT_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+            >
+              <span>polarities.json</span>
+              <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function WeighInner() {
   const router = useRouter();
   const params = useSearchParams();
@@ -860,6 +986,7 @@ function WeighInner() {
               ))}
             </div>
 
+            {result.reasoning ? <ReasoningStrip reasoning={result.reasoning} /> : null}
             {result.scoring ? <ScoreBreakdownPanel scoring={result.scoring} result={result} /> : null}
           </section>
 

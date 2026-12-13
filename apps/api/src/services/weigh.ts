@@ -32,6 +32,12 @@ import { searchPassages } from './search';
 import { getPassagesByKeys } from './passage';
 import { getFigure } from './figures';
 import {
+  analyzeClaimStructure,
+  buildWeighReasoning,
+  counterTermsForInput,
+  passesCounterRelevanceFloor,
+} from './weigh-reasoning';
+import {
   askJev,
   clamp01,
   expandQueryTheme,
@@ -179,9 +185,14 @@ async function retrieve(
   input: string,
   texts: TextId[],
   perText: number,
-  extraTerms: readonly string[] = []
-): Promise<Partial<Record<TextId, Passage[]>>> {
+  extraTerms: readonly string[] = [],
+  counterTerms: readonly string[] = []
+): Promise<{
+  byText: Partial<Record<TextId, Passage[]>>;
+  counterSilentTraditions: TextId[];
+}> {
   const out: Partial<Record<TextId, Passage[]>> = {};
+  const counterSilentTraditions: TextId[] = [];
   /*
    * Widen with the theme the input reaches for, when the judge is confident.
    *
@@ -195,6 +206,8 @@ async function retrieve(
     expansion.theme && expansion.confidence >= 0.5 ? themeSearchTerms(expansion.theme).slice(0, 3) : [];
 
   const terms = [...new Set([...extraTerms, ...themedTerms, ...significantTerms(input)])].slice(0, 8);
+  const reserveCounterSlot = counterTerms.length > 0 && perText >= 2;
+  const confirmBudget = reserveCounterSlot ? perText - 1 : perText;
 
   if (terms.length > 0) {
     const queue = [...texts];
@@ -205,7 +218,9 @@ async function retrieve(
         if (!textId) return;
 
         const picked: Passage[] = [];
+        const overflow: Passage[] = [];
         const seen = new Set<string>();
+        let topConfirmingScore = 0;
 
         /*
          * One term at a time, per tradition, stopping once there are enough.
@@ -216,24 +231,61 @@ async function retrieve(
          * Per-tradition queries guarantee each text contributes its own best.
          */
         for (const term of terms) {
-          if (picked.length >= perText) break;
+          if (picked.length >= confirmBudget && overflow.length >= 1) break;
 
           const result = await searchPassages({
             query: term,
             intent: 'thematic_study',
             limit: perText,
             offset: 0,
-            includeScores: false,
+            includeScores: true,
             semantic: false,
             expand: false,
             filters: { texts: [textId] },
           });
 
-          for (const { passage } of result.results) {
-            if (picked.length >= perText) break;
-            if (seen.has(passage.passageKey)) continue;
-            seen.add(passage.passageKey);
-            picked.push(passage);
+          for (const hit of result.results) {
+            if (seen.has(hit.passage.passageKey)) continue;
+            seen.add(hit.passage.passageKey);
+            if (hit.score > topConfirmingScore) topConfirmingScore = hit.score;
+            if (picked.length < confirmBudget) {
+              picked.push(hit.passage);
+            } else if (overflow.length < 1) {
+              overflow.push(hit.passage);
+            }
+          }
+        }
+
+        // R3: Steelman counter-evidence retrieval with >= 60% relevance floor.
+        if (reserveCounterSlot) {
+          let counterAdded = false;
+          for (const cTerm of counterTerms) {
+            if (counterAdded) break;
+            const cResult = await searchPassages({
+              query: cTerm,
+              intent: 'thematic_study',
+              limit: 2,
+              offset: 0,
+              includeScores: true,
+              semantic: false,
+              expand: false,
+              filters: { texts: [textId] },
+            });
+            for (const cHit of cResult.results) {
+              if (seen.has(cHit.passage.passageKey)) continue;
+              if (passesCounterRelevanceFloor(cHit.score, topConfirmingScore)) {
+                seen.add(cHit.passage.passageKey);
+                picked.push(cHit.passage);
+                counterAdded = true;
+                break;
+              }
+            }
+          }
+          if (!counterAdded) {
+            counterSilentTraditions.push(textId);
+            if (overflow.length > 0 && picked.length < perText) {
+              picked.push(overflow[0]);
+            }
           }
         }
 
@@ -276,7 +328,7 @@ async function retrieve(
     await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, missing.length) }, worker));
   }
 
-  return out;
+  return { byText: out, counterSilentTraditions };
 }
 
 function toEvidence(
@@ -441,7 +493,9 @@ export async function weighInput(input: {
    * the honest "do these texts address this at all" probability. Reusing the
    * stances without re-deriving that number would mean inventing it.
    */
-  const memoryKey = `weigh:${statement}`;
+  // R5: Bumped cache key version (`weigh:v2:`) so pre-reasoning cached responses
+  // never shadow the enriched reasoning + counter-evidence shape.
+  const memoryKey = `weigh:v2:${statement}`;
   const remembered = await recallQueryMemory(memoryKey, { textIds: texts, requireNeural: true });
   const rememberedByText = new Map<TextId, NonNullable<typeof remembered>['passages']>();
   for (const row of remembered?.passages ?? []) {
@@ -476,13 +530,21 @@ export async function weighInput(input: {
         .catch(() => undefined)
     : Promise.resolve(undefined);
 
+  const claimStructure = analyzeClaimStructure(statement, Boolean(detectedFigure));
+  const counterSearchTerms =
+    kind === 'statement' || kind === 'yes_no_question'
+      ? counterTermsForInput(statement, claimStructure)
+      : [];
+
   const freshTexts = texts.filter((textId) => !rememberedByText.has(textId));
-  const candidatesByText = await retrieve(
+  const retrieved = await retrieve(
     statement,
     freshTexts,
     perText,
-    detectedFigure?.searchAliases ?? []
+    detectedFigure?.searchAliases ?? [],
+    counterSearchTerms
   );
+  const candidatesByText = retrieved.byText;
 
   // The gate question reads the same candidates whether they were just found
   // or remembered, so both are put in one place.
@@ -630,6 +692,14 @@ export async function weighInput(input: {
   const source = overallSource(traditions);
   const scoring = buildScoringBreakdown(kind, traditions, source);
   const figureBreakdown = await figurePromise;
+  const reasoning = buildWeighReasoning({
+    input: statement,
+    requestedTexts: texts,
+    traditions,
+    hasFigure: Boolean(detectedFigure),
+    counterSearchTerms,
+    counterSilentTraditions: retrieved.counterSilentTraditions,
+  });
 
   // Remember only passages and calibrated numbers, plus the stance label, so a
   // repeat of the same input can be answered without another model request.
@@ -659,6 +729,7 @@ export async function weighInput(input: {
     source,
     tookMs: Date.now() - startedAt,
     scoring,
+    reasoning,
     ...(figureBreakdown ? { figureBreakdown } : {}),
   };
 }
