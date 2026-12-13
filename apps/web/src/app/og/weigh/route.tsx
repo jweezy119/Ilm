@@ -7,6 +7,7 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 const NINE_TRADITIONS: ReadonlyArray<{ id: TextId; label: string }> = [
@@ -40,6 +41,7 @@ export function topStance(tradition: WeighTradition | undefined): string | null 
 }
 
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const rawInput = (searchParams.get('input') ?? searchParams.get('q') ?? '').trim();
   const locale = (searchParams.get('locale') ?? 'en').trim().toLowerCase();
@@ -87,6 +89,14 @@ export async function GET(request: Request) {
   const figureForms = figure
     ? [...new Set(figure.corpora.flatMap((c) => c.forms))].slice(0, 4)
     : [];
+
+  logOgRender({
+    route: 'weigh',
+    locale: locale || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: Boolean(data),
+  });
 
   return new ImageResponse(
     (

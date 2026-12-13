@@ -205,3 +205,29 @@ export function IlmOgFooter({
     </div>
   );
 }
+
+export interface OgRenderLogPayload {
+  route: 'ask' | 'compare' | 'passage' | 'shared' | 'story' | 'weigh';
+  locale?: string;
+  durationMs: number;
+  fontsLoaded: number;
+  hasData: boolean;
+}
+
+/**
+ * Emit a single-line structured JSON log to Fly web logs on every OG render.
+ * Strictly aggregate metadata (route, locale, durationMs, fontsLoaded, hasData)
+ * — never logs user queries, passage keys, or IP addresses.
+ */
+export function logOgRender(payload: OgRenderLogPayload): void {
+  const entry = {
+    event: 'og.render',
+    route: payload.route,
+    locale: payload.locale ?? 'en',
+    durationMs: Math.max(0, Math.round(payload.durationMs)),
+    fontsLoaded: payload.fontsLoaded,
+    hasData: payload.hasData,
+    ts: new Date().toISOString(),
+  };
+  console.info(JSON.stringify(entry));
+}

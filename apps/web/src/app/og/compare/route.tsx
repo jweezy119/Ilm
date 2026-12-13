@@ -7,12 +7,14 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 /**
  * Landscape card for a side-by-side comparison.
  */
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const keys = (searchParams.get('keys') ?? '')
     .split(',')
@@ -25,6 +27,14 @@ export async function GET(request: Request) {
     loadOgFonts(),
   ]);
   const count = passages.length || keys.length;
+
+  logOgRender({
+    route: 'compare',
+    locale: (searchParams.get('locale') ?? 'en').trim().toLowerCase() || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: passages.length > 0,
+  });
 
   return new ImageResponse(
     (

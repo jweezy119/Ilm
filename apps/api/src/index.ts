@@ -23,6 +23,7 @@ import { isPackStorageEnabled, loadPackStore } from './lib/pack-store';
 import { verifyLicenseKey, recordApiKeyUsage } from './services/licenses';
 import { flushTraffic, recordTraffic } from './services/traffic';
 import { flushMcpUsage } from './services/mcp-usage';
+import { recordHttpObservation, recordRateLimitHit } from './services/observability';
 import {
   DEFAULT_BODY_LIMIT_BYTES,
   MAX_PARAM_LENGTH,
@@ -70,7 +71,10 @@ async function main(): Promise<void> {
   // would double every agent request.
   app.addHook('onResponse', async (request, reply) => {
     const route = request.routeOptions?.url ?? 'unmatched';
-    if (route === '/mcp') return;
+    if (route !== '/metrics') {
+      recordHttpObservation(route, reply.statusCode, reply.elapsedTime);
+    }
+    if (route === '/mcp' || route === '/metrics') return;
     recordTraffic('api', route, reply.elapsedTime, reply.statusCode >= 400);
   });
 
@@ -130,13 +134,19 @@ async function main(): Promise<void> {
     },
     timeWindow: Number(process.env.RATE_LIMIT_WINDOW ?? 60000),
     // The envelope every other response uses, so a client can branch on it.
-    errorResponseBuilder: (_request, context) => ({
-      success: false,
-      error: {
-        code: 'RATE_LIMITED',
-        message: `Too many requests. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
-      },
-    }),
+    errorResponseBuilder: (request, context) => {
+      const route = request.routeOptions?.url ?? 'unmatched';
+      const ttlSec = Math.ceil(context.ttl / 1000);
+      recordRateLimitHit(route);
+      request.log.warn({ event: 'http.rate_limited', route, ttlSec }, 'rate limit exceeded');
+      return {
+        success: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: `Too many requests. Retry in ${ttlSec}s.`,
+        },
+      };
+    },
   });
 
   // Fastify 5 types the handler's error as `unknown`, so the shape Fastify errors

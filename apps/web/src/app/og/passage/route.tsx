@@ -7,9 +7,11 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const passageKey = (searchParams.get('key') ?? '').trim();
   const [passage, fonts] = await Promise.all([
@@ -26,6 +28,14 @@ export async function GET(request: Request) {
       ? `${passage.translation.slice(0, 220).trim()}…`
       : passage.translation
     : 'Read the texts. Draw your own conclusion.';
+
+  logOgRender({
+    route: 'passage',
+    locale: (searchParams.get('locale') ?? 'en').trim().toLowerCase() || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: Boolean(passage),
+  });
 
   return new ImageResponse(
     (

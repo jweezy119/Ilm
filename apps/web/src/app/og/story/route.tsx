@@ -7,12 +7,14 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 /**
  * Vertical 1080x1920 card, sized for an Instagram Story or a Short's cover.
  */
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const passageKey = (searchParams.get('key') ?? '').trim();
   const [passage, fonts] = await Promise.all([
@@ -29,6 +31,14 @@ export async function GET(request: Request) {
   const excerpt = isExcerpt ? `${full.slice(0, 480).trim()}…` : full;
 
   const fontSize = excerpt.length > 380 ? 40 : excerpt.length > 260 ? 46 : excerpt.length > 150 ? 54 : 64;
+
+  logOgRender({
+    route: 'story',
+    locale: (searchParams.get('locale') ?? 'en').trim().toLowerCase() || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: Boolean(passage),
+  });
 
   return new ImageResponse(
     (
