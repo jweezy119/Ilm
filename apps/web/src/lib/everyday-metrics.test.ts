@@ -10,6 +10,7 @@ import {
   normalizeWeightShares,
 } from './weight-presets';
 import { bandLabelKey, scoreBandOf } from './score-explainer';
+import { SOURCE_SENTENCE, SOURCE_TITLE, SOURCE_WORD } from '@/components/SourceBadge';
 
 const WEB_ROOT = join(__dirname, '../..');
 
@@ -126,5 +127,46 @@ describe('Everyday-friendly weights, presets & score bands (PR 1: R1, R3, R4, R5
         expect(json.weigh.legend[k]?.trim().length, `${loc}.weigh.legend.${k}`).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('preserves SourceBadge public exports, inline disclosure a11y, Escape close & zero portal deps (R2, R8)', () => {
+    expect(SOURCE_WORD).toEqual({
+      jev: 'jev',
+      laya: 'laya',
+      local: 'local',
+      derived: 'rule',
+      manual: 'manual',
+    });
+    expect(SOURCE_SENTENCE.jev).toBe('Judged by Jev');
+    expect(SOURCE_TITLE.derived).toContain('deterministic local rule');
+
+    const src = readFileSync(join(WEB_ROOT, 'src/components/SourceBadge.tsx'), 'utf8');
+    expect(src).toContain('data-testid="source-badge"');
+    expect(src).toContain('aria-expanded={open}');
+    expect(src).toContain('aria-controls={panelId}');
+    expect(src).toContain('role="region"');
+    expect(src).toContain("e.key === 'Escape'");
+    expect(src).toContain('{open ? (');
+    // Must not pull in portal-based tooltip libraries (R2, R8)
+    expect(src).not.toContain('createPortal');
+    expect(src).not.toContain('@radix-ui');
+  });
+
+  it('wires Reading Lenses, touched flag, and RTL-reversing composition bar in SettingsClient (R4, R7)', () => {
+    const src = readFileSync(join(WEB_ROOT, 'src/app/[locale]/settings/SettingsClient.tsx'), 'utf8');
+    expect(src).toContain('WEIGHT_PRESET_SLUGS');
+    expect(src).toContain('sliderTouched');
+    expect(src).toContain('data-testid="weights-composition"');
+    expect(src).toContain('rtl:flex-row-reverse');
+  });
+
+  it('wires R1 match-relevance readout, R6 derived mixedThreshold copy, and progressive legend in WeighClient', () => {
+    const src = readFileSync(join(WEB_ROOT, 'src/app/[locale]/weigh/WeighClient.tsx'), 'utf8');
+    expect(src).toContain("t('bands.matchReadout'");
+    expect(src).toContain("t('bands.disclaimer')");
+    expect(src).toContain("t('plainMath.mixedThreshold'");
+    expect(src).toContain('scoring.mixedThreshold.toFixed(2)');
+    expect(src).toContain('aria-controls="weigh-score-legend"');
+    expect(src).toContain('id="weigh-score-legend"');
   });
 });

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
-import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, ExternalLink, FileText, Loader2, RotateCcw, Scale, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Calculator, Check, ChevronDown, ExternalLink, FileText, HelpCircle, Loader2, RotateCcw, Scale, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import type {
   TextId,
   WeighEvidence,
@@ -29,6 +29,7 @@ import {
   DEFAULT_QUALIFY_WEIGHT,
   recomputeWeighSensitivity,
 } from '@/lib/weigh-sensitivity';
+import { bandLabelKey, scoreBandOf } from '@/lib/score-explainer';
 import { TEXT_IDS, cn, getTextChipClass, getTextLabel, percent } from '@/lib/utils';
 
 const STANCE_KEY: Record<string, string> = {
@@ -146,8 +147,14 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', STANCE_STYLE[item.stance])}>
             {t(STANCE_KEY[item.stance] ?? 'stanceUnrelated')}
           </span>
-          <span className="font-mono text-[11px] text-fg-faint" title={t('strength')}>
-            {percent(item.strength)}
+          <span
+            className="font-mono text-[11px] tabular-nums text-fg-faint"
+            title={t('bands.disclaimer')}
+          >
+            {t('bands.matchReadout', {
+              band: t(bandLabelKey(scoreBandOf(item.strength))),
+              pct: percent(item.strength),
+            })}
           </span>
           <SourceBadge source={item.source} />
         </div>
@@ -184,14 +191,14 @@ function EvidenceRow({ item }: { item: WeighEvidence }) {
       {item.calculation ? (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-fg-faint">
           {typeof item.calculation.rawChoiceProbability === 'number' ? (
-            <span>{t('calcChoice', { pct: percent(item.calculation.rawChoiceProbability) })}</span>
+            <span>{t('plainMath.stanceConfidence', { pct: percent(item.calculation.rawChoiceProbability) })}</span>
           ) : null}
           {typeof item.calculation.gateProbability === 'number' ? (
-            <span>{t('calcGate', { pct: percent(item.calculation.gateProbability) })}</span>
+            <span>{t('plainMath.topicRelevance', { pct: percent(item.calculation.gateProbability) })}</span>
           ) : null}
           {typeof item.calculation.totalTerms === 'number' && item.calculation.totalTerms > 0 ? (
             <span>
-              {t('calcTerms', {
+              {t('plainMath.termsMatched', {
                 matched: item.calculation.matchedTerms?.length ?? 0,
                 total: item.calculation.totalTerms,
               })}
@@ -315,6 +322,7 @@ function ScoreBreakdownPanel({
 }) {
   const t = useTranslations('weigh');
   const [open, setOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [mixedThreshold, setMixedThreshold] = useState(scoring.mixedThreshold || DEFAULT_MIXED_THRESHOLD);
   const [qualifyWeight, setQualifyWeight] = useState(DEFAULT_QUALIFY_WEIGHT);
 
@@ -336,17 +344,52 @@ function ScoreBreakdownPanel({
 
   return (
     <div className="mt-3 border-t border-line-soft pt-3">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-expanded={open}
-        aria-controls="weigh-scoring-breakdown"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-      >
-        <Calculator className="h-3.5 w-3.5" aria-hidden />
-        <span>{t('howCalculated')}</span>
-        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-expanded={open}
+          aria-controls="weigh-scoring-breakdown"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+        >
+          <Calculator className="h-3.5 w-3.5" aria-hidden />
+          <span>{t('howCalculated')}</span>
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setLegendOpen((prev) => !prev)}
+          aria-expanded={legendOpen}
+          aria-controls="weigh-score-legend"
+          className="no-print inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg hover:underline"
+        >
+          <HelpCircle className="h-3.5 w-3.5" aria-hidden />
+          <span>{legendOpen ? t('legend.close') : t('legend.trigger')}</span>
+        </button>
+      </div>
+
+      {legendOpen ? (
+        <div
+          id="weigh-score-legend"
+          role="region"
+          aria-label={t('legend.trigger')}
+          className="mt-3 grid gap-2.5 rounded-xl border border-line bg-bg/70 p-3.5 text-xs sm:grid-cols-3"
+        >
+          <div>
+            <div className="font-semibold text-fg">{t('legend.bandsTitle')}</div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">{t('legend.bandsBody')}</p>
+          </div>
+          <div>
+            <div className="font-semibold text-fg">{t('legend.sourcesTitle')}</div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">{t('legend.sourcesBody')}</p>
+          </div>
+          <div>
+            <div className="font-semibold text-fg">{t('legend.alignmentTitle')}</div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">{t('legend.alignmentBody')}</p>
+          </div>
+        </div>
+      ) : null}
 
       {open ? (
         <div
@@ -415,10 +458,10 @@ function ScoreBreakdownPanel({
             </div>
           </dl>
 
-          <p className="font-mono text-[11px] text-fg-faint">
+          <p className="text-xs leading-relaxed text-fg-muted">
             {scoring.formula === 'literal_term_overlap'
-              ? t('calcFormulaDerived')
-              : t('calcFormulaJev', { threshold: scoring.mixedThreshold.toFixed(2) })}
+              ? t('plainMath.derivedRule')
+              : `${t('plainMath.summaryJev')} ${t('plainMath.mixedThreshold', { threshold: scoring.mixedThreshold.toFixed(2) })}`}
           </p>
 
           {/* Interactive classroom sensitivity simulator (client-side what-if math) */}

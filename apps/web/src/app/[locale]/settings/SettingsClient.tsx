@@ -19,6 +19,21 @@ import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { getTextLabel, percent, TEXT_IDS } from '@/lib/utils';
+import {
+  WEIGHT_PRESETS,
+  WEIGHT_PRESET_SLUGS,
+  detectActiveWeightPreset,
+  normalizeWeightShares,
+  type WeightDimension,
+} from '@/lib/weight-presets';
+
+const DIMENSION_BAR_CLASS: Record<WeightDimension, string> = {
+  thematic: 'bg-accent',
+  linguistic: 'bg-status-info-fg',
+  narrative: 'bg-status-ok-fg',
+  historical: 'bg-status-warn-fg',
+  theological: 'bg-fg-muted',
+};
 
 const DIMENSIONS: Array<{ key: keyof RecommendationWeights; label: string; help: string }> = [
   { key: 'thematic', label: 'Thematic', help: 'Shared subject matter, from scored themes' },
@@ -52,6 +67,7 @@ export default function SettingsPage() {
   const [localIndexBusy, setLocalIndexBusy] = useState(false);
   const [localIndexSnapshot, setLocalIndexSnapshot] = useState<LocalIndexStatusSnapshot | null>(null);
   const [localIndexMsg, setLocalIndexMsg] = useState<string | null>(null);
+  const [sliderTouched, setSliderTouched] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
@@ -93,10 +109,12 @@ export default function SettingsPage() {
   }, [diagnosticsOpen]);
 
   const total = DIMENSIONS.reduce((sum, d) => sum + weights[d.key], 0);
-  const normalized = total > 0 ? DIMENSIONS.map((d) => ({ ...d, value: weights[d.key] / total })) : DIMENSIONS.map((d) => ({ ...d, value: 0 }));
+  const shares = normalizeWeightShares(weights);
+  const activePreset = detectActiveWeightPreset(weights, sliderTouched);
 
   const change = (key: keyof RecommendationWeights, value: number) => {
     setStatus('idle');
+    setSliderTouched(true);
     setWeights({ [key]: value });
   };
 
@@ -123,22 +141,85 @@ export default function SettingsPage() {
       <PageHeader title={ts('title')} description={ts('intro')} />
 
       <section className="card max-w-3xl p-5">
-        <h2 className="mb-1 text-sm font-medium">{ts('weightsTitle')}</h2>
-        <p className="mb-5 text-xs text-fg-muted">
-          Total: <span className="font-mono">{total.toFixed(2)}</span> — normalised to 1.0 when ranking and when saved.
-        </p>
+        <div className="mb-4 space-y-1">
+          <h2 className="text-sm font-medium">{ts('lenses.title')}</h2>
+          <p className="text-xs text-fg-muted">{ts('lenses.subtitle')}</p>
+        </div>
+
+        {/* One-tap Reading Lenses (R3 semantic slugs, R4 touched-aware highlight) */}
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={ts('lenses.title')}>
+          {WEIGHT_PRESET_SLUGS.map((slug) => {
+            const active = activePreset === slug;
+            return (
+              <button
+                key={slug}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setStatus('idle');
+                  setSliderTouched(false);
+                  setWeights(WEIGHT_PRESETS[slug]);
+                }}
+                className={
+                  active
+                    ? 'rounded-full border border-accent bg-accent-soft px-3 py-1 text-xs font-semibold text-accent'
+                    : 'rounded-full border border-line bg-bg px-3 py-1 text-xs font-medium text-fg-muted transition-colors hover:border-accent/50 hover:text-fg'
+                }
+              >
+                {ts(`lenses.${slug}.label`)}
+              </button>
+            );
+          })}
+          {activePreset === 'custom' ? (
+            <span className="rounded-full border border-status-info-border bg-status-info-bg px-3 py-1 text-xs font-medium text-status-info-fg">
+              {ts('lenses.custom')}
+            </span>
+          ) : null}
+        </div>
+
+        {activePreset !== 'custom' ? (
+          <p className="mb-4 text-xs text-fg-faint">{ts(`lenses.${activePreset}.description`)}</p>
+        ) : null}
+
+        {/* Live 100% stacked composition bar (RTL flips via rtl:flex-row-reverse, R7) */}
+        <div className="mb-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-fg-faint">
+            <span>{ts('lenses.barLabel')}</span>
+            <span className="font-mono tabular-nums">100%</span>
+          </div>
+          <div
+            data-testid="weights-composition"
+            className="flex h-2.5 w-full flex-row overflow-hidden rounded-full bg-line-soft rtl:flex-row-reverse"
+          >
+            {DIMENSIONS.map((dim) => {
+              const pct = shares[dim.key];
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={dim.key}
+                  title={`${dim.label}: ${pct}%`}
+                  className={DIMENSION_BAR_CLASS[dim.key]}
+                  style={{ width: `${pct}%` }}
+                />
+              );
+            })}
+          </div>
+        </div>
 
         <ul className="space-y-5">
           {DIMENSIONS.map((dim) => {
-            const share = normalized.find((n) => n.key === dim.key)?.value ?? 0;
+            const sharePct = shares[dim.key];
             return (
               <li key={dim.key}>
                 <div className="mb-1.5 flex items-baseline justify-between gap-3">
                   <label htmlFor={dim.key} className="text-sm font-medium">
                     {dim.label}
                   </label>
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
-                    {weights[dim.key].toFixed(2)} → {percent(share)}
+                  <span
+                    className="shrink-0 font-mono text-xs tabular-nums text-fg-muted"
+                    title={`${weights[dim.key].toFixed(2)} / ${total.toFixed(2)}`}
+                  >
+                    <strong className="font-semibold text-fg">{sharePct}%</strong>
                   </span>
                 </div>
                 <input
@@ -159,21 +240,22 @@ export default function SettingsPage() {
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <button type="button" onClick={save} disabled={status === 'saving'} className="btn btn-primary !py-1.5">
-            {status === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            {status === 'saved' ? <Check className="h-3.5 w-3.5" /> : null}
+            {status === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+            {status === 'saved' ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
             {status === 'saved' ? 'Saved' : 'Save to this browser'}
           </button>
           <button
             type="button"
             onClick={() => {
               resetWeights();
+              setSliderTouched(false);
               setStatus('idle');
             }}
             className="btn btn-secondary !py-1.5"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Reset
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
           </button>
-          {error ? <span className="text-xs text-red-700">{error}</span> : null}
+          {error ? <span className="text-xs text-status-danger-fg">{error}</span> : null}
         </div>
       </section>
 
