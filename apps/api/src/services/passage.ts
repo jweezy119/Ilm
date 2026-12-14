@@ -11,6 +11,7 @@ import { cached, catalogueCache, corpusCache } from '../lib/corpus-cache';
 import { getPackStoreIfEnabled } from '../lib/pack-store';
 import { Passage, TextId, BookMetadata, PassageKey, createPassageKey, TEXT_METADATA } from '@ilm/shared';
 import type { CrossReference } from '@prisma/client';
+import { getHistoricalContext } from './historical-context';
 
 /**
  * What every passage read loads.
@@ -40,9 +41,23 @@ type PassageRow = Prisma.PassageGetPayload<{ include: typeof passageInclude }>;
 // PASSAGE READS
 // ============================================================================
 
+/**
+ * Attach curated dating to a passage.
+ *
+ * Only the pack store needs this: the Postgres path attaches it in `toPassage`.
+ * Kept as one helper so a pack-mode reader gets exactly what a database-backed
+ * one gets.
+ */
+function withHistorical(passage: Passage): Passage {
+  return { ...passage, historical: getHistoricalContext(passage.textId, passage.book) };
+}
+
 export async function getPassageById(id: string): Promise<Passage | null> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassageByKey(id);
+  if (pack) {
+    const passage = await pack.getPassageByKey(id);
+    return passage ? withHistorical(passage) : passage;
+  }
   return cached(`passageId:${id}`, async () => {
     const row = await prisma.passage.findUnique({ where: { id }, include: passageInclude });
     return row ? toPassage(row) : null;
@@ -51,7 +66,10 @@ export async function getPassageById(id: string): Promise<Passage | null> {
 
 export async function getPassageByKey(key: string): Promise<Passage | null> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassageByKey(key);
+  if (pack) {
+    const passage = await pack.getPassageByKey(key);
+    return passage ? withHistorical(passage) : passage;
+  }
   return cached(`passage:${key}`, async () => {
     const row = await prisma.passage.findUnique({ where: { passageKey: key }, include: passageInclude });
     return row ? toPassage(row) : null;
@@ -61,7 +79,7 @@ export async function getPassageByKey(key: string): Promise<Passage | null> {
 export async function getPassagesByIds(ids: string[]): Promise<Passage[]> {
   if (ids.length === 0) return [];
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassagesByKeys(ids);
+  if (pack) return (await pack.getPassagesByKeys(ids)).map(withHistorical);
   const hitById = new Map<string, Passage>();
   const missing: string[] = [];
   for (const id of ids) {
@@ -84,7 +102,7 @@ export async function getPassagesByIds(ids: string[]): Promise<Passage[]> {
 export async function getPassagesByKeys(keys: string[]): Promise<Passage[]> {
   if (keys.length === 0) return [];
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassagesByKeys(keys);
+  if (pack) return (await pack.getPassagesByKeys(keys)).map(withHistorical);
   const hitByKey = new Map<string, Passage>();
   const missing: string[] = [];
   for (const key of keys) {
@@ -118,7 +136,7 @@ function orderByRequested<T extends { passageKey: string }>(keys: string[], rows
 
 export async function getPassagesByText(textId: TextId, limit = 100, offset = 0): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassagesByText(textId, limit, offset);
+  if (pack) return (await pack.getPassagesByText(textId, limit, offset)).map(withHistorical);
   const rows = await prisma.passage.findMany({
     where: { textId },
     orderBy: { verseOrder: 'asc' },
@@ -131,7 +149,7 @@ export async function getPassagesByText(textId: TextId, limit = 100, offset = 0)
 
 export async function getPassagesByBook(textId: TextId, bookSlug: string, limit = 200, offset = 0): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassagesByBook(textId, bookSlug, limit, offset);
+  if (pack) return (await pack.getPassagesByBook(textId, bookSlug, limit, offset)).map(withHistorical);
   const rows = await prisma.passage.findMany({
     where: { textId, bookSlug },
     orderBy: [{ chapterNum: 'asc' }, { verseNum: 'asc' }],
@@ -144,7 +162,7 @@ export async function getPassagesByBook(textId: TextId, bookSlug: string, limit 
 
 export async function getPassagesByChapter(textId: TextId, bookSlug: string, chapter: number): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return pack.getPassagesByChapter(textId, bookSlug, chapter);
+  if (pack) return (await pack.getPassagesByChapter(textId, bookSlug, chapter)).map(withHistorical);
   return cached(`chapter:${textId}:${bookSlug}:${chapter}`, async () => {
     const rows = await prisma.passage.findMany({
       where: { textId, bookSlug, chapterNum: chapter },
@@ -647,6 +665,7 @@ function toPassage(row: PassageRow): Passage {
         text: t.text,
         isPrimary: t.translation.isPrimary,
       })),
+    historical: getHistoricalContext(row.textId as TextId, row.bookSlug),
     metadata: {
       language: (row.language as never) ?? 'english',
       writingSystem: WRITING_SYSTEM[row.language] ?? 'Latin',

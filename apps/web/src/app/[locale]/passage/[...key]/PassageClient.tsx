@@ -47,6 +47,7 @@ import { SourceBadge, SOURCE_SENTENCE } from '@/components/SourceBadge';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { TranslationSwitcher, useTranslationChoice } from '@/components/TranslationSwitcher';
 import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
+import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { useSettingsStore } from '@/store';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, truncate, TEXT_STYLES } from '@/lib/utils';
 
@@ -329,6 +330,8 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
               ) : null}
             </div>
           </article>
+
+          <ProvenanceCard passage={passage} />
 
           <ResearchToolsBar passage={passage} />
 

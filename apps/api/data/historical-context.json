@@ -1,0 +1,540 @@
+[
+  {
+    "textId": "quran",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 610,
+        "endYear": 632,
+        "basis": "traditional",
+        "label": "Revelation to Muhammad, 610–632 CE (traditional)",
+        "source": "Watt & Bell, Introduction to the Qur'an (1970)"
+      },
+      {
+        "kind": "manuscript",
+        "startYear": 650,
+        "endYear": 800,
+        "basis": "extant_witness",
+        "label": "Extant manuscript witnesses (7th–8th century)",
+        "source": "Sadeghi & Goudarzi, 'Ṣanʿāʾ 1 and the Qurʾān's Text', Arabica 59 (2012)"
+      }
+    ],
+    "origin": {
+      "place": "Mecca and Medina, Arabian Peninsula",
+      "source": "Traditional accounts; see Watt & Bell, Introduction to the Qur'an (1970)"
+    }
+  },
+  {
+    "textId": "torah",
+    "claims": [],
+    "origin": {
+      "place": "Ancient Israel and Judah; final redaction in Babylon and Yehud",
+      "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+    }
+  },
+  {
+    "textId": "torah",
+    "bookId": "Genesis",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": -1000,
+        "endYear": -400,
+        "basis": "disputed",
+        "label": "Critical scholarship: layered composition",
+        "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+      },
+      {
+        "kind": "composition",
+        "startYear": -1400,
+        "endYear": -1200,
+        "basis": "traditional",
+        "label": "Traditional attribution to Moses",
+        "source": "Deuteronomy 31:9; Babylonian Talmud, Bava Batra 14b"
+      }
+    ]
+  },
+  {
+    "textId": "torah",
+    "bookId": "Exodus",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": -950,
+        "endYear": -400,
+        "basis": "disputed",
+        "label": "Critical scholarship: layered composition",
+        "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+      },
+      {
+        "kind": "composition",
+        "startYear": -1400,
+        "endYear": -1200,
+        "basis": "traditional",
+        "label": "Traditional attribution to Moses",
+        "source": "Deuteronomy 31:9; Babylonian Talmud, Bava Batra 14b"
+      }
+    ]
+  },
+  {
+    "textId": "torah",
+    "bookId": "Leviticus",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": -700,
+        "endYear": -400,
+        "basis": "disputed",
+        "label": "Critical scholarship: priestly material",
+        "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+      },
+      {
+        "kind": "composition",
+        "startYear": -1400,
+        "endYear": -1200,
+        "basis": "traditional",
+        "label": "Traditional attribution to Moses",
+        "source": "Deuteronomy 31:9; Babylonian Talmud, Bava Batra 14b"
+      }
+    ]
+  },
+  {
+    "textId": "torah",
+    "bookId": "Numbers",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": -700,
+        "endYear": -400,
+        "basis": "disputed",
+        "label": "Critical scholarship: layered composition",
+        "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+      },
+      {
+        "kind": "composition",
+        "startYear": -1400,
+        "endYear": -1200,
+        "basis": "traditional",
+        "label": "Traditional attribution to Moses",
+        "source": "Deuteronomy 31:9; Babylonian Talmud, Bava Batra 14b"
+      }
+    ]
+  },
+  {
+    "textId": "torah",
+    "bookId": "Deuteronomy",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": -700,
+        "endYear": -500,
+        "basis": "disputed",
+        "label": "Critical scholarship: core dated to the 7th century BCE",
+        "source": "Coogan & Chapman, A Brief Introduction to the Old Testament"
+      },
+      {
+        "kind": "composition",
+        "startYear": -1400,
+        "endYear": -1200,
+        "basis": "traditional",
+        "label": "Traditional attribution to Moses",
+        "source": "Deuteronomy 31:9; Babylonian Talmud, Bava Batra 14b"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "claims": [
+      {
+        "kind": "manuscript",
+        "startYear": 125,
+        "endYear": 400,
+        "basis": "extant_witness",
+        "label": "Earliest papyri and great codices",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ],
+    "origin": {
+      "place": "Eastern Mediterranean (Jerusalem, Antioch, Ephesus, Corinth, Rome)",
+      "source": "Brown, An Introduction to the New Testament (1997)"
+    }
+  },
+  {
+    "textId": "nt",
+    "bookId": "Matthew",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 80,
+        "endYear": 95,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Mark",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 65,
+        "endYear": 75,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Luke",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 80,
+        "endYear": 100,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "John",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Acts",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 80,
+        "endYear": 100,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Romans",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 56,
+        "endYear": 58,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "1 Corinthians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 53,
+        "endYear": 55,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "2 Corinthians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 55,
+        "endYear": 57,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Galatians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 50,
+        "endYear": 58,
+        "basis": "disputed",
+        "label": "Date disputed (early and late datings argued)",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Ephesians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Philippians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 62,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Colossians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "1 Thessalonians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 50,
+        "endYear": 51,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "2 Thessalonians",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 51,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "1 Timothy",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "2 Timothy",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Titus",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Philemon",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 62,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Hebrews",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Author and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "James",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "1 Peter",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "2 Peter",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 100,
+        "endYear": 130,
+        "basis": "disputed",
+        "label": "Authorship and date disputed (likely latest NT writing)",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "1 John",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "2 John",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "3 John",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 110,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Jude",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 60,
+        "endYear": 90,
+        "basis": "disputed",
+        "label": "Authorship and date disputed",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  },
+  {
+    "textId": "nt",
+    "bookId": "Revelation",
+    "claims": [
+      {
+        "kind": "composition",
+        "startYear": 90,
+        "endYear": 96,
+        "basis": "scholarly_consensus",
+        "label": "Critical consensus",
+        "source": "Brown, An Introduction to the New Testament (1997)"
+      }
+    ]
+  }
+]

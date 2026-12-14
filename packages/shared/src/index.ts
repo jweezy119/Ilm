@@ -242,6 +242,56 @@ export const CrossRefSchema = z.object({
 });
 export type CrossRef = z.infer<typeof CrossRefSchema>;
 
+// ============================================================================
+// Historical Context
+// ============================================================================
+
+/**
+ * A dated claim about a text, with the basis for it.
+ *
+ * Years are signed integers: negative is BCE, positive is CE. There is no year
+ * zero, so a range crossing the era boundary is written -1 to 1 and shown as
+ * "1 BCE – 1 CE". Always a range, never a point: these texts were composed and
+ * edited over centuries, and most datings are contested.
+ */
+export const HistoricalClaimSchema = z
+  .object({
+    kind: z.enum(['composition', 'manuscript']),
+    startYear: z.number().int(),
+    endYear: z.number().int(),
+    basis: z.enum(['scholarly_consensus', 'traditional', 'disputed', 'extant_witness']),
+    label: z.string().min(1),
+    /** Required: a dating with no source is not displayed. */
+    source: z.string().min(1),
+    sourceUrl: z.string().url().optional(),
+  })
+  .refine((claim) => claim.startYear <= claim.endYear, {
+    message: 'startYear must not be later than endYear',
+  });
+export type HistoricalClaim = z.infer<typeof HistoricalClaimSchema>;
+
+export const HistoricalOriginSchema = z.object({
+  place: z.string().min(1),
+  source: z.string().min(1),
+  sourceUrl: z.string().url().optional(),
+});
+
+/**
+ * Dating and origin for one corpus or one book.
+ *
+ * Keyed by textId, with an optional bookId for a book-specific entry. The API
+ * merges a book entry with its corpus entry: book claims first, then corpus
+ * claims, and a book origin wins over the corpus origin. That lets a corpus
+ * state its manuscripts once while each book states its own composition.
+ */
+export const HistoricalContextSchema = z.object({
+  textId: TextIdSchema,
+  bookId: z.string().optional(),
+  claims: z.array(HistoricalClaimSchema).default([]),
+  origin: HistoricalOriginSchema.optional(),
+});
+export type HistoricalContext = z.infer<typeof HistoricalContextSchema>;
+
 export const PassageSchema = z.object({
   id: z.string(),
   passageKey: z.string(), // canonical key: "quran:2:1:255", "nt:john:3:16"
@@ -265,6 +315,11 @@ export const PassageSchema = z.object({
    */
   alternativeTranslations: z.array(TranslationSchema).default([]),
   metadata: PassageMetadataSchema,
+  /**
+   * Dating and origin for this passage's book, when recorded. Structured and
+   * sourced; absent rather than guessed when nothing is known.
+   */
+  historical: HistoricalContextSchema.optional(),
   embeddings: z.array(z.number()).default([]), // Semantic vector
   themes: z.array(ThemeScoreSchema).default([]),
   crossReferences: z.array(CrossRefSchema).default([]),

@@ -1252,5 +1252,29 @@
     "unitVerse": "verses",
     "unitHonestyNote": "Counts are shown with each corpus's native unit (Quran per surah; other corpora per verse) so different units are never conflated.",
     "weighFigure": "Weigh {name}"
+  },
+  "provenance": {
+    "about": "About this passage",
+    "corpus": "Tradition",
+    "reference": "Reference",
+    "language": "Language",
+    "translation": "Translation",
+    "revelationOrder": "Revelation order",
+    "themes": "Scored themes",
+    "showHistory": "Show historical context",
+    "showFacts": "Back to passage facts",
+    "historical": "Historical context",
+    "origin": "Origin",
+    "source": "Source",
+    "noDating": "No dating recorded for this text yet.",
+    "rangeNote": "Ranges, not single years: these texts were composed and edited over time, and the dating is often contested.",
+    "bce": "BCE",
+    "ce": "CE",
+    "basis": {
+      "scholarly_consensus": "Scholarly consensus",
+      "traditional": "Traditional",
+      "disputed": "Disputed",
+      "extant_witness": "Extant witness"
+    }
   }
 }
