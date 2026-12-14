@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +27,7 @@ import { Page } from '@/components/Shell';
 import { usePodcast } from '@/components/PodcastContext';
 import { AddToJourney } from '@/components/AddToJourney';
 import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
+import { ProvenanceFlip } from '@/components/ProvenanceCard';
 import { verseLabel } from '@/lib/reciters';
 import type { BookMetadata, TextId } from '@ilm/shared';
 
@@ -563,6 +565,7 @@ function ReadingPane({
 
   const hasOriginal = useMemo(() => data?.verses.some((v) => v.originalText && v.originalText !== v.text) ?? false, [data]);
   const readingScale = useReadingScale();
+  const provenanceT = useTranslations('provenance');
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
   if (!data) {
@@ -575,6 +578,8 @@ function ReadingPane({
       </div>
     );
   }
+
+  const activeTranslation = data.translations.find((item) => item.id === data.translationId);
 
   return (
     <article>
@@ -688,6 +693,23 @@ function ReadingPane({
           </div>
         ) : null}
       </header>
+
+      {/* Dating is book-level, so it is shown once here rather than on every verse. */}
+      <div className="mb-6">
+        <ProvenanceFlip
+          facts={[
+            [provenanceT('corpus'), getTextLabel(data.textId)],
+            [provenanceT('reference'), `${data.bookName} ${data.chapter}`],
+            ...(activeTranslation
+              ? ([[provenanceT('translation'), activeTranslation.name]] as Array<[string, string]>)
+              : []),
+            ...(data.verses[0]?.language
+              ? ([[provenanceT('language'), data.verses[0].language]] as Array<[string, string]>)
+              : []),
+          ]}
+          historical={data.historical}
+        />
+      </div>
 
       {/* Chapter jump, when a book has enough of them to be worth listing. */}
       {data.chapterCount > 3 ? (

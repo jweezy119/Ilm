@@ -26,6 +26,7 @@ import { boundedString } from '../../lib/security';
 import { getSavantClient } from '../savant';
 import { verifyCitation } from './verify-citation';
 import { auditText, MAX_AUDIT_TEXT_CHARS } from '../audit';
+import { getHistoricalContext } from '../historical-context';
 
 export interface McpToolAnnotations {
   title?: string;
@@ -318,6 +319,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       book: STRING_SCHEMA,
       chapter: NUMBER_SCHEMA,
       window: NUMBER_SCHEMA,
+      historical: {
+        type: 'object',
+        description: 'Dating and origin for the book, each claim carrying a basis and a source',
+        additionalProperties: true,
+      },
       verses: {
         type: 'array',
         items: {
@@ -722,6 +728,8 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
         book: focal.book,
         chapter: focal.chapter,
         window: windowSize,
+        // Book-level, so it is stated once here rather than on every verse.
+        historical: getHistoricalContext(focal.textId, focal.book),
         verses: slice.map((p) => ({
           passageKey: p.passageKey,
           verse: p.verse,

@@ -52,6 +52,7 @@ import {
 } from '../services/comparison';
 import { recordCoStudyPair } from '../services/brain';
 import { getEmbeddingConfig } from '../services/embeddings';
+import { getHistoricalContext } from '../services/historical-context';
 
 export async function registerPassageRoutes(app: FastifyInstance): Promise<void> {
 interface Coverage {
@@ -404,7 +405,9 @@ app.get('/api/texts/:textId/books/:bookId/read', async (request: FastifyRequest<
     return fail(reply, 404, 'NOT_FOUND', `No book ${bookId} in ${textId}, or it has no English translation`);
   }
   reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
-  return ok(reading);
+  // Once per book, not once per verse: the dating is book-level and a chapter
+  // can hold hundreds of verses.
+  return ok({ ...reading, historical: getHistoricalContext(textId, bookId) });
 });
 
 app.get(

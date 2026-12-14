@@ -5,6 +5,7 @@ import type {
   CorpusVerdict,
   CrossRef,
   CrossExaminationResponse,
+  HistoricalContext,
   LexiconLookup,
   LicenseInfo,
   ObservabilitySnapshot,
@@ -245,6 +246,8 @@ export interface BookReading {
   }>;
   translationId: string;
   chapter: number;
+  /** Dating and origin for the book, stated once. Absent when none is recorded. */
+  historical?: HistoricalContext;
   verses: Array<{
     passageKey: string;
     chapter: number;

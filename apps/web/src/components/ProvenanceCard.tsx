@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { History, RotateCw } from 'lucide-react';
-import type { HistoricalClaim, Passage } from '@ilm/shared';
+import type { HistoricalClaim, HistoricalContext, Passage } from '@ilm/shared';
 import { cn, getTextLabel } from '@/lib/utils';
 
 /**
@@ -48,26 +48,21 @@ function SourceLine({ source, sourceUrl }: { source: string; sourceUrl?: string 
   );
 }
 
-export function ProvenanceCard({ passage }: { passage: Passage }) {
+export function ProvenanceFlip({
+  facts,
+  themes = [],
+  historical,
+}: {
+  facts: Array<[string, string]>;
+  themes?: Array<{ theme: string }>;
+  historical?: HistoricalContext;
+}) {
   const t = useTranslations('provenance');
   const [flipped, setFlipped] = useState(false);
   const frontId = useId();
   const backId = useId();
-  const historical = passage.historical;
 
-  const facts: Array<[string, string]> = [
-    [t('corpus'), getTextLabel(passage.textId)],
-    [t('reference'), `${passage.book} ${passage.chapter}:${passage.verse}`],
-    [t('language'), passage.metadata.language],
-    ...(passage.primaryTranslationName
-      ? ([[t('translation'), passage.primaryTranslationName]] as Array<[string, string]>)
-      : []),
-    ...(passage.metadata.revelationOrder
-      ? ([[t('revelationOrder'), String(passage.metadata.revelationOrder)]] as Array<[string, string]>)
-      : []),
-  ];
-
-  const themes = passage.themes.slice(0, 3);
+  const shownThemes = themes.slice(0, 3);
   const hasHistory = Boolean(historical && (historical.claims.length > 0 || historical.origin));
 
   return (
@@ -98,11 +93,11 @@ export function ProvenanceCard({ passage }: { passage: Passage }) {
               ))}
             </dl>
 
-            {themes.length > 0 ? (
+            {shownThemes.length > 0 ? (
               <div className="mt-3">
                 <p className="text-xs uppercase tracking-wide text-ink-500">{t('themes')}</p>
                 <ul className="mt-1 flex flex-wrap gap-1.5">
-                  {themes.map((theme) => (
+                  {shownThemes.map((theme) => (
                     <li
                       key={theme.theme}
                       className="rounded-full border border-ink-300 px-2 py-0.5 text-xs dark:border-ink-700"
@@ -153,4 +148,22 @@ export function ProvenanceCard({ passage }: { passage: Passage }) {
       </div>
     </section>
   );
+}
+
+/** The passage-page card: facts about the passage, dated context on the back. */
+export function ProvenanceCard({ passage }: { passage: Passage }) {
+  const t = useTranslations('provenance');
+  const facts: Array<[string, string]> = [
+    [t('corpus'), getTextLabel(passage.textId)],
+    [t('reference'), `${passage.book} ${passage.chapter}:${passage.verse}`],
+    [t('language'), passage.metadata.language],
+    ...(passage.primaryTranslationName
+      ? ([[t('translation'), passage.primaryTranslationName]] as Array<[string, string]>)
+      : []),
+    ...(passage.metadata.revelationOrder
+      ? ([[t('revelationOrder'), String(passage.metadata.revelationOrder)]] as Array<[string, string]>)
+      : []),
+  ];
+
+  return <ProvenanceFlip facts={facts} themes={passage.themes} historical={passage.historical} />;
 }

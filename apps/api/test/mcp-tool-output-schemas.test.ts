@@ -89,4 +89,35 @@ describe('MCP tool output schemas', () => {
     expect(validates(schema, success)).toBe(true);
     expect(validates(schema, { error: 'query is required' })).toBe(true);
   });
+
+  it('accepts chapter context with and without historical data', () => {
+    const schema = MCP_TOOLS.find((tool) => tool.name === 'ilm_get_chapter_context')!.outputSchema!;
+    const base = {
+      focalPassageKey: 'quran:2:1:255',
+      url: 'https://example.test/en/passage/quran/2/1/255',
+      textId: 'quran',
+      book: '2',
+      chapter: 1,
+      window: 2,
+      verses: [
+        {
+          passageKey: 'quran:2:1:255',
+          verse: 255,
+          isFocal: true,
+          url: 'https://example.test/en/passage/quran/2/1/255',
+          originalText: 'ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ',
+          translation: 'Allah - there is no deity except Him.',
+        },
+      ],
+    };
+
+    expect(validates(schema, base)).toBe(true);
+    expect(
+      validates(schema, {
+        ...base,
+        historical: { claims: [], origin: { place: 'Mecca and Medina', source: 'test' } },
+      })
+    ).toBe(true);
+    expect(validates(schema, { error: 'Passage not found' })).toBe(true);
+  });
 });
