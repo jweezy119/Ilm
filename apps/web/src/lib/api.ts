@@ -7,6 +7,7 @@ import type {
   CrossExaminationResponse,
   LexiconLookup,
   LicenseInfo,
+  ObservabilitySnapshot,
   WorkspaceBundle,
   Passage,
   PassageJourney,
@@ -646,6 +647,14 @@ export const api = {
             days: number;
             rows: Array<{ day: string; tool: string; calls: number; errors: number; keyPrefix: string; tier: string; email: string | null; dailyQuota: number }>;
           };
+        }),
+
+    observability: (token: string) =>
+      fetch('/api/admin/observability', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+        .then((r) => r.json())
+        .then((env) => {
+          if (!env?.success) throw new ApiError(400, 'ADMIN_ERROR', env?.error?.message ?? 'Observability request failed');
+          return env.data as ObservabilitySnapshot;
         }),
   },
 

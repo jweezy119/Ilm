@@ -1,13 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Check, Copy, KeyRound, Loader2, RefreshCw, Trash2 } from 'lucide-react';
-import type { LicenseInfo } from '@ilm/shared';
+import { useParams } from 'next/navigation';
+import { Activity, AlertTriangle, Check, Copy, KeyRound, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import type { LicenseInfo, ObservabilitySnapshot } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
+import { evaluateObservabilityAlerts } from '@/lib/admin-observability';
+import { ObservabilityPanel } from './ObservabilityPanel';
 
 const TOKEN_KEY = 'ilm_admin_token';
+const AUTO_REFRESH_MS = 15_000;
 
+type AdminTab = 'licensing' | 'observability';
 type UsageRow = { day: string; tool: string; calls: number; errors: number; keyPrefix: string; tier: string; email: string | null; dailyQuota: number };
 
 /**
@@ -18,9 +23,18 @@ type UsageRow = { day: string; tool: string; calls: number; errors: number; keyP
  * the tab. This page is internal tooling, so it is not part of the reader UI.
  */
 export function AdminClient() {
+  const params = useParams<{ locale?: string }>();
+  const locale = typeof params?.locale === 'string' ? params.locale : 'en';
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('licensing');
   const [token, setToken] = useState('');
   const [licenses, setLicenses] = useState<LicenseInfo[] | null>(null);
   const [usage, setUsage] = useState<UsageRow[] | null>(null);
+  const [observability, setObservability] = useState<ObservabilitySnapshot | null>(null);
+  const [obsError, setObsError] = useState<string | null>(null);
+  const [obsBusy, setObsBusy] = useState(false);
+  const [obsUpdatedAt, setObsUpdatedAt] = useState<Date | null>(null);
+  const [autoRefresh, setAutoRefresh] = useState(false);
   const [mintedKey, setMintedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,21 +47,52 @@ export function AdminClient() {
   const [expiresInDays, setExpiresInDays] = useState('31');
   const [squareSubscriptionId, setSquareSubscriptionId] = useState('');
 
+  const refreshObservability = useCallback(async (value: string) => {
+    if (!value.trim()) return;
+    setObsBusy(true);
+    setObsError(null);
+    try {
+      const snapshot = await api.admin.observability(value);
+      setObservability(snapshot);
+      setObsUpdatedAt(new Date());
+    } catch (caught) {
+      setObsError(caught instanceof ApiError ? caught.message : 'Could not fetch observability metrics.');
+    } finally {
+      setObsBusy(false);
+    }
+  }, []);
+
   const load = useCallback(async (value: string) => {
     if (!value.trim()) return;
     setBusy(true);
     setError(null);
+    setObsError(null);
     try {
-      const [licenseData, usageData] = await Promise.all([
+      const [licenseData, usageData, obsResult] = await Promise.all([
         api.admin.licenses(value),
         api.admin.mcpUsage(value, 7),
+        api.admin.observability(value).then(
+          (data) => ({ ok: true as const, data }),
+          (caught) => ({ ok: false as const, caught })
+        ),
       ]);
       setLicenses(licenseData.licenses);
       setUsage(usageData.rows);
+      if (obsResult.ok) {
+        setObservability(obsResult.data);
+        setObsUpdatedAt(new Date());
+      } else {
+        setObsError(
+          obsResult.caught instanceof ApiError
+            ? obsResult.caught.message
+            : 'Could not fetch observability metrics.'
+        );
+      }
       sessionStorage.setItem(TOKEN_KEY, value);
     } catch (caught) {
       setLicenses(null);
       setUsage(null);
+      setObservability(null);
       setError(caught instanceof ApiError ? caught.message : 'Could not reach the admin API.');
     } finally {
       setBusy(false);
@@ -60,6 +105,16 @@ export function AdminClient() {
     setToken(stored);
     void load(stored);
   }, [load]);
+
+  useEffect(() => {
+    if (!autoRefresh || activeTab !== 'observability' || !licenses || !token.trim()) return;
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void refreshObservability(token);
+    };
+    const id = window.setInterval(tick, AUTO_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [autoRefresh, activeTab, licenses, token, refreshObservability]);
 
   const mint = async () => {
     setBusy(true);
@@ -110,12 +165,13 @@ export function AdminClient() {
   };
 
   const field = 'h-9 w-full rounded-lg border border-line bg-panel px-2.5 text-sm text-fg outline-none focus:border-accent';
+  const alertCount = observability ? evaluateObservabilityAlerts(observability).length : 0;
 
   return (
     <Page wide>
       <PageHeader
-        title="Licensing console"
-        description="Mint, inspect and revoke API keys, and see per-key MCP usage. The operator token stays in this tab."
+        title="Operator console"
+        description="Mint, inspect and revoke API keys, review MCP usage, and monitor live API observability. The operator token stays in this tab."
       />
 
       <div className="mb-6 flex flex-col gap-2 sm:flex-row">
@@ -137,7 +193,11 @@ export function AdminClient() {
       </div>
 
       {error ? (
-        <p className="mb-5 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="mb-5 flex items-start gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg p-4 text-sm text-status-danger-fg"
+        >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           {error}
         </p>
@@ -165,7 +225,60 @@ export function AdminClient() {
 
       {licenses ? (
         <div className="space-y-6">
-          <section className="rounded-2xl border border-line bg-panel/40 p-4">
+          <div
+            role="tablist"
+            aria-label="Operator console sections"
+            className="inline-flex items-center gap-1 rounded-xl border border-line bg-raised p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'licensing'}
+              onClick={() => setActiveTab('licensing')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                activeTab === 'licensing'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-fg-muted hover:text-fg'
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden />
+              Licensing
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'observability'}
+              onClick={() => setActiveTab('observability')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                activeTab === 'observability'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-fg-muted hover:text-fg'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" aria-hidden />
+              Observability
+              {alertCount > 0 ? (
+                <span className="rounded-full border border-status-warn-border bg-status-warn-bg px-1.5 py-0.5 font-mono text-xs text-status-warn-fg tabular-nums">
+                  {alertCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+
+          {activeTab === 'observability' ? (
+            <ObservabilityPanel
+              snapshot={observability}
+              locale={locale}
+              lastUpdatedAt={obsUpdatedAt}
+              autoRefresh={autoRefresh}
+              busy={obsBusy || busy}
+              error={obsError}
+              onToggleAutoRefresh={() => setAutoRefresh((prev) => !prev)}
+              onRefresh={() => void refreshObservability(token)}
+            />
+          ) : (
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-line bg-panel/40 p-4">
             <h2 className="mb-3 text-sm font-semibold">Mint a key</h2>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
               <label className="text-xs text-fg-muted">
@@ -206,16 +319,16 @@ export function AdminClient() {
           <section className="rounded-2xl border border-line bg-panel/40 p-4">
             <h2 className="mb-3 text-sm font-semibold">Licenses ({licenses.length})</h2>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[42rem] text-left text-xs">
+              <table className="w-full min-w-[42rem] text-start text-xs">
                 <thead className="text-fg-muted">
                   <tr>
-                    <th className="pb-1 font-normal">Key</th>
-                    <th className="pb-1 font-normal">Tier</th>
-                    <th className="pb-1 font-normal">Email</th>
-                    <th className="pb-1 font-normal">Status</th>
-                    <th className="pb-1 text-right font-normal">Used</th>
-                    <th className="pb-1 text-right font-normal">MCP/day</th>
-                    <th className="pb-1 font-normal">Expires</th>
+                    <th className="pb-1 text-start font-normal">Key</th>
+                    <th className="pb-1 text-start font-normal">Tier</th>
+                    <th className="pb-1 text-start font-normal">Email</th>
+                    <th className="pb-1 text-start font-normal">Status</th>
+                    <th className="pb-1 text-end font-normal">Used</th>
+                    <th className="pb-1 text-end font-normal">MCP/day</th>
+                    <th className="pb-1 text-start font-normal">Expires</th>
                     <th className="pb-1" />
                   </tr>
                 </thead>
@@ -226,10 +339,10 @@ export function AdminClient() {
                       <td className="py-1.5">{license.tier}</td>
                       <td className="py-1.5 text-fg-muted">{license.email ?? '—'}</td>
                       <td className="py-1.5">{license.status}</td>
-                      <td className="py-1.5 text-right font-mono">{license.requestsUsed.toLocaleString()}</td>
-                      <td className="py-1.5 text-right font-mono">{license.dailyQuota.toLocaleString()}</td>
+                      <td className="py-1.5 text-end font-mono tabular-nums">{license.requestsUsed.toLocaleString()}</td>
+                      <td className="py-1.5 text-end font-mono tabular-nums">{license.dailyQuota.toLocaleString()}</td>
                       <td className="py-1.5 text-fg-muted">{license.expiresAt ? license.expiresAt.slice(0, 10) : 'never'}</td>
-                      <td className="py-1.5 text-right">
+                      <td className="py-1.5 text-end">
                         <button
                           type="button"
                           onClick={() => void revoke(license.id, license.keyPrefix)}
@@ -251,14 +364,14 @@ export function AdminClient() {
             <h2 className="mb-3 text-sm font-semibold">MCP usage, last 7 days</h2>
             {usage && usage.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[28rem] text-left text-xs">
+                <table className="w-full min-w-[28rem] text-start text-xs">
                   <thead className="text-fg-muted">
                     <tr>
-                      <th className="pb-1 font-normal">Day</th>
-                      <th className="pb-1 font-normal">Tool</th>
-                      <th className="pb-1 font-normal">Key</th>
-                      <th className="pb-1 text-right font-normal">Calls</th>
-                      <th className="pb-1 text-right font-normal">Errors</th>
+                      <th className="pb-1 text-start font-normal">Day</th>
+                      <th className="pb-1 text-start font-normal">Tool</th>
+                      <th className="pb-1 text-start font-normal">Key</th>
+                      <th className="pb-1 text-end font-normal">Calls</th>
+                      <th className="pb-1 text-end font-normal">Errors</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -267,8 +380,8 @@ export function AdminClient() {
                         <td className="py-1.5 font-mono">{row.day}</td>
                         <td className="py-1.5 font-mono">{row.tool}</td>
                         <td className="py-1.5 font-mono text-fg-muted">{row.keyPrefix}…</td>
-                        <td className="py-1.5 text-right font-mono">{row.calls.toLocaleString()}</td>
-                        <td className="py-1.5 text-right font-mono">{row.errors.toLocaleString()}</td>
+                        <td className="py-1.5 text-end font-mono tabular-nums">{row.calls.toLocaleString()}</td>
+                        <td className="py-1.5 text-end font-mono tabular-nums">{row.errors.toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -278,6 +391,8 @@ export function AdminClient() {
               <p className="text-sm text-fg-muted">No keyed MCP calls yet.</p>
             )}
           </section>
+            </div>
+          )}
         </div>
       ) : null}
     </Page>
