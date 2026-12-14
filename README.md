@@ -10,7 +10,7 @@
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
 [![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.2.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp/server-card.json)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-92%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
+[![Tests](https://img.shields.io/badge/Tests-118%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
 [![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm.pabandi.com/en/support)
 
 [Try Live App](https://ilm.pabandi.com) · [Cross-Examine 9 Traditions](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://ilm.pabandi.com/en/weigh) · [Citation Auditor](https://ilm.pabandi.com/en/verify) · [Figures Across Traditions](https://ilm.pabandi.com/en/figures) · [Study Journeys](https://ilm.pabandi.com/en/journeys) · [Developers & MCP](https://ilm.pabandi.com/en/developers) · [Pricing](https://ilm.pabandi.com/en/pricing)
@@ -236,7 +236,7 @@ GET    /og/story?key=                             vertical story card PNG (web)
 npm run dev                     # web + api with file watching
 npm run build:shared            # compile @ilm/shared to dist/
 npm run typecheck               # tsc --noEmit across shared, api, web
-npm test                        # vitest across api (57 test files) & web (35 test files)
+npm test                        # vitest across api (66 test files) & web (52 test files)
 npm run build                   # full production build (shared -> api -> web)
 npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 ```

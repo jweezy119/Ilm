@@ -44,9 +44,12 @@ type PassageRow = Prisma.PassageGetPayload<{ include: typeof passageInclude }>;
 /**
  * Attach curated dating to a passage.
  *
- * Only the pack store needs this: the Postgres path attaches it in `toPassage`.
- * Kept as one helper so a pack-mode reader gets exactly what a database-backed
- * one gets.
+ * Applied at the boundary of the single-passage reads, never inside the cached
+ * loader or the bulk getters. The dating is a property of the book, so putting
+ * it on every verse of a 286-verse chapter repeated the same few hundred bytes
+ * 286 times: measured at 169 KB of a 586 KB Quran chapter response, and about
+ * 45% of John 3. A single verse is where a reader studies it, and that is where
+ * it belongs.
  */
 function withHistorical(passage: Passage): Passage {
   return { ...passage, historical: getHistoricalContext(passage.textId, passage.book) };
@@ -58,10 +61,11 @@ export async function getPassageById(id: string): Promise<Passage | null> {
     const passage = await pack.getPassageByKey(id);
     return passage ? withHistorical(passage) : passage;
   }
-  return cached(`passageId:${id}`, async () => {
+  const passage = await cached(`passageId:${id}`, async () => {
     const row = await prisma.passage.findUnique({ where: { id }, include: passageInclude });
     return row ? toPassage(row) : null;
   });
+  return passage ? withHistorical(passage) : passage;
 }
 
 export async function getPassageByKey(key: string): Promise<Passage | null> {
@@ -70,16 +74,17 @@ export async function getPassageByKey(key: string): Promise<Passage | null> {
     const passage = await pack.getPassageByKey(key);
     return passage ? withHistorical(passage) : passage;
   }
-  return cached(`passage:${key}`, async () => {
+  const passage = await cached(`passage:${key}`, async () => {
     const row = await prisma.passage.findUnique({ where: { passageKey: key }, include: passageInclude });
     return row ? toPassage(row) : null;
   });
+  return passage ? withHistorical(passage) : passage;
 }
 
 export async function getPassagesByIds(ids: string[]): Promise<Passage[]> {
   if (ids.length === 0) return [];
   const pack = getPackStoreIfEnabled();
-  if (pack) return (await pack.getPassagesByKeys(ids)).map(withHistorical);
+  if (pack) return pack.getPassagesByKeys(ids);
   const hitById = new Map<string, Passage>();
   const missing: string[] = [];
   for (const id of ids) {
@@ -102,7 +107,7 @@ export async function getPassagesByIds(ids: string[]): Promise<Passage[]> {
 export async function getPassagesByKeys(keys: string[]): Promise<Passage[]> {
   if (keys.length === 0) return [];
   const pack = getPackStoreIfEnabled();
-  if (pack) return (await pack.getPassagesByKeys(keys)).map(withHistorical);
+  if (pack) return pack.getPassagesByKeys(keys);
   const hitByKey = new Map<string, Passage>();
   const missing: string[] = [];
   for (const key of keys) {
@@ -136,7 +141,7 @@ function orderByRequested<T extends { passageKey: string }>(keys: string[], rows
 
 export async function getPassagesByText(textId: TextId, limit = 100, offset = 0): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return (await pack.getPassagesByText(textId, limit, offset)).map(withHistorical);
+  if (pack) return pack.getPassagesByText(textId, limit, offset);
   const rows = await prisma.passage.findMany({
     where: { textId },
     orderBy: { verseOrder: 'asc' },
@@ -149,7 +154,7 @@ export async function getPassagesByText(textId: TextId, limit = 100, offset = 0)
 
 export async function getPassagesByBook(textId: TextId, bookSlug: string, limit = 200, offset = 0): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return (await pack.getPassagesByBook(textId, bookSlug, limit, offset)).map(withHistorical);
+  if (pack) return pack.getPassagesByBook(textId, bookSlug, limit, offset);
   const rows = await prisma.passage.findMany({
     where: { textId, bookSlug },
     orderBy: [{ chapterNum: 'asc' }, { verseNum: 'asc' }],
@@ -162,7 +167,7 @@ export async function getPassagesByBook(textId: TextId, bookSlug: string, limit 
 
 export async function getPassagesByChapter(textId: TextId, bookSlug: string, chapter: number): Promise<Passage[]> {
   const pack = getPackStoreIfEnabled();
-  if (pack) return (await pack.getPassagesByChapter(textId, bookSlug, chapter)).map(withHistorical);
+  if (pack) return pack.getPassagesByChapter(textId, bookSlug, chapter);
   return cached(`chapter:${textId}:${bookSlug}:${chapter}`, async () => {
     const rows = await prisma.passage.findMany({
       where: { textId, bookSlug, chapterNum: chapter },
@@ -665,7 +670,6 @@ function toPassage(row: PassageRow): Passage {
         text: t.text,
         isPrimary: t.translation.isPrimary,
       })),
-    historical: getHistoricalContext(row.textId as TextId, row.bookSlug),
     metadata: {
       language: (row.language as never) ?? 'english',
       writingSystem: WRITING_SYSTEM[row.language] ?? 'Latin',

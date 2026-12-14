@@ -218,6 +218,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       originalText: STRING_SCHEMA,
       language: STRING_SCHEMA,
       themes: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      historical: {
+        type: 'object',
+        description: 'Dating and origin for the book, each claim carrying a basis and a source',
+        additionalProperties: true,
+      },
       url: STRING_SCHEMA,
       error: ERROR_SCHEMA,
     }),

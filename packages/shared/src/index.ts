@@ -318,6 +318,9 @@ export const PassageSchema = z.object({
   /**
    * Dating and origin for this passage's book, when recorded. Structured and
    * sourced; absent rather than guessed when nothing is known.
+   *
+   * Populated on single-passage reads only. It is book-level data, so list and
+   * chapter responses omit it rather than repeat it once per verse.
    */
   historical: HistoricalContextSchema.optional(),
   embeddings: z.array(z.number()).default([]), // Semantic vector
