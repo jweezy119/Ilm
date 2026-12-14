@@ -12,14 +12,19 @@
  *      breakdown, and rate-limit hit counts.
  */
 
-export type SavantFallbackCategory =
-  | 'none'
-  | 'rate_limit'
-  | 'budget'
-  | 'timeout'
-  | 'circuit_open'
-  | 'unavailable'
-  | 'error';
+import type {
+  EndpointSnapshot,
+  ObservabilitySnapshot,
+  SavantFallbackCategory,
+  SavantScopeSnapshot,
+} from '@ilm/shared';
+
+export type {
+  EndpointSnapshot,
+  ObservabilitySnapshot,
+  SavantFallbackCategory,
+  SavantScopeSnapshot,
+};
 
 export type StatusClass = '2xx' | '3xx' | '4xx' | '5xx' | 'other';
 
@@ -44,48 +49,6 @@ export interface SavantObservationSummary {
   cacheHitRatio: number;
   costUsd: number;
   durationMs: number;
-}
-
-export interface EndpointSnapshot {
-  route: string;
-  calls: number;
-  errors: number;
-  errorRate: number;
-  p50Ms: number;
-  p95Ms: number;
-}
-
-export interface SavantScopeSnapshot {
-  scope: string;
-  calls: number;
-  savantCalls: number;
-  derivedCalls: number;
-  cachedResponses: number;
-  inputTokens: number;
-  cachedInputTokens: number;
-  cacheHitRatio: number;
-  lastCacheHitRatio: number;
-  totalCostUsd: number;
-  avgCostUsd: number;
-  p50Ms: number;
-  p95Ms: number;
-  fallbacks: Record<SavantFallbackCategory, number>;
-}
-
-export interface ObservabilitySnapshot {
-  uptimeSeconds: number;
-  savant: {
-    totalCalls: number;
-    totalCostUsd: number;
-    overallCacheHitRatio: number;
-    fallbacks: Record<SavantFallbackCategory, number>;
-    byScope: SavantScopeSnapshot[];
-  };
-  rateLimits: {
-    totalHits: number;
-    byRoute: Array<{ route: string; hits: number }>;
-  };
-  endpoints: EndpointSnapshot[];
 }
 
 const HTTP_DURATION_BUCKETS_MS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000] as const;

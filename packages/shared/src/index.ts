@@ -1665,3 +1665,59 @@ export const SavantDeepReadResultSchema = z.object({
   zeroProse: z.literal(true),
 });
 export type SavantDeepReadResult = z.infer<typeof SavantDeepReadResultSchema>;
+
+// ============================================================================
+// PRODUCTION OBSERVABILITY (GET /api/admin/observability)
+// ============================================================================
+
+export type SavantFallbackCategory =
+  | 'none'
+  | 'rate_limit'
+  | 'budget'
+  | 'timeout'
+  | 'circuit_open'
+  | 'unavailable'
+  | 'error';
+
+export interface EndpointSnapshot {
+  route: string;
+  calls: number;
+  errors: number;
+  errorRate: number;
+  p50Ms: number;
+  p95Ms: number;
+}
+
+export interface SavantScopeSnapshot {
+  scope: string;
+  calls: number;
+  savantCalls: number;
+  derivedCalls: number;
+  cachedResponses: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheHitRatio: number;
+  lastCacheHitRatio: number;
+  totalCostUsd: number;
+  avgCostUsd: number;
+  p50Ms: number;
+  p95Ms: number;
+  fallbacks: Record<SavantFallbackCategory, number>;
+}
+
+export interface ObservabilitySnapshot {
+  uptimeSeconds: number;
+  savant: {
+    totalCalls: number;
+    totalCostUsd: number;
+    overallCacheHitRatio: number;
+    fallbacks: Record<SavantFallbackCategory, number>;
+    byScope: SavantScopeSnapshot[];
+  };
+  rateLimits: {
+    totalHits: number;
+    byRoute: Array<{ route: string; hits: number }>;
+  };
+  endpoints: EndpointSnapshot[];
+}
+

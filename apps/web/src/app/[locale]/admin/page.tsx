@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { AdminClient } from './AdminClient';
 
 export const metadata: Metadata = {
-  title: 'Licensing Console',
+  title: 'Operator Console',
   robots: { index: false, follow: false },
 };
 
