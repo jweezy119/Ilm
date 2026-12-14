@@ -124,7 +124,7 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     }
   }
 
-  let indexResult = expansion.theme ? await runExpanded(query.query, query, expansion.theme) : firstPass;
+  let indexResult = expansion.theme ? await runExpanded(query.query, query, expansion.theme, firstPass) : firstPass;
 
   // Deterministic Modern <-> Classical concept bridge when literal recall is thin
   // (e.g. "burnout" -> weary/rest/burden, "mindfulness" -> heedful/watchful/remembrance).
@@ -136,17 +136,27 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
       const bridgedHits = [...indexResult.hits];
       const bridgedTerms = [...(indexResult.widenedTerms ?? [])];
 
-      for (const term of bridged.terms.slice(0, 4)) {
-        const extra = await searchIndex({
-          term,
-          limit: 12,
-          offset: 0,
-          textIds: query.filters?.texts,
-          books: query.filters?.books,
-          chapters: query.filters?.chapters,
-          languages: query.filters?.languages,
-          themes: query.filters?.themes,
-        });
+      const bridgeTerms = bridged.terms.slice(0, 4);
+      // The bridged terms are independent lookups, so they go out together
+      // instead of one after another. The merge below still walks them in the
+      // original order, so dedup and the resulting hit order are unchanged.
+      const bridgeResults = await Promise.all(
+        bridgeTerms.map((term) =>
+          searchIndex({
+            term,
+            limit: 12,
+            offset: 0,
+            textIds: query.filters?.texts,
+            books: query.filters?.books,
+            chapters: query.filters?.chapters,
+            languages: query.filters?.languages,
+            themes: query.filters?.themes,
+          })
+        )
+      );
+      for (let i = 0; i < bridgeTerms.length; i += 1) {
+        const term = bridgeTerms[i];
+        const extra = bridgeResults[i];
         let novel = 0;
         for (const h of extra.hits) {
           if (seen.has(h.document.passageKey)) continue;
@@ -433,7 +443,12 @@ export async function runFullText(term: string, query: SearchQuery) {
  * Orama has no OR operator across terms, so the theme's strongest term stands in
  * for the query and the literal term is passed as a second property search.
  */
-async function runExpanded(term: string, query: SearchQuery, theme: string) {
+async function runExpanded(
+  term: string,
+  query: SearchQuery,
+  theme: string,
+  literalPass: Awaited<ReturnType<typeof runFullText>>
+) {
   const terms = themeSearchTerms(theme);
   const widenedTerms: WidenedTerm[] = [];
 
@@ -465,8 +480,9 @@ async function runExpanded(term: string, query: SearchQuery, theme: string) {
   };
 
   // Literal matches first, so an exact hit is never demoted by the widening.
-  const literal = await runFullText(term, query);
-  add(literal.hits, null);
+  // The caller already ran exactly this query for the first pass, so reuse it
+  // rather than issuing the same full-text search a second time.
+  add(literalPass.hits, null);
 
   const searchFor = async (t: string) =>
     searchIndex({
@@ -485,8 +501,20 @@ async function runExpanded(term: string, query: SearchQuery, theme: string) {
     else widenedTerms.push({ ...via, hits, novel });
   };
 
-  for (const themeTerm of terms.slice(0, 3)) {
-    const hits = (await searchFor(themeTerm)).hits;
+  const themeTerms = terms.slice(0, 3);
+  // The theme's English terms and its cross-lingual terms are independent
+  // lookups. Issuing them one at a time multiplied the database round trips by
+  // the number of terms; they now go out together. The merge below keeps the
+  // original order, so the resulting candidate list is unchanged.
+  const [themeHitLists, xlingual] = await Promise.all([
+    Promise.all(themeTerms.map((themeTerm) => searchFor(themeTerm))),
+    xlingualTermsForTheme(theme),
+  ]);
+  const xlingualHitLists = await Promise.all(xlingual.map((x) => searchFor(x.term)));
+
+  for (let i = 0; i < themeTerms.length; i += 1) {
+    const themeTerm = themeTerms[i];
+    const hits = themeHitLists[i].hits;
     const label: WidenedLabel = { kind: 'theme', term: themeTerm };
     record({ ...label, hits: 0, novel: 0 }, hits.length, add(hits, label));
   }
@@ -505,9 +533,10 @@ async function runExpanded(term: string, query: SearchQuery, theme: string) {
    * zero-coverage results as "a different passage" would otherwise throw away
    * exactly the results this exists to find.
    */
-  for (const x of await xlingualTermsForTheme(theme)) {
+  for (let i = 0; i < xlingual.length; i += 1) {
+    const x = xlingual[i];
     const via: WidenedTerm = { kind: 'xlingual', term: x.term, language: x.language, hits: 0, novel: 0 };
-    const hits = (await searchFor(x.term)).hits;
+    const hits = xlingualHitLists[i].hits;
     record(via, hits.length, add(hits, via));
   }
 
@@ -517,7 +546,7 @@ async function runExpanded(term: string, query: SearchQuery, theme: string) {
     elapsedMs: 0,
     // The theme terms are always matched exactly, so the widened set is only as
     // relaxed as the literal query the reader actually typed was.
-    matchMode: literal.matchMode,
+    matchMode: literalPass.matchMode,
     provenance,
     widenedTerms,
   };
@@ -588,11 +617,21 @@ export async function findByPassageKey(key: string): Promise<{ doc: PassageDoc; 
 }
 
 export async function getRandomPassage(textId?: TextId): Promise<Passage | null> {
-  const { hits } = await searchIndex({ term: '', textIds: textId ? [textId] : undefined, limit: 500, sortBy: 'verseOrder' });
-  if (hits.length === 0) return null;
+  // Count then skip, rather than fetching five hundred rows to throw away 499
+  // of them. The count is index-backed and the skip lands on one row.
+  const where = textId ? { textId } : {};
+  const total = await prisma.passage.count({ where });
+  if (total === 0) return null;
 
-  const pick = hits[Math.floor(Math.random() * hits.length)];
-  const rows = await getPassagesByKeys([pick.document.passageKey]);
+  const pick = await prisma.passage.findFirst({
+    where,
+    orderBy: { verseOrder: 'asc' },
+    skip: Math.floor(Math.random() * total),
+    select: { passageKey: true },
+  });
+  if (!pick) return null;
+
+  const rows = await getPassagesByKeys([pick.passageKey]);
   return rows[0] ?? null;
 }
 
@@ -618,12 +657,17 @@ export async function searchByTheme(
 }
 
 export async function getIndexStats(): Promise<{ totalDocuments: number; byText: Record<string, number> }> {
-  const result = await searchIndex({ term: '', limit: MAX_HYDRATE });
+  // Counted in the database, not sampled from a page of hits. The previous
+  // version hydrated at most MAX_HYDRATE passages and reported those as the
+  // per-text totals, so every corpus was under-reported on a 47k-passage index.
+  const groups = await prisma.passage.groupBy({ by: ['textId'], _count: { _all: true } });
   const byText: Record<string, number> = {};
-  for (const hit of result.hits) {
-    byText[hit.document.textId] = (byText[hit.document.textId] ?? 0) + 1;
+  let totalDocuments = 0;
+  for (const group of groups) {
+    byText[group.textId] = group._count._all;
+    totalDocuments += group._count._all;
   }
-  return { totalDocuments: result.count, byText };
+  return { totalDocuments, byText };
 }
 
 // ============================================================================

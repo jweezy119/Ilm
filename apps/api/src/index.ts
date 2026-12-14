@@ -3,6 +3,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { loadLocalEnv } from './lib/env';
 
 loadLocalEnv();
@@ -144,6 +145,11 @@ async function main(): Promise<void> {
         error: {
           code: 'RATE_LIMITED',
           message: `Too many requests. Retry in ${ttlSec}s.`,
+          // Machine-readable alongside the prose, inside `details` so the
+          // shared ApiError schema still describes the payload. The plugin
+          // already sets Retry-After and x-ratelimit-* headers; this is for
+          // agents that parse the body rather than the headers.
+          details: { retryAfterSeconds: ttlSec },
         },
       };
     },
@@ -228,8 +234,23 @@ async function main(): Promise<void> {
   // leave the service up and returning 500s.
   if (!packMode && process.env.SKIP_MIGRATE !== '1') {
     app.log.info('applying pending migrations');
+    /*
+     * Run the Prisma CLI directly when it is installed, and fall back to `npx`
+     * only if it is not.
+     *
+     * `npx` has to resolve the package before Prisma even starts, which is pure
+     * cold-start latency on every boot. The CLI is a workspace dependency and
+     * the image copies node_modules, so the resolved path is normally present.
+     */
+    let prismaCommand: [string, string[]] = ['npx', ['prisma', 'migrate', 'deploy']];
     try {
-      execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
+      const prismaCli = createRequire(import.meta.url).resolve('prisma/build/index.js');
+      prismaCommand = [process.execPath, [prismaCli, 'migrate', 'deploy']];
+    } catch {
+      // Not installed in this environment; npx can still find it.
+    }
+    try {
+      execFileSync(...prismaCommand, {
         cwd: new URL('..', import.meta.url).pathname,
         stdio: 'inherit',
         env: process.env,

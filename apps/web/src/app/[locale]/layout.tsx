@@ -15,22 +15,34 @@ const inter = Inter({
   variable: '--font-sans',
 });
 
+/*
+ * Only the Latin interface font is preloaded.
+ *
+ * These three are script-specific, and next/font emits them with a
+ * unicode-range, so a browser downloads them only when a page actually renders
+ * Arabic, Hebrew or Greek. A <link rel=preload> defeats that: it fetches the
+ * file on every English page too. `preload: false` keeps the lazy behaviour and
+ * still loads the font when the script appears.
+ */
 const amiri = Amiri({
   subsets: ['arabic'],
   weight: ['400', '700'],
   display: 'swap',
+  preload: false,
   variable: '--font-arabic',
 });
 
 const hebrew = Noto_Sans_Hebrew({
   subsets: ['hebrew'],
   display: 'swap',
+  preload: false,
   variable: '--font-hebrew',
 });
 
 const greek = Noto_Serif({
   subsets: ['greek'],
   display: 'swap',
+  preload: false,
   variable: '--font-greek',
 });
 

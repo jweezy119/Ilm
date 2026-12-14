@@ -389,12 +389,19 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
       const filtered = excludeSet.size > 0
         ? res.results.filter((r) => !excludeSet.has(r.passage.passageKey)).slice(0, limit)
         : res.results.slice(0, limit);
+      const returnedKeys = filtered.map((r) => r.passage.passageKey);
       return toolResult({
         query: res.query.query,
         verdict: res.verdict,
         rerankSource: res.rerankSource,
         total: res.total,
         excluded: excludeSet.size,
+        returned: filtered.length,
+        // Paging is explicit rather than something the agent has to
+        // reconstruct: hasMore says whether asking again can add anything,
+        // and nextExcludeKeys is exactly what to pass back as excludeKeys.
+        hasMore: res.total > excludeSet.size + filtered.length,
+        nextExcludeKeys: [...excludeSet, ...returnedKeys].slice(0, 100),
         results: filtered.map((r) => ({
           passageKey: r.passage.passageKey,
           textId: r.passage.textId,
