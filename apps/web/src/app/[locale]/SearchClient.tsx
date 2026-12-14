@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -11,10 +12,20 @@ import { api, ApiError } from '@/lib/api';
 import { CitationJump } from '@/components/CitationJump';
 import { InstallApp } from '@/components/InstallApp';
 import { Shell, Empty } from '@/components/Shell';
-import { PassageCard } from '@/components/PassageCard';
-import { VerdictPanel } from '@/components/VerdictPanel';
 import { FirstRunInvitation } from '@/components/FirstRunInvitation';
 import { SearchResultSkeleton } from '@/components/Skeletons';
+
+/*
+ * Loaded on demand, not on arrival.
+ *
+ * The results card pulls in saving, quote copying, journeying and the score
+ * explainer, and none of that can be seen until a search has run; the verdict
+ * panel is the same. The first-run invitation and install prompt stay eager
+ * because they are visible on the landing state, and a pop-in there would be
+ * layout shift for no measurable saving.
+ */
+const PassageCard = dynamic(() => import('@/components/PassageCard').then((m) => m.PassageCard), { ssr: false });
+const VerdictPanel = dynamic(() => import('@/components/VerdictPanel').then((m) => m.VerdictPanel), { ssr: false });
 import { useComparisonStore, useSearchStore } from '@/store';
 import { usePodcast } from '@/components/PodcastContext';
 import { fetchCoverage } from '@/lib/coverage';
