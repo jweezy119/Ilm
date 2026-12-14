@@ -4,7 +4,7 @@ test.describe('Ilm Browser E2E Smoke Suite', () => {
   test('opens Command Palette via Ctrl+K, parses En 10:134 and > deep-read, and respects RTL on /ar & /he', async ({
     page,
   }) => {
-    await page.goto('/en');
+    await page.goto('/en', { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
     await page.keyboard.press('Control+k');
