@@ -6,6 +6,7 @@ import {
   OG_CACHE_CONTROL,
   OG_FONT_URLS,
   loadOgFonts,
+  logOgRender,
   resetOgFontsCacheForTests,
 } from './og-brand';
 
@@ -53,8 +54,23 @@ describe('Signature Ilm OG branding & font loader (PR 2: R2, R4)', () => {
       expect(src, `/og/${r} IlmOgFooter`).toContain('IlmOgFooter');
       expect(src, `/og/${r} loadOgFonts`).toContain('loadOgFonts');
       expect(src, `/og/${r} OG_CACHE_CONTROL`).toContain('OG_CACHE_CONTROL');
+      expect(src, `/og/${r} logOgRender`).toContain('logOgRender');
     }
     expect(OG_CACHE_CONTROL).toBe('public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400');
+  });
+
+  it('emits structured single-line JSON telemetry in logOgRender with zero PII', () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    logOgRender({ route: 'weigh', locale: 'ar', durationMs: 42.6, fontsLoaded: 4, hasData: true });
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(String(infoSpy.mock.calls[0][0])) as Record<string, unknown>;
+    expect(parsed.event).toBe('og.render');
+    expect(parsed.route).toBe('weigh');
+    expect(parsed.locale).toBe('ar');
+    expect(parsed.durationMs).toBe(43);
+    expect(parsed.fontsLoaded).toBe(4);
+    expect(parsed.hasData).toBe(true);
+    expect(typeof parsed.ts).toBe('string');
   });
 
   it('renders live card preview in ShareCardButton and localizes preview keys in EN/AR/HE', () => {

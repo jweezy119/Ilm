@@ -7,6 +7,7 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 const NINE_TRADITIONS: ReadonlyArray<{ id: TextId; label: string }> = [
@@ -37,6 +38,7 @@ export function verdictBadgeStyle(verdict: CorpusVerdict | undefined): {
 }
 
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const rawQuery = (searchParams.get('q') ?? '').trim();
   const displayQuery = rawQuery
@@ -58,6 +60,14 @@ export async function GET(request: Request) {
       ...badge,
       count: entry?.passages?.length ?? 0,
     };
+  });
+
+  logOgRender({
+    route: 'ask',
+    locale: (searchParams.get('locale') ?? 'en').trim().toLowerCase() || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: Boolean(data),
   });
 
   return new ImageResponse(

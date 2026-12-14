@@ -23,6 +23,11 @@ import { synthesise } from '../services/tts';
 import { crossExamine } from '../services/cross-examine';
 import { weighInput } from '../services/weigh';
 import { trafficStats } from '../services/traffic';
+import {
+  getObservabilitySnapshot,
+  recordSavantObservation,
+  renderPrometheusMetrics,
+} from '../services/observability';
 import { compareTheme, isKnownTheme } from '../services/compare';
 import { getFigure, getFiguresForPassage, listFigures } from '../services/figures';
 import {
@@ -424,6 +429,26 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const limit = Math.min(5, Math.max(1, Number(request.body?.limit ?? 3) || 3));
 
     return ok(await weighInput({ input, texts, limit }));
+  });
+
+  // ---------------------------------------------------------------- observability
+  /*
+   * Prometheus 0.0.4 text exposition for Fly.io managed Grafana (`[metrics]`
+   * in fly.toml). Aggregate counters and histograms only — zero PII, zero
+   * prompts, zero secrets.
+   */
+  app.get('/metrics', async (_request, reply: FastifyReply) => {
+    reply
+      .header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
+      .header('Cache-Control', 'no-store');
+    return renderPrometheusMetrics();
+  });
+
+  app.get('/api/admin/observability', async (request: FastifyRequest, reply: FastifyReply) => {
+    const denied = requireAdmin(request, reply);
+    if (denied) return denied;
+    reply.header('Cache-Control', 'no-store');
+    return ok(getObservabilitySnapshot());
   });
 
   // ---------------------------------------------------------------- traffic
@@ -1137,7 +1162,27 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         return fail(reply, 400, 'VALIDATION_ERROR', 'query must be between 3 and 400 characters');
       }
       reply.header('Cache-Control', 'no-store');
-      return ok(await runSavantDeepRead(parsedScope.data, query));
+      const started = performance.now();
+      const result = await runSavantDeepRead(parsedScope.data, query);
+      const durationMs = performance.now() - started;
+      const obs = recordSavantObservation({
+        scope: parsedScope.data,
+        source: result.source,
+        fallbackReason: result.fallbackReason,
+        cached: result.telemetry.cached,
+        inputTokens: result.telemetry.inputTokens,
+        cachedInputTokens: result.telemetry.cachedInputTokens,
+        estimatedCostUsd: result.telemetry.estimatedCostUsd,
+        durationMs,
+      });
+      request.log.info(
+        {
+          event: 'savant.deep_read',
+          ...obs,
+        },
+        'savant deep-read completed'
+      );
+      return ok(result);
     }
   );
 

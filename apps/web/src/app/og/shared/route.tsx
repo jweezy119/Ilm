@@ -8,12 +8,14 @@ import {
   OG_CACHE_CONTROL,
   OG_CANVAS_STYLE,
   loadOgFonts,
+  logOgRender,
 } from '@/lib/og-brand';
 
 /**
  * Landscape card for a shared study set.
  */
 export async function GET(request: Request) {
+  const started = performance.now();
   const { searchParams } = new URL(request.url);
   const token = searchParams.get('data') ?? searchParams.get('import');
   const payload = decodeJourneyShare(token);
@@ -27,6 +29,14 @@ export async function GET(request: Request) {
   ]);
 
   const displayDescription = description.length > 150 ? `${description.slice(0, 150).trim()}…` : description;
+
+  logOgRender({
+    route: 'shared',
+    locale: (searchParams.get('locale') ?? 'en').trim().toLowerCase() || 'en',
+    durationMs: performance.now() - started,
+    fontsLoaded: fonts.length,
+    hasData: passages.length > 0,
+  });
 
   return new ImageResponse(
     (

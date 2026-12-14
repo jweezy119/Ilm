@@ -55,6 +55,10 @@ primary_region = "iad"
     path = "/health"
     timeout = "5s"
 
+[metrics]
+  port = 4000
+  path = "/metrics"
+
 # The compact engine reloads from Postgres quickly, but the Orama cache and the
 # TTS cache need somewhere writable that survives a machine restart.
 [mounts]
