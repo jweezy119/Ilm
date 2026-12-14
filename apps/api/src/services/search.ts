@@ -14,6 +14,7 @@ import type { WidenedTerm, WidenedLabel } from './xlingual';
 import { classifySearchIntent, localIntent, expandQueryTheme, rerankForQuery, blendSearchScore, themeSearchTerms, significantTerms, type QueryExpansion, type ScoreSource } from './typesafe';
 import { matchesAnyReading } from '../lib/script-normalize';
 import { isPackStorageEnabled } from '../lib/pack-store';
+import { searchCache } from '../lib/corpus-cache';
 import { applyBrainBoost, getSignalBoosts, recallQueryMemory, rememberQueryJudgments } from './brain';
 import { bridgeModernConcept } from './concept-bridge';
 
@@ -425,17 +426,40 @@ function scoreCandidate(bm25: number, density: number, coverage: number): number
 }
 
 export async function runFullText(term: string, query: SearchQuery) {
-  return searchIndex({
+  const limit = Math.min(query.limit + query.offset + EXAMINATION_SLACK, MAX_HYDRATE);
+  /*
+   * Cached by the query and filters, and by nothing else.
+   *
+   * This pass is a pure function of what is in the database, which is why it is
+   * safe to hold onto: the judge rerank, the Central Brain boosts and the signal
+   * weighting all run after it and none of them are stored here. The cache is
+   * cleared with the corpus on re-ingest.
+   */
+  const key = `search:fulltext:${term}::${JSON.stringify({
+    texts: query.filters?.texts ?? null,
+    books: query.filters?.books ?? null,
+    chapters: query.filters?.chapters ?? null,
+    languages: query.filters?.languages ?? null,
+    themes: query.filters?.themes ?? null,
+    limit,
+  })}`;
+
+  const hit = searchCache.get(key);
+  if (hit !== undefined) return hit as Awaited<ReturnType<typeof searchIndex>>;
+
+  const result = await searchIndex({
     term,
     textIds: query.filters?.texts,
     books: query.filters?.books,
     chapters: query.filters?.chapters,
     languages: query.filters?.languages,
     themes: query.filters?.themes,
-    limit: Math.min(query.limit + query.offset + EXAMINATION_SLACK, MAX_HYDRATE),
+    limit,
     offset: 0,
     properties: ['translation', 'book', 'themes'],
   });
+  searchCache.set(key, result);
+  return result;
 }
 
 /**

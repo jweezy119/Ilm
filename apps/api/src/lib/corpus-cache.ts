@@ -114,6 +114,23 @@ export const catalogueCache = new LruCache<unknown>({
 });
 
 /**
+ * Deterministic full-text results, keyed by the query and its filters.
+ *
+ * Only the text-search pass is cached. Judge reranking and Central Brain boosts
+ * happen after it and depend on learned state, so they are never stored here:
+ * what this holds is exactly what the database alone decides.
+ *
+ * Short-lived and small on purpose. An entry carries up to a page of passages
+ * with their text, so the ceiling is about memory as much as hit rate, and the
+ * window is short because a result set is a claim about what the texts say.
+ * Cleared with the corpus on re-ingest, like the passage cache.
+ */
+export const searchCache = new LruCache<unknown>({
+  ttlMs: Number(process.env.SEARCH_CACHE_TTL_MS ?? 60_000),
+  max: 50,
+});
+
+/**
  * Read through the cache, and describe the cost in one place.
  *
  * A miss is a normal miss: the database is still the source of truth and a cache
@@ -134,4 +151,5 @@ export async function cached<T>(key: string, load: () => Promise<T>, store = cor
 export function invalidateCorpusCache(): void {
   corpusCache.clear();
   catalogueCache.clear();
+  searchCache.clear();
 }

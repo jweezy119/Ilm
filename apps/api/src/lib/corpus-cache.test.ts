@@ -11,12 +11,13 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { LruCache, cached, invalidateCorpusCache, corpusCache, catalogueCache } from './corpus-cache';
+import { LruCache, cached, invalidateCorpusCache, corpusCache, catalogueCache, searchCache } from './corpus-cache';
 
 afterEach(() => {
   vi.useRealTimers();
   corpusCache.clear();
   catalogueCache.clear();
+  searchCache.clear();
 });
 
 describe('LruCache', () => {
@@ -117,13 +118,17 @@ describe('cached()', () => {
 });
 
 describe('invalidateCorpusCache', () => {
-  it('empties both stores', () => {
+  it('empties every store, including cached search results', () => {
     // Called when ingestion finishes, so a re-index is visible at once rather
-    // than whenever entries happen to age out.
+    // than whenever entries happen to age out. Search results are included:
+    // they are derived from the same corpus, and serving a pre-ingest answer
+    // would be a claim about texts that have since changed.
     corpusCache.set('p:1', 'a');
     catalogueCache.set('b:1', 'b');
+    searchCache.set('search:fulltext:mercy::[]', { hits: [] });
     invalidateCorpusCache();
     expect(corpusCache.get('p:1')).toBeUndefined();
     expect(catalogueCache.get('b:1')).toBeUndefined();
+    expect(searchCache.get('search:fulltext:mercy::[]')).toBeUndefined();
   });
 });
