@@ -39,8 +39,54 @@ export interface McpToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /**
+   * Optional JSON Schema for `structuredContent`.
+   *
+   * Only declared for tools whose success shape is stable enough to document.
+   * A tool that omits it is not hiding anything: its result is still returned as
+   * structuredContent, just without a published shape.
+   */
+  outputSchema?: Record<string, unknown>;
   annotations: McpToolAnnotations;
 }
+
+/**
+ * Output schemas are documentation, not a validation contract.
+ *
+ * Every tool returns one of two shapes: a success object, or `{ error }` with
+ * `isError: true`. A schema that required the success fields would reject the
+ * error case, and MCP clients are allowed to validate structuredContent against
+ * this schema. So nothing is marked required and additionalProperties stays
+ * open: a client can rely on the documented field names and types, and a field
+ * added later cannot break an existing client.
+ */
+function outputObject(properties: Record<string, unknown>): Record<string, unknown> {
+  return { type: 'object', properties, additionalProperties: true };
+}
+
+const STRING_SCHEMA = { type: 'string' } as const;
+const NUMBER_SCHEMA = { type: 'number' } as const;
+const BOOLEAN_SCHEMA = { type: 'boolean' } as const;
+const STRING_ARRAY_SCHEMA = { type: 'array', items: { type: 'string' } } as const;
+const ERROR_SCHEMA = {
+  type: 'string',
+  description: 'Present instead of the success fields when isError is true',
+} as const;
+
+/** A ranked passage row, shared by the tools that return passage lists. */
+const PASSAGE_ROW_SCHEMA = {
+  type: 'object',
+  properties: {
+    passageKey: STRING_SCHEMA,
+    textId: STRING_SCHEMA,
+    reference: STRING_SCHEMA,
+    url: STRING_SCHEMA,
+    translation: STRING_SCHEMA,
+    originalText: STRING_SCHEMA,
+    score: NUMBER_SCHEMA,
+  },
+  additionalProperties: true,
+} as const;
 
 const READ_ONLY_ANNOTATIONS = (title: string): McpToolAnnotations => ({
   title,
@@ -86,6 +132,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         semantic: { type: 'boolean', default: true },
       },
     },
+    outputSchema: outputObject({
+      query: STRING_SCHEMA,
+      verdict: STRING_SCHEMA,
+      rerankSource: STRING_SCHEMA,
+      total: NUMBER_SCHEMA,
+      excluded: NUMBER_SCHEMA,
+      returned: NUMBER_SCHEMA,
+      hasMore: BOOLEAN_SCHEMA,
+      nextExcludeKeys: STRING_ARRAY_SCHEMA,
+      results: { type: 'array', items: PASSAGE_ROW_SCHEMA },
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_cross_examine_corpora',
@@ -99,6 +157,16 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         query: { type: 'string', description: 'Question or topic to cross-examine across corpora' },
       },
     },
+    outputSchema: outputObject({
+      query: STRING_SCHEMA,
+      source: STRING_SCHEMA,
+      corpora: {
+        type: 'object',
+        description: 'Keyed by textId; each value carries a verdict and topPassages',
+        additionalProperties: true,
+      },
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_compare_passages',
@@ -118,6 +186,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
     },
+    outputSchema: outputObject({
+      passages: { type: 'array', items: PASSAGE_ROW_SCHEMA },
+      alignments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      sharedThemes: STRING_ARRAY_SCHEMA,
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_get_passage',
@@ -134,6 +208,19 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
     },
+    outputSchema: outputObject({
+      passageKey: STRING_SCHEMA,
+      textId: STRING_SCHEMA,
+      book: STRING_SCHEMA,
+      chapter: NUMBER_SCHEMA,
+      verse: NUMBER_SCHEMA,
+      translation: STRING_SCHEMA,
+      originalText: STRING_SCHEMA,
+      language: STRING_SCHEMA,
+      themes: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      url: STRING_SCHEMA,
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_lookup_lexicon',
@@ -219,6 +306,30 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
     },
+    outputSchema: outputObject({
+      focalPassageKey: STRING_SCHEMA,
+      url: STRING_SCHEMA,
+      textId: STRING_SCHEMA,
+      book: STRING_SCHEMA,
+      chapter: NUMBER_SCHEMA,
+      window: NUMBER_SCHEMA,
+      verses: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            passageKey: STRING_SCHEMA,
+            verse: NUMBER_SCHEMA,
+            isFocal: BOOLEAN_SCHEMA,
+            url: STRING_SCHEMA,
+            originalText: STRING_SCHEMA,
+            translation: STRING_SCHEMA,
+          },
+          additionalProperties: true,
+        },
+      },
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_find_related_passages',
@@ -236,6 +347,30 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
       },
     },
+    outputSchema: outputObject({
+      sourcePassageKey: STRING_SCHEMA,
+      url: STRING_SCHEMA,
+      reference: STRING_SCHEMA,
+      totalRelated: NUMBER_SCHEMA,
+      related: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            passageKey: STRING_SCHEMA,
+            textId: STRING_SCHEMA,
+            reference: STRING_SCHEMA,
+            url: STRING_SCHEMA,
+            type: STRING_SCHEMA,
+            strength: NUMBER_SCHEMA,
+            detectedBy: STRING_SCHEMA,
+            translation: STRING_SCHEMA,
+          },
+          additionalProperties: true,
+        },
+      },
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_research',
@@ -262,6 +397,30 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         limit: { type: 'integer', minimum: 5, maximum: 40, default: 24 },
       },
     },
+    outputSchema: outputObject({
+      query: STRING_SCHEMA,
+      verdict: STRING_SCHEMA,
+      source: STRING_SCHEMA,
+      savant: BOOLEAN_SCHEMA,
+      model: STRING_SCHEMA,
+      usage: { type: 'object', additionalProperties: true },
+      evidence: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            passageKey: STRING_SCHEMA,
+            textId: STRING_SCHEMA,
+            reference: STRING_SCHEMA,
+            url: STRING_SCHEMA,
+            translation: STRING_SCHEMA,
+            relevance: NUMBER_SCHEMA,
+          },
+          additionalProperties: true,
+        },
+      },
+      error: ERROR_SCHEMA,
+    }),
   },
   {
     name: 'ilm_weigh',
