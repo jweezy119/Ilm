@@ -7,7 +7,7 @@
  * silence verdicts ("these texts do not address this") with ZERO generated
  * prose, ZERO hallucinations, and ZERO API keys.
  *
- * Powered by `@xenova/transformers` (already a dependency of `@ilm/api`) using
+ * Powered by `@huggingface/transformers` (already a dependency of `@ilm/api`) using
  * a tiny int8-quantized ONNX cross-encoder (`Xenova/ms-marco-MiniLM-L-6-v2`,
  * ~23 MB) that jointly attends to `(query, passage)` pairs on CPU in ~60-150 ms.
  *
@@ -131,13 +131,13 @@ let onnxSession: Promise<OnnxCrossEncoder> | null = null;
 async function loadOnnxCrossEncoder(modelName: string): Promise<OnnxCrossEncoder> {
   if (!onnxSession) {
     onnxSession = (async () => {
-      const transformers = await import('@xenova/transformers');
+      const transformers = await import('@huggingface/transformers');
       if (process.env.LOCAL_MODEL_CACHE_DIR) {
         transformers.env.cacheDir = process.env.LOCAL_MODEL_CACHE_DIR;
       }
       const [tokenizer, model] = await Promise.all([
         transformers.AutoTokenizer.from_pretrained(modelName),
-        transformers.AutoModelForSequenceClassification.from_pretrained(modelName, { quantized: true }),
+        transformers.AutoModelForSequenceClassification.from_pretrained(modelName, { dtype: 'q8' }),
       ]);
       return {
         tokenizer: tokenizer as unknown as OnnxCrossEncoder['tokenizer'],

@@ -97,8 +97,8 @@ async function getLocalExtractor(model: string): Promise<FeatureExtractor> {
     localExtractor = (async () => {
       // Imported lazily so a deploy that never asks for local embeddings does not
       // pay for the dependency or attempt a model download at boot.
-      const { pipeline } = await import('@xenova/transformers');
-      return (await pipeline('feature-extraction', model, { quantized: true })) as unknown as FeatureExtractor;
+      const { pipeline } = await import('@huggingface/transformers');
+      return (await pipeline('feature-extraction', model, { dtype: 'q8' })) as unknown as FeatureExtractor;
     })().catch((error) => {
       // A failed load must not be cached, or one transient error disables the
       // provider for the life of the process.
