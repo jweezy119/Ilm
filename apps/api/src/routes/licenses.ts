@@ -1,0 +1,216 @@
+/**
+ * Developer API licenses, portable workspaces, and the Square webhook.
+ *
+ * Key minting and usage inspection are admin-gated; claiming and activating a
+ * key are self-serve. The webhook registers its own scope because its raw-body
+ * parser must not apply to every JSON route.
+ */
+
+import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { LicenseTierSchema, WorkspaceBundleSchema } from '@ilm/shared';
+import { ok, fail, parse, requireAdmin, identityOf } from './shared';
+import { boundedString, extractApiKey } from '../lib/security';
+import { prisma } from '../services/passage';
+import { LIBRARY_COOKIE, cookieOptions } from '../services/library';
+import {
+  mintLicense,
+  verifyLicenseKey,
+  getActiveLicenseForWorkspace,
+  activateLicenseForWorkspace,
+  listLicenses,
+  revokeLicense,
+  exportWorkspace,
+  importWorkspace,
+} from '../services/licenses';
+import {
+  applySquareSubscriptionEvent,
+  claimSquareLicense,
+  subscriptionFromEvent,
+  verifySquareSignature,
+} from '../services/square';
+
+export async function registerLicenseRoutes(app: FastifyInstance): Promise<void> {
+/* ==========================================================================
+   Scholar Sync, Developer API Licenses & Portable Workspace Backup
+   ========================================================================== */
+
+app.get('/api/license/me', async (request: FastifyRequest, reply: FastifyReply) => {
+  reply.header('Cache-Control', 'private, no-store');
+  const apiKey = extractApiKey(request.headers);
+  if (apiKey) {
+    const info = await verifyLicenseKey(apiKey);
+    return ok({ license: info, authenticatedVia: info ? 'api_key' : 'none' });
+  }
+  const userId = identityOf(request, reply);
+  const info = await getActiveLicenseForWorkspace(userId);
+  return ok({ license: info, authenticatedVia: info ? 'workspace' : 'none' });
+});
+
+/*
+ * Self-serve key for a Square subscription.
+ *
+ * The buyer supplies the subscription id and the email Square has on the
+ * customer. Both are checked against Square before anything is minted, and
+ * the subscription can be claimed once.
+ */
+app.post('/api/license/claim', {
+  config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Body: { subscriptionId?: string; email?: string } }>, reply: FastifyReply) => {
+  const subscriptionId = boundedString(request.body?.subscriptionId, 128);
+  const email = boundedString(request.body?.email, 200);
+  if (!subscriptionId || !email) {
+    return fail(reply, 400, 'INVALID_INPUT', 'Subscription id and email are required');
+  }
+
+  const result = await claimSquareLicense({ subscriptionId, email });
+  if (result.ok) return ok({ rawKey: result.rawKey, license: result.license });
+
+  const status = result.reason === 'not_configured' ? 503 : result.reason === 'already_claimed' ? 409 : 422;
+  const messages: Record<string, string> = {
+    not_configured: 'Key claiming is not available right now.',
+    unknown_subscription: 'No Square subscription was found with that id.',
+    not_active: 'That subscription is not active.',
+    email_mismatch: 'That email does not match the subscription.',
+    already_claimed: 'A key has already been issued for that subscription.',
+  };
+  return fail(reply, status, result.reason.toUpperCase(), messages[result.reason] ?? 'Could not claim a key.');
+});
+
+app.post('/api/license/activate', {
+  config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Body: { key?: string } }>, reply: FastifyReply) => {
+  const key = boundedString(request.body?.key, 200);
+  if (!key) return fail(reply, 400, 'INVALID_INPUT', 'License key is required');
+
+  const currentUserId = identityOf(request, reply);
+  const activated = await activateLicenseForWorkspace(key, currentUserId);
+  if (!activated) {
+    return fail(reply, 401, 'INVALID_LICENSE', 'License key is invalid, expired, or revoked');
+  }
+
+  reply.setCookie(LIBRARY_COOKIE, activated.workspaceUserId, cookieOptions());
+  return ok({ license: activated.license, synced: true });
+});
+
+app.get('/api/workspace/export', async (request: FastifyRequest, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  return ok(await exportWorkspace(userId));
+});
+
+app.post('/api/workspace/import', {
+  bodyLimit: 512 * 1024,
+  config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  const bundle = parse(WorkspaceBundleSchema, request.body);
+  return ok(await importWorkspace(userId, bundle));
+});
+
+app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
+  const denied = requireAdmin(request, reply);
+  if (denied) return denied;
+  const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
+  const days = Number(request.body?.expiresInDays);
+  const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
+  const dailyQuota = Number(request.body?.dailyQuota);
+  const rateLimitPerMin = Number(request.body?.rateLimitPerMin);
+  const minted = await mintLicense({
+    tier,
+    email: request.body?.email ?? null,
+    expiresAt,
+    ...(Number.isFinite(dailyQuota) && dailyQuota >= 0 ? { dailyQuota } : {}),
+    ...(Number.isFinite(rateLimitPerMin) && rateLimitPerMin > 0 ? { rateLimitPerMin } : {}),
+    ...(request.body?.squareSubscriptionId?.trim()
+      ? { squareSubscriptionId: request.body.squareSubscriptionId.trim() }
+      : {}),
+  });
+  return ok(minted);
+});
+
+/** Per-key MCP usage, the number a quota or an invoice should rest on. */
+app.get('/api/admin/mcp-usage', async (request: FastifyRequest<{ Querystring: { days?: string } }>, reply: FastifyReply) => {
+  const denied = requireAdmin(request, reply);
+  if (denied) return denied;
+
+  const days = Math.min(90, Math.max(1, Number(request.query.days ?? 7) || 7));
+  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const rows = await prisma.mcpUsageDaily.findMany({
+    where: { day: { gte: since } },
+    orderBy: [{ day: 'desc' }, { calls: 'desc' }],
+    take: 2000,
+    include: { license: { select: { keyPrefix: true, tier: true, email: true, dailyQuota: true } } },
+  });
+
+  return ok({
+    days,
+    rows: rows.map((row) => ({
+      day: row.day,
+      tool: row.tool,
+      calls: row.calls,
+      errors: row.errors,
+      keyPrefix: row.license.keyPrefix,
+      tier: row.license.tier,
+      email: row.license.email,
+      dailyQuota: row.license.dailyQuota,
+    })),
+  });
+});
+
+/*
+ * Square subscription webhook.
+ *
+ * Registered in its own scope so the raw-body parser applies here and not to
+ * every JSON route: the signature covers the exact bytes Square sent, and
+ * re-serialising the parsed object would change them.
+ */
+app.register(async (scope) => {
+  scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
+    (request as FastifyRequest & { rawBody?: Buffer }).rawBody = body as Buffer;
+    try {
+      done(null, JSON.parse((body as Buffer).toString('utf8')));
+    } catch (error) {
+      done(error as Error, undefined);
+    }
+  });
+
+  scope.post('/api/webhooks/square', async (request, reply) => {
+    const signatureKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY?.trim();
+    const notificationUrl = process.env.SQUARE_WEBHOOK_URL?.trim();
+    if (!signatureKey || !notificationUrl) {
+      return fail(reply, 503, 'NOT_CONFIGURED', 'Square webhook is not configured');
+    }
+
+    const rawBody = (request as FastifyRequest & { rawBody?: Buffer }).rawBody;
+    const header = request.headers['x-square-hmacsha256-signature'];
+    const signature = Array.isArray(header) ? header[0] : header;
+
+    if (!rawBody || !verifySquareSignature({ rawBody, header: signature, notificationUrl, signatureKey })) {
+      return fail(reply, 401, 'INVALID_SIGNATURE', 'Invalid Square signature');
+    }
+
+    const state = subscriptionFromEvent(request.body);
+    const applied = state ? await applySquareSubscriptionEvent(state) : { matched: false };
+    request.log.info(
+      { type: (request.body as { type?: string })?.type, ...applied },
+      'square webhook'
+    );
+
+    // Always 200 once verified: a non-2xx would make Square retry an event
+    // that may never match a license.
+    return ok({ received: true, ...applied });
+  });
+});
+
+app.get('/api/admin/licenses', async (request: FastifyRequest, reply: FastifyReply) => {
+  const denied = requireAdmin(request, reply);
+  if (denied) return denied;
+  return ok({ licenses: await listLicenses() });
+});
+
+app.delete('/api/admin/licenses/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  const denied = requireAdmin(request, reply);
+  if (denied) return denied;
+  const revoked = await revokeLicense(request.params.id);
+  return ok({ revoked });
+});
+}

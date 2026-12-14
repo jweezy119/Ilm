@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const source = readRouteSources();
 
 describe('tts quota', () => {
   it('caps the free upstream independently of the global rate limit', () => {

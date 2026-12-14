@@ -11,11 +11,12 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { resolve } from 'node:path';
 
 const service = readFileSync(resolve(__dirname, '../src/services/sefaria-repair.ts'), 'utf8');
 const boot = readFileSync(resolve(__dirname, '../src/index.ts'), 'utf8');
-const routes = readFileSync(resolve(__dirname, '../src/routes/api.ts'), 'utf8');
+const routes = readRouteSources();
 
 describe('scheduling', () => {
   it('runs at boot and then on an interval', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolveIdentity } from '../src/services/library';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 
 /**
@@ -18,7 +19,7 @@ import { join } from 'node:path';
 
 const schema = readFileSync(join(__dirname, '../prisma/schema.prisma'), 'utf8');
 const service = readFileSync(join(__dirname, '../src/services/library.ts'), 'utf8');
-const routes = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const routes = readRouteSources();
 
 function code(of: string): string {
   return of.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -134,7 +135,7 @@ describe('library routes', () => {
     // Minting rather than rejecting means the library works through the web proxy
     // and when called directly, and it removes the silent failure where a cookie
     // is not being set and every reader has an empty library with no error.
-    expect(code(routes)).toMatch(/const identityOf[\s\S]{0,400}setCookie/);
+    expect(code(routes)).toMatch(/(?:const|function) identityOf[\s\S]{0,400}setCookie/);
     expect(code(routes)).toMatch(/if \(identity\.isNew\) reply\.setCookie/);
   });
 

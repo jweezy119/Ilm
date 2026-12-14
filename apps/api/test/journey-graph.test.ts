@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { resolve } from 'node:path';
 
 const service = readFileSync(
@@ -23,7 +24,7 @@ const migration = readFileSync(
   resolve(__dirname, '../prisma/migrations/12_journeys/migration.sql'),
   'utf8'
 );
-const routes = readFileSync(resolve(__dirname, '../src/routes/api.ts'), 'utf8');
+const routes = readRouteSources();
 
 describe('journeys have no edge table, by design', () => {
   it('does not store user-authored edges', () => {
@@ -115,7 +116,9 @@ describe('ownership', () => {
 
 describe('the API surface', () => {
   it('mints and uses the same anonymous cookie as the library', () => {
-    expect(routes).toContain("app.get('/api/journeys', async (request: FastifyRequest, reply: FastifyReply) => {\n    const userId = identityOf(request, reply);");
+    expect(routes).toMatch(
+      /app\.get\('\/api\/journeys', async \(request: FastifyRequest, reply: FastifyReply\) => \{\s*const userId = identityOf\(request, reply\);/
+    );
   });
 
   it('bounds the reorder payload', () => {

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { judgeLatency, recordJudgeLatency, resetJudgeLatency } from '../src/services/judge-latency';
@@ -24,7 +25,7 @@ describe('judge latency', () => {
   });
 
   it('is surfaced in the health response', () => {
-    const health = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+    const health = readRouteSources();
     expect(health).toContain('latency: judgeLatency()');
     expect(health).toContain('spentUsd:');
   });

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +17,7 @@ import { describe, expect, it } from 'vitest';
  * failure mode is a plausible-looking edit that a test with a fixture would not
  * catch anyway.
  */
-const routeSource = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const routeSource = readRouteSources();
 const migrationSql = readFileSync(
   join(__dirname, '../prisma/migrations/3_passages_embedding_coverage/migration.sql'),
   'utf8'

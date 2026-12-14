@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 
 /**
@@ -11,7 +12,7 @@ import { join } from 'node:path';
  */
 
 const source = readFileSync(join(__dirname, '../src/services/journey.ts'), 'utf8');
-const route = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const route = readRouteSources();
 
 /**
  * Comments are stripped before asserting on code.

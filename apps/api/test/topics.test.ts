@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TOPICS } from '../src/services/topics';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 
 /**
@@ -14,7 +15,7 @@ import { join } from 'node:path';
  */
 
 const api = readFileSync(join(__dirname, '../src/services/topics.ts'), 'utf8');
-const route = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const route = readRouteSources();
 const catalogs = ['en', 'ar', 'he'].map((loc) => ({
   loc,
   data: JSON.parse(readFileSync(join(__dirname, `../../web/messages/${loc}.json`), 'utf8')),

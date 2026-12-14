@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readRouteSources } from './route-source';
 import { join } from 'node:path';
 
 /**
@@ -13,7 +14,7 @@ import { join } from 'node:path';
  */
 
 const related = readFileSync(join(__dirname, '../src/services/related.ts'), 'utf8');
-const route = readFileSync(join(__dirname, '../src/routes/api.ts'), 'utf8');
+const route = readRouteSources();
 
 function code(of: string): string {
   return of.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
