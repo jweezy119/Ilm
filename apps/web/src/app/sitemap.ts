@@ -80,6 +80,7 @@ const PAGES: Array<{ path: string; priority: number; changeFrequency: MetadataRo
   { path: '/savant', priority: 0.9, changeFrequency: 'weekly' },
   { path: '/topics', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/figures', priority: 0.8, changeFrequency: 'weekly' },
+  { path: '/figures/compare', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/journeys', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/library', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/compare', priority: 0.7, changeFrequency: 'monthly' },
