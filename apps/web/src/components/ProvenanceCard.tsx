@@ -115,6 +115,14 @@ export function ProvenanceFlip({
                         <span className={cn('rounded-full border px-2 py-0.5 text-[11px]', BASIS_CLASSES[claim.basis])}>
                           {t(`basis.${claim.basis}`)}
                         </span>
+                        {claim.review.status === 'unreviewed' ? (
+                          <span
+                            className="rounded-full border border-dashed border-ink-300 px-2 py-0.5 text-[11px] text-ink-500 dark:border-ink-700 dark:text-ink-400"
+                            title={t('unreviewedHint')}
+                          >
+                            {t('unreviewed')}
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-sm text-ink-800 dark:text-ink-200">{claim.label}</p>
                       <SourceLine source={claim.source} sourceUrl={claim.sourceUrl} />

@@ -254,6 +254,26 @@ export type CrossRef = z.infer<typeof CrossRefSchema>;
  * "1 BCE – 1 CE". Always a range, never a point: these texts were composed and
  * edited over centuries, and most datings are contested.
  */
+/**
+ * Whether a human has checked a dating claim, and who.
+ *
+ * Unreviewed is the default and is shown in the UI. The claims come from
+ * general reference ranges, and the product does not present them as settled
+ * until someone qualified has signed off on the range, the basis and the
+ * source. A reviewed claim without a reviewer or a date is invalid, so the
+ * label cannot be set by accident.
+ */
+export const HistoricalReviewSchema = z
+  .object({
+    status: z.enum(['unreviewed', 'reviewed']),
+    reviewer: z.string().min(1).optional(),
+    reviewedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD').optional(),
+  })
+  .refine((review) => review.status !== 'reviewed' || (Boolean(review.reviewer) && Boolean(review.reviewedAt)), {
+    message: 'a reviewed claim needs a reviewer and a reviewedAt date',
+  });
+export type HistoricalReview = z.infer<typeof HistoricalReviewSchema>;
+
 export const HistoricalClaimSchema = z
   .object({
     kind: z.enum(['composition', 'manuscript']),
@@ -264,6 +284,7 @@ export const HistoricalClaimSchema = z
     /** Required: a dating with no source is not displayed. */
     source: z.string().min(1),
     sourceUrl: z.string().url().optional(),
+    review: HistoricalReviewSchema.default({ status: 'unreviewed' }),
   })
   .refine((claim) => claim.startYear <= claim.endYear, {
     message: 'startYear must not be later than endYear',

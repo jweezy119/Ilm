@@ -49,6 +49,48 @@ describe('historical context', () => {
     }
   });
 
+  it('defaults every claim to unreviewed until a specialist signs off', () => {
+    const context = getHistoricalContext('nt', 'John');
+    expect(context?.claims.length).toBeGreaterThan(0);
+    expect(context?.claims.every((claim) => claim.review.status === 'unreviewed')).toBe(true);
+  });
+
+  it('rejects a reviewed claim with no reviewer or date', () => {
+    const result = HistoricalContextSchema.safeParse({
+      textId: 'nt',
+      claims: [
+        {
+          kind: 'composition',
+          startYear: 90,
+          endYear: 110,
+          basis: 'scholarly_consensus',
+          label: 'x',
+          source: 'y',
+          review: { status: 'reviewed' },
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts a reviewed claim that names a reviewer and a date', () => {
+    const result = HistoricalContextSchema.safeParse({
+      textId: 'nt',
+      claims: [
+        {
+          kind: 'composition',
+          startYear: 90,
+          endYear: 110,
+          basis: 'scholarly_consensus',
+          label: 'x',
+          source: 'y',
+          review: { status: 'reviewed', reviewer: 'A Scholar', reviewedAt: '2026-01-31' },
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
   it('rejects a reversed year range at the schema', () => {
     const result = HistoricalContextSchema.safeParse({
       textId: 'nt',

@@ -1275,7 +1275,9 @@
       "traditional": "Traditional",
       "disputed": "Disputed",
       "extant_witness": "Extant witness"
-    }
+    },
+    "unreviewed": "Unreviewed",
+    "unreviewedHint": "This range has not been checked by a specialist yet. It carries a basis and a source, but treat it as indicative."
   },
   "read": {
     "corpusRail": "Read",

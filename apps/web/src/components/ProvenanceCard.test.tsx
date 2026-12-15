@@ -25,6 +25,7 @@ const HISTORICAL: HistoricalContext = {
       basis: 'scholarly_consensus',
       label: 'Critical consensus',
       source: 'Brown, An Introduction to the New Testament (1997)',
+      review: { status: 'unreviewed' },
     },
   ],
   origin: { place: 'Ephesus', source: 'Brown, An Introduction to the New Testament (1997)' },
@@ -97,10 +98,25 @@ describe('ProvenanceFlip', () => {
     expect(back.hasAttribute('inert')).toBe(false);
     expect(back.textContent).toContain('90 CE – 110 CE');
     expect(back.textContent).toContain('Critical consensus');
+    expect(back.textContent).toContain('Unreviewed');
     expect(back.textContent).toContain('Ephesus');
 
     await click(button(el, /back to passage facts/i));
     expect(button(el, /show historical context/i).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not mark a reviewed claim as unreviewed', async () => {
+    const el = await renderCard({
+      ...HISTORICAL,
+      claims: [
+        {
+          ...HISTORICAL.claims[0],
+          review: { status: 'reviewed', reviewer: 'A Scholar', reviewedAt: '2026-01-31' },
+        },
+      ],
+    });
+    await click(button(el, /show historical context/i));
+    expect(el.textContent).not.toContain('Unreviewed');
   });
 
   it('says so plainly when nothing is recorded', async () => {

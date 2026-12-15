@@ -37,7 +37,8 @@
     "ingest-nt-original": "tsx scripts/ingest-nt-original.ts",
     "ingest-ot-original": "tsx scripts/ingest-ot-original.ts",
     "validate-topics": "tsx scripts/validate-topics.ts",
-    "index-original-text": "tsx scripts/index-original-text.ts"
+    "index-original-text": "tsx scripts/index-original-text.ts",
+    "review-dating": "tsx scripts/review-historical-context.ts"
   },
   "dependencies": {
     "@fastify/compress": "^8.3.1",

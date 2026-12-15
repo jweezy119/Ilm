@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Ilm (\u0639\u0644\u0645) \u2014 sacred text comparison and knowledge platform",
+  "description": "Ilm (علم) — sacred text comparison and knowledge platform",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -25,7 +25,8 @@
     "typecheck": "npm run typecheck -w @ilm/shared && npm run typecheck -w @ilm/api && npm run typecheck -w @ilm/web",
     "lint": "npm run lint -w @ilm/api && npm run lint -w @ilm/web",
     "test": "npm run test --workspaces --if-present",
-    "db:deploy": "npm run db:deploy -w @ilm/api"
+    "db:deploy": "npm run db:deploy -w @ilm/api",
+    "review-dating": "npm run review-dating -w @ilm/api"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
