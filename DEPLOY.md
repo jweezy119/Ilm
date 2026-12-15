@@ -96,6 +96,10 @@ that first request.
 | `SAVANT_TIMEOUT_MS` / `SAVANT_MAX_RETRIES` | no | defaults to 60 s and 2 retries on 429/5xx |
 | `SAVANT_MAX_OUTPUT_TOKENS` | no | defaults to 2000 |
 | `X402_PAY_TO` | no | Receiving address (EVM `0x…` or Solana base58); enables per-call x402 payment for `ilm_research` and `ilm_weigh` when no API key is presented. Unset means those tools stay free/anonymous |
+| `X402_ACCEPTS` | no | Extra payment rails as a JSON array, e.g. `[{"payTo":"8ze…","network":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"}]`. Each rail is offered in the same 402 challenge, so a payer chooses the chain it holds funds on. Invalid entries are dropped |
+| `X402_NETWORK` | no | CAIP-2 network for `X402_PAY_TO`, default `eip155:84532` (Base Sepolia). Use `eip155:8453` for Base mainnet or `solana:<genesis>` for Solana |
+| `X402_FACILITATOR_URL` | no | x402 facilitator that verifies and settles. Defaults to the testnet-only `https://x402.org/facilitator`; a mainnet deployment needs a production facilitator such as `https://facilitator.payai.network` |
+| `X402_PRICE` | no | Price per paid tool call, default `$0.01` |
 | `X402_NETWORK` | no | CAIP-2 network; defaults to `eip155:84532` (Base Sepolia). Also accepts Solana (`solana:…`), which registers the SVM scheme. Use `eip155:8453` for real USDC |
 | `X402_FACILITATOR_URL` | no | defaults to the free testnet facilitator `https://x402.org/facilitator`. Mainnet needs a production facilitator |
 | `X402_PRICE` | no | price per paid tool call; defaults to `$0.01` |

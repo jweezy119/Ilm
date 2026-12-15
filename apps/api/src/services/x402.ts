@@ -46,25 +46,73 @@ const PAID_TOOL_SCHEMAS: Record<string, Record<string, unknown>> = {
   },
 };
 
-export interface X402Config {
+/** One receiving address on one network. */
+export interface X402Accept {
   payTo: string;
   /** CAIP-2: an EVM chain (`eip155:...`) or Solana (`solana:...`). */
   network: string;
+}
+
+export interface X402Config {
+  /** Every rail offered to a payer, in configuration order. */
+  accepts: X402Accept[];
   facilitatorUrl: string;
   price: string;
 }
 
-export function x402Config(): X402Config | null {
-  const payTo = process.env.X402_PAY_TO?.trim();
-  if (!payTo) return null;
+/** Only the chain families this server registers a scheme for. */
+function isPriceableNetwork(network: string): boolean {
+  return network.startsWith('eip155:') || network.startsWith('solana:');
+}
 
-  const rawNetwork = process.env.X402_NETWORK?.trim() || 'eip155:84532';
-  // Only the families we register a scheme for; anything else cannot be priced.
-  if (!rawNetwork.startsWith('eip155:') && !rawNetwork.startsWith('solana:')) return null;
+/**
+ * Extra rails as a JSON array: `[{ "payTo": "…", "network": "solana:…" }]`.
+ *
+ * Malformed JSON yields no extras rather than a guess: an address that cannot
+ * be read must not be paid.
+ */
+function extraAccepts(raw: string | undefined): unknown[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The configured payment rails.
+ *
+ * `X402_PAY_TO` + `X402_NETWORK` are the original single rail and keep working
+ * unchanged. `X402_ACCEPTS` adds more, e.g. a Solana address beside the EVM one,
+ * so one deployment can be paid on several chains. Disabled unless at least one
+ * usable rail exists.
+ */
+export function x402Config(): X402Config | null {
+  const accepts: X402Accept[] = [];
+
+  const add = (payTo: unknown, network: unknown) => {
+    const address = typeof payTo === 'string' ? payTo.trim() : '';
+    if (!address) return;
+    // A rail with no network keeps the original default.
+    const chain = typeof network === 'string' && network.trim() ? network.trim() : 'eip155:84532';
+    if (!isPriceableNetwork(chain)) return;
+    if (accepts.some((accept) => accept.network === chain && accept.payTo === address)) return;
+    accepts.push({ payTo: address, network: chain });
+  };
+
+  add(process.env.X402_PAY_TO, process.env.X402_NETWORK);
+  for (const entry of extraAccepts(process.env.X402_ACCEPTS)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { payTo, network } = entry as { payTo?: unknown; network?: unknown };
+    add(payTo, network);
+  }
+
+  if (accepts.length === 0) return null;
 
   return {
-    payTo,
-    network: rawNetwork,
+    accepts,
     facilitatorUrl: process.env.X402_FACILITATOR_URL?.trim() || 'https://x402.org/facilitator',
     price: process.env.X402_PRICE?.trim() || '$0.01',
   };
@@ -84,28 +132,40 @@ export async function getPaidToolWrapper(toolName: string, description: string):
   const config = x402Config();
   if (!config) return null;
 
-  const cacheKey = `${toolName}|${config.network}|${config.price}|${config.payTo}`;
+  const cacheKey = `${toolName}|${config.price}|${config.accepts
+    .map((accept) => `${accept.network}@${accept.payTo}`)
+    .sort()
+    .join(',')}`;
   const cached = wrappers.get(cacheKey);
   if (cached) return cached;
 
   const facilitator = new HTTPFacilitatorClient({ url: config.facilitatorUrl });
   const server = new x402ResourceServer(facilitator);
-  const network = config.network as `${string}:${string}`;
   // One scheme per chain family: an EVM address is 0x…, a Solana one is base58.
-  server.register(
-    network,
-    config.network.startsWith('solana:') ? new ExactSvmScheme() : new ExactEvmScheme()
-  );
+  // Registered once per network, since two rails may share a chain.
+  for (const network of new Set(config.accepts.map((accept) => accept.network))) {
+    server.register(
+      network as `${string}:${string}`,
+      network.startsWith('solana:') ? new ExactSvmScheme() : new ExactEvmScheme()
+    );
+  }
   // Fetches the facilitator's supported kinds; building requirements before
   // this throws "Facilitator does not support exact on <network>".
   await server.initialize();
 
-  const accepts: PaymentRequirements[] = await server.buildPaymentRequirements({
-    scheme: 'exact',
-    network,
-    payTo: config.payTo,
-    price: config.price,
-  });
+  // One requirement set per rail, offered together so a payer picks the chain
+  // it holds funds on.
+  const accepts: PaymentRequirements[] = [];
+  for (const accept of config.accepts) {
+    accepts.push(
+      ...(await server.buildPaymentRequirements({
+        scheme: 'exact',
+        network: accept.network as `${string}:${string}`,
+        payTo: accept.payTo,
+        price: config.price,
+      }))
+    );
+  }
 
   const wrapper = createPaymentWrapper(server, {
     accepts,
