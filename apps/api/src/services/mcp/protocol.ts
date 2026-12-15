@@ -18,6 +18,15 @@ import { getPaidToolWrapper, isPaymentRequiredError, PAID_TOOLS } from '../x402'
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
+/**
+ * The Ilm MCP release, stated once.
+ *
+ * `initialize` and the server card report the same server, and they used to
+ * carry separate literals that drifted: agents were told 2.0.0 while the card
+ * and the README said 2.2.0. One constant means they cannot disagree again.
+ */
+export const MCP_SERVER_VERSION = '2.2.0';
+
 export const MCP_SERVER_INSTRUCTIONS = [
   'Ilm (علم) is a zero-prose primary-source sacred text comparison engine covering 47,669 passages across 9 traditions: Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching.',
   'Always preserve exact canonical passageKeys (e.g. quran:2:1:255, nt:John:3:16, gita:bhagavad-gita:2:47), clickable Ilm passage URLs returned by tools, and explicit provenance (jev | laya | local | derived).',
@@ -80,7 +89,7 @@ export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContex
       },
       serverInfo: {
         name: 'ilm-mcp',
-        version: '2.0.0',
+        version: MCP_SERVER_VERSION,
       },
       instructions: MCP_SERVER_INSTRUCTIONS,
     });
@@ -225,7 +234,7 @@ export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
   const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/$/, '');
   return {
     name: 'ilm-mcp',
-    version: '2.2.0',
+    version: MCP_SERVER_VERSION,
     title: 'Ilm (علم) — Zero-Prose Sacred Text Grounding MCP Server',
     description:
       'Primary-source search, one-shot document citation auditing (with verse ranges and Arabic/Hebrew parsing), anti-hallucination citation verification, statement weighing (with optional structured reasoning, counter-term checks, traditionAlignmentScore, and verified figure counts), cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',

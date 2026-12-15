@@ -8,6 +8,7 @@ import {
   handleMcpRequest,
   MCP_PROMPTS,
   MCP_PROTOCOL_VERSION,
+  MCP_SERVER_VERSION,
   MCP_RESOURCES,
   MCP_RESOURCE_TEMPLATES,
   MCP_TOOLS,
@@ -28,7 +29,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
         resources: { subscribe: false, listChanged: false },
         prompts: { listChanged: false },
       },
-      serverInfo: { name: 'ilm-mcp', version: '2.0.0' },
+      serverInfo: { name: 'ilm-mcp', version: MCP_SERVER_VERSION },
     });
     expect((res?.result as { instructions?: string }).instructions).toContain('ilm_verify_citation');
   });

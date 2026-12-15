@@ -5,6 +5,7 @@
 
 export {
   MCP_PROTOCOL_VERSION,
+  MCP_SERVER_VERSION,
   MCP_SERVER_INSTRUCTIONS,
   handleMcpRequest,
   handleMcpPayload,
