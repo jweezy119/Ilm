@@ -130,7 +130,9 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
     openapi: '3.1.0',
     info: {
       title: 'Ilm Sacred Text Comparison API',
-      version: '1.1.0',
+      // Bumped when the documented surface changes: routes, fields or MCP
+      // tools. Kept independent of the package version, which tracks the app.
+      version: '1.2.0',
       description:
         'Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).',
       license: { name: 'GNU AGPL-3.0', url: 'https://github.com/jweezy119/Ilm/blob/master/LICENSE' },

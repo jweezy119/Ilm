@@ -31,6 +31,9 @@
     "concurrently": "^8.2.2",
     "typescript": "^5.4.0"
   },
+  "overrides": {
+    "postcss-selector-parser": "^6.1.6"
+  },
   "engines": {
     "node": ">=20.0.0"
   },
