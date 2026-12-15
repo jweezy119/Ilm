@@ -60,11 +60,11 @@ import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, pe
  * local guess, and it is the most checkable of the three because the matched words
  * are in the notes.
  */
-const PRODUCED_BY: Record<string, string> = {
-  jev: 'jev',
-  ngram: 'verbatim match',
-  manual: 'entered by hand',
-  derived: 'derived',
+const PRODUCED_BY_KEY: Record<string, string> = {
+  jev: 'producedBy.jev',
+  ngram: 'producedBy.ngram',
+  manual: 'producedBy.manual',
+  derived: 'producedBy.derived',
 };
 
 /**
@@ -73,17 +73,17 @@ const PRODUCED_BY: Record<string, string> = {
  * in two collections, are not citations, and presenting them as ones would
  * overstate the corpus's lineage.
  */
-const REFERENCE_LABELS: Record<string, string> = {
-  quotation: 'quotation',
-  parallel: 'parallel (same corpus)',
-  duplicate: 'duplicate witness',
-  quote: 'quotation',
-  allusion: 'allusion',
-  thematic: 'thematic',
-  linguistic: 'linguistic',
-  narrative: 'narrative',
-  theological: 'theological',
-  historical: 'historical',
+const REFERENCE_LABEL_KEY: Record<string, string> = {
+  quotation: 'referenceLabels.quotation',
+  parallel: 'referenceLabels.parallel',
+  duplicate: 'referenceLabels.duplicate',
+  quote: 'referenceLabels.quotation',
+  allusion: 'referenceLabels.allusion',
+  thematic: 'referenceLabels.thematic',
+  linguistic: 'referenceLabels.linguistic',
+  narrative: 'referenceLabels.narrative',
+  theological: 'referenceLabels.theological',
+  historical: 'referenceLabels.historical',
 };
 
 /*
@@ -95,12 +95,12 @@ const REFERENCE_LABELS: Record<string, string> = {
  * neighbour both need saying out loud. Rendering the bare key here threw that away
  * in the one place the reader went looking for it.
  */
-const DIMENSION_HELP: Record<string, string> = {
-  thematic: 'Thematic resonance',
-  linguistic: 'Shared terminology and roots',
-  historical: 'Historical connection — not measured here',
-  narrative: 'Narrative parallel',
-  theological: 'Theological alignment — a subset of thematic resonance',
+const DIMENSION_HELP_KEY: Record<string, string> = {
+  thematic: 'dimensions.thematic',
+  linguistic: 'dimensions.linguistic',
+  historical: 'dimensions.historical',
+  narrative: 'dimensions.narrative',
+  theological: 'dimensions.theological',
 };
 
 export default function PassagePage({ initialPassage = null }: { initialPassage?: Passage | null }) {
@@ -111,6 +111,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
   const [passage, setPassage] = useState<Passage | null>(hasMatchingInitial ? initialPassage : null);
   const copyLabel = useTranslations('library')('takeWithYou');
   const speechT = useTranslations('speech');
+  const t = useTranslations('passage');
   const translation = useTranslationChoice(passage);
   const readingScale = useReadingScale();
   const [loading, setLoading] = useState(!hasMatchingInitial);
@@ -141,7 +142,9 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
       })
       .catch((caught) => {
         if (cancelled) return;
-        setError(caught instanceof ApiError ? caught.message : 'Could not load this passage.');
+        // A sentinel rather than a translated string: `t` is not in the effect's
+        // dependencies, and adding it would refetch on every render.
+        setError(caught instanceof ApiError ? caught.message : 'load-failed');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -156,7 +159,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
     return (
       <Page>
         <div className="flex items-center gap-2 py-16 text-sm text-ink-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading passage…
+          <Loader2 className="h-4 w-4 animate-spin" /> {t('loading')}
         </div>
       </Page>
     );
@@ -165,10 +168,10 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
   if (error || !passage) {
     return (
       <Page>
-        <Empty icon={AlertTriangle} title="Passage not available">
-          {error ?? `No passage is stored under ${passageKey}.`}{' '}
+        <Empty icon={AlertTriangle} title={t('notAvailable')}>
+          {error === 'load-failed' ? t('loadError') : (error ?? t('notStored', { key: passageKey }))}{' '}
           <Link href="/" className="underline">
-            Search instead
+            {t('searchInstead')}
           </Link>
           .
         </Empty>
@@ -179,7 +182,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
   return (
     <Page>
       <Link href="/" className="mb-4 inline-flex items-center gap-1 text-sm text-ink-600 hover:underline dark:text-ink-400">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to search
+        <ArrowLeft className="h-3.5 w-3.5" /> {t('backToSearch')}
       </Link>
 
       <PageHeader
@@ -206,7 +209,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
             />
             <Link href={`/journey?id=${encodeURIComponent(passage.id)}`} className="btn btn-secondary">
               <Compass className="h-4 w-4" />
-              Journey
+              {t('journey')}
             </Link>
             <SaveButton passageKey={passage.passageKey} variant="full" />
             {/* Beside Save rather than inside it: keeping a passage is a bookmark,
@@ -227,7 +230,9 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
 
             {passage.originalText ? (
               <section className="mb-5">
-                <h2 className="mb-1 text-xs uppercase tracking-wide text-ink-500">Original ({passage.metadata.language})</h2>
+                <h2 className="mb-1 text-xs uppercase tracking-wide text-ink-500">
+                  {t('originalHeading', { language: passage.metadata.language })}
+                </h2>
                 {/* Tap any word for its published dictionary entries. Only offered for
                     scripts covered by LEXICON_LANGUAGES so unsupported scripts do not
                     render dead lookup buttons. */}
@@ -243,15 +248,13 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
                   </p>
                 )}
                 <p className="mt-1.5 text-[11px] text-ink-500">
-                  {LEXICON_LANGUAGES.has(passage.metadata.language)
-                    ? 'Every word is tappable — each opens the published dictionary entries for it.'
-                    : 'No dictionary in this library covers this script yet.'}
+                  {LEXICON_LANGUAGES.has(passage.metadata.language) ? t('lexiconHint') : t('lexiconUnavailable')}
                 </p>
               </section>
             ) : null}
 
             <section>
-              <h2 className="mb-1 text-xs uppercase tracking-wide text-ink-500">Translation</h2>
+              <h2 className="mb-1 text-xs uppercase tracking-wide text-ink-500">{t('translationHeading')}</h2>
               {/* Driven by the reader's choice, so the text under the heading is
                   always the one the switcher has selected. */}
               {/* Quranic terms in the translation are tappable, the way the
@@ -266,7 +269,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
                     className={cn('text-ink-800 dark:text-ink-200', readingScale.classes.translation)}
                   />
                   <p className="mt-1.5 text-[11px] text-ink-500">
-                    Dotted terms open a short definition and the verses behind it.
+                    {t('glossHint')}
                   </p>
                 </>
               ) : (
@@ -278,7 +281,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
                     className={cn('text-ink-800 dark:text-ink-200', readingScale.classes.translation)}
                   />
                   <p className="mt-1.5 text-[11px] text-ink-500">
-                    Tap any English word for its published dictionary definition and classical scripture sense.
+                    {t('wordHint')}
                   </p>
                 </>
               )}
@@ -383,6 +386,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
  * this section fills in shortly after the page opens rather than blocking it.
  */
 function CrossReferences({ passageId, initial }: { passageId: string; initial: Array<CrossRef & { targetPassageKey?: string }> }) {
+  const t = useTranslations('passage');
   const [references, setReferences] = useState(initial);
   const [loading, setLoading] = useState(initial.length === 0);
   const [error, setError] = useState<string | null>(null);
@@ -397,7 +401,7 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
         if (!cancelled) setReferences(result.references);
       })
       .catch((caught) => {
-        if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'Could not load cross-references.');
+        if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'load-failed');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -411,9 +415,9 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
   if (loading) {
     return (
       <section className="mt-4">
-        <h2 className="mb-2 text-sm font-medium">Cross-references</h2>
+        <h2 className="mb-2 text-sm font-medium">{t('crossReferences')}</h2>
         <p className="flex items-center gap-2 text-xs text-ink-500">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Looking for connections across the texts…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('lookingForConnections')}
         </p>
       </section>
     );
@@ -422,8 +426,8 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
   if (error) {
     return (
       <section className="mt-4">
-        <h2 className="mb-2 text-sm font-medium">Cross-references</h2>
-        <p className="text-xs text-ink-500">{error}</p>
+        <h2 className="mb-2 text-sm font-medium">{t('crossReferences')}</h2>
+        <p className="text-xs text-ink-500">{error === 'load-failed' ? t('crossRefLoadError') : error}</p>
       </section>
     );
   }
@@ -432,7 +436,7 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
 
   return (
     <section className="mt-4">
-      <h2 className="mb-2 text-sm font-medium">Cross-references</h2>
+      <h2 className="mb-2 text-sm font-medium">{t('crossReferences')}</h2>
       <ul className="space-y-1.5">
         {references.map((ref) => {
           const key = (ref as CrossRef & { targetPassageKey?: string }).targetPassageKey;
@@ -459,9 +463,13 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
               ) : (
                 <span className="font-mono text-xs text-ink-500">{ref.targetPassageId.slice(0, 18)}</span>
               )}
-              <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] dark:bg-ink-800">{REFERENCE_LABELS[ref.type] ?? ref.type.replace(/_/g, ' ')}</span>
+              <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] dark:bg-ink-800">
+                {REFERENCE_LABEL_KEY[ref.type] ? t(REFERENCE_LABEL_KEY[ref.type]) : ref.type.replace(/_/g, ' ')}
+              </span>
               <span className="font-mono text-xs text-ink-500">{percent(ref.strength)}</span>
-              <span className="text-[11px] text-ink-400">{PRODUCED_BY[ref.detectedBy] ?? 'derived'}</span>
+              <span className="text-[11px] text-ink-400">
+                {PRODUCED_BY_KEY[ref.detectedBy] ? t(PRODUCED_BY_KEY[ref.detectedBy]) : 'derived'}
+              </span>
             </li>
           );
         })}
@@ -471,6 +479,7 @@ function CrossReferences({ passageId, initial }: { passageId: string; initial: A
 }
 
 function RecommendationPanel({ passage }: { passage: Passage }) {
+  const t = useTranslations('passage');
   const weights = useSettingsStore((s) => s.weights);
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; message?: string; data?: Awaited<ReturnType<typeof api.recommendations>> }>({ status: 'loading' });
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -492,7 +501,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
         if (!cancelled) setState({ status: 'ready', data });
       })
       .catch((caught) => {
-        if (!cancelled) setState({ status: 'error', message: caught instanceof ApiError ? caught.message : 'Could not load recommendations.' });
+        if (!cancelled) setState({ status: 'error', message: caught instanceof ApiError ? caught.message : 'load-failed' });
       });
 
     return () => {
@@ -504,37 +513,41 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
     <aside className="rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
       <header className="mb-3">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-          <Sparkles className="h-4 w-4 text-ink-400" /> Closest relations
+          <Sparkles className="h-4 w-4 text-ink-400" /> {t('closestRelations')}
         </h2>
         <p className="mt-0.5 text-xs text-ink-500">
-          Ranked by a weighted sum of five dimensions. Changing a weight in{' '}
+          {t('closestHelpBefore')}{' '}
           <Link href="/settings" className="underline">
-            Settings
+            {t('settings')}
           </Link>{' '}
-          re-ranks without re-running the model.
+          {t('closestHelpAfter')}
         </p>
         {state.status === 'ready' && state.data ? (
           <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-500">
             <span>
               {SOURCE_SENTENCE[state.data.source]}
-              {state.data.cachedCount > 0 ? `, ${state.data.cachedCount} from cache` : ''}.
+              {state.data.cachedCount > 0 ? `, ${t('fromCache', { count: state.data.cachedCount })}` : ''}.
             </span>
             <ScoreExplainer source={state.data.source} />
           </div>
         ) : null}
         <label className="mt-2 flex items-center gap-2 text-xs text-ink-600 dark:text-ink-400">
           <input type="checkbox" checked={excludeSameText} onChange={(e) => setExcludeSameText(e.target.checked)} />
-          Hide {getTextLabel(passage.textId, true)} results
+          {t('hideCorpusResults', { corpus: getTextLabel(passage.textId, true) })}
         </label>
       </header>
 
       {state.status === 'loading' ? (
         <p className="flex items-center gap-2 py-6 text-sm text-ink-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Scoring candidates…
+          <Loader2 className="h-4 w-4 animate-spin" /> {t('scoringCandidates')}
         </p>
       ) : null}
 
-      {state.status === 'error' ? <p className="text-sm text-red-700 dark:text-red-300">{state.message}</p> : null}
+      {state.status === 'error' ? (
+        <p className="text-sm text-red-700 dark:text-red-300">
+          {state.message === 'load-failed' ? t('recommendationsLoadError') : state.message}
+        </p>
+      ) : null}
 
       {state.status === 'ready' ? (
         state.data && state.data.recommendations.length > 0 ? (
@@ -585,7 +598,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
                     href={`/passage/${rec.passageKey.split('/').map(encodeURIComponent).join('/')}`}
                     className="inline-flex items-center gap-1 rounded border border-ink-300 px-2 py-0.5 text-[11px] hover:border-ink-500 dark:border-ink-700"
                   >
-                    <ArrowRight className="h-3 w-3" /> Open this passage
+                    <ArrowRight className="h-3 w-3" /> {t('openThisPassage')}
                   </Link>
                   {/*
                       Additive, and a link rather than a button.
@@ -606,14 +619,14 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
                     className="inline-flex items-center gap-1 rounded border border-ink-300 px-2 py-0.5 text-[11px] hover:border-ink-500 dark:border-ink-700"
                   >
                     <Scale className="h-3 w-3" />
-                    Compare beside this
+                    {t('compareBeside')}
                   </Link>
                   <button
                     type="button"
                     onClick={() => setExpanded(expanded === rec.passageId ? null : rec.passageId)}
                     className="text-[11px] text-emerald-800 underline dark:text-emerald-400"
                   >
-                    {expanded === rec.passageId ? 'Hide evidence' : 'Why this passage?'}
+                    {expanded === rec.passageId ? t('hideEvidence') : t('whyThisPassage')}
                   </button>
                 </div>
 
@@ -623,11 +636,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
             })}
           </ul>
         ) : (
-          <Empty title="No relations found">
-            Nothing in the searched texts came close to this one. The related passages
-            above show what the corpus does hold, which is often a better next step
-            than a different threshold.
-          </Empty>
+          <Empty title={t('noRelations')}>{t('noRelationsHelp')}</Empty>
         )
       ) : null}
     </aside>
@@ -635,6 +644,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
 }
 
 function Explanation({ sourceId, targetId }: { sourceId: string; targetId: string }) {
+  const t = useTranslations('passage');
   const [data, setData] = useState<RecommendationExplanation | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -649,7 +659,7 @@ function Explanation({ sourceId, targetId }: { sourceId: string; targetId: strin
         if (!cancelled) setData(result);
       })
       .catch((caught) => {
-        if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'Could not load the breakdown.');
+        if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'load-failed');
       });
 
     return () => {
@@ -657,14 +667,20 @@ function Explanation({ sourceId, targetId }: { sourceId: string; targetId: strin
     };
   }, [sourceId, targetId]);
 
-  if (error) return <p className="mt-2 text-[11px] text-red-600 dark:text-red-400">{error}</p>;
-  if (!data) return <p className="mt-2 text-[11px] text-ink-500">Loading breakdown…</p>;
+  if (error) {
+    return (
+      <p className="mt-2 text-[11px] text-red-600 dark:text-red-400">
+        {error === 'load-failed' ? t('breakdownLoadError') : error}
+      </p>
+    );
+  }
+  if (!data) return <p className="mt-2 text-[11px] text-ink-500">{t('loadingBreakdown')}</p>;
 
   return (
     <div className="mt-2 rounded border border-ink-200 p-2 text-[11px] dark:border-ink-800">
       <p className="mb-1.5 text-ink-600 dark:text-ink-400">{data.summary}</p>
       <p className="mb-1.5 font-mono text-ink-600 dark:text-ink-400">
-        composite {percent(data.scores.composite)}
+        {t('composite')} {percent(data.scores.composite)}
       </p>
       <table className="w-full text-left">
         <tbody>
@@ -674,7 +690,9 @@ function Explanation({ sourceId, targetId }: { sourceId: string; targetId: strin
                   which one overlaps which. The bare key did not, so the honest part
                   of the disclosure was the part least likely to be read. */}
               <td className="py-0.5 ps-2 text-ink-500">
-                {DIMENSION_HELP[row.dimension.toLowerCase()] ?? row.dimension}
+                {DIMENSION_HELP_KEY[row.dimension.toLowerCase()]
+                  ? t(DIMENSION_HELP_KEY[row.dimension.toLowerCase()])
+                  : row.dimension}
               </td>
               <td className="py-0.5 ps-2 font-mono">{percent(row.score)}</td>
               <td className="py-0.5 ps-2 font-mono text-ink-500">×{row.weight.toFixed(2)}</td>
