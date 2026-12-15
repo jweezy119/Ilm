@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Bookmark, BookmarkCheck } from 'lucide-react';
 import { useLibraryStore } from '@/store';
 import { cn } from '@/lib/utils';
+import { track } from '@/lib/events';
 
 /**
  * Save a passage to the reader's library.
@@ -47,7 +48,9 @@ export function SaveButton({
     event.stopPropagation();
     if (busy) return;
     if (!optimistic) setPending(true);
+    const wasSaved = saved;
     await toggle(passageKey);
+    track(wasSaved ? 'unsave' : 'save');
     if (!optimistic) setPending(false);
   };
 

@@ -15,9 +15,10 @@ import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { corpusCache, catalogueCache } from '../lib/corpus-cache';
 import { getObservabilitySnapshot, renderPrometheusMetrics } from '../services/observability';
-import { trafficStats } from '../services/traffic';
+import { recordTraffic, trafficStats } from '../services/traffic';
 import { getBrainStats, recordQuerySignal, recordCoStudyPair } from '../services/brain';
 import { listThemes } from '../services/search';
+import { isWebEvent } from '../lib/product-events';
 
 export async function registerSystemRoutes(app: FastifyInstance): Promise<void> {
 // ---------------------------------------------------------------- health
@@ -168,4 +169,23 @@ app.post(
 );
 
 app.get('/api/themes', async () => ok({ themes: await listThemes() }));
+
+/*
+ * Aggregate product events from the web client.
+ *
+ * A name and a count, in the same daily counter as API and MCP traffic. No
+ * identity, no query text, no passage, no timing: the question this answers is
+ * "which surface is used", not "who used it". Unknown names are rejected so the
+ * public endpoint cannot be used to fill the dashboard with arbitrary rows.
+ */
+app.post(
+  '/api/events',
+  { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+  async (request: FastifyRequest<{ Body: { event?: string } }>, reply: FastifyReply) => {
+    const event = boundedString(request.body?.event, 64);
+    if (!isWebEvent(event)) return fail(reply, 400, 'INVALID_INPUT', 'Unknown event');
+    recordTraffic('web', event, 0);
+    return ok({ recorded: true });
+  }
+);
 }

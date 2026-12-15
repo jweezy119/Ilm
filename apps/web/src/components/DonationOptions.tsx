@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useQrCode } from '@/lib/useQrCode';
+import { track } from '@/lib/events';
 import type { CryptoOption, FiatOption } from '@/lib/support';
 
 /**
@@ -91,6 +92,7 @@ export function DonationOptions({
                 href={option.url}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => track('donate_click')}
                 className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white underline-offset-4 hover:underline"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden />

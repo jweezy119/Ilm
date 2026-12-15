@@ -32,6 +32,7 @@ import { fetchCoverage } from '@/lib/coverage';
 import { useSlowConnection } from '@/lib/useSlowConnection';
 import { useInView } from '@/lib/useInView';
 import { cn, getTextLabel, TEXT_IDS } from '@/lib/utils';
+import { track } from '@/lib/events';
 
 /**
  * A seven- or eight-corpus shared link is narrow even though the UI only
@@ -246,6 +247,7 @@ function SearchInner() {
         // has to follow the search that just ran.
         setQuery(trimmed);
         setResponse(result);
+        track('search');
         remember(trimmed);
         // The scope is part of the answer: "these texts do not address it" is a
         // weaker claim when only one corpus was searched. Put it in the URL so a

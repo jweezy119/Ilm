@@ -39,6 +39,24 @@ describe('summarizeTraffic', () => {
     expect(stats.api).toEqual([{ name: '/api/search', calls: 1, errors: 0, avgMs: 5 }]);
   });
 
+  it('counts web product events separately from API and MCP traffic', () => {
+    const stats = summarizeTraffic(
+      [
+        { day: '2026-12-05', surface: 'api', name: '/api/health', calls: 10, errors: 0, totalMs: 20 },
+        { day: '2026-12-05', surface: 'web', name: 'search', calls: 3, errors: 0, totalMs: 0 },
+        { day: '2026-12-05', surface: 'web', name: 'passage_open', calls: 2, errors: 0, totalMs: 0 },
+      ],
+      7,
+      NOW
+    );
+
+    expect(stats.totals.apiCalls).toBe(10);
+    expect(stats.totals.webEvents).toBe(5);
+    expect(stats.web.map((row) => row.name)).toEqual(['search', 'passage_open']);
+    // An event is not an API call, and must not inflate that total.
+    expect(stats.api.map((row) => row.name)).toEqual(['/api/health']);
+  });
+
   it('groups by name and reports average latency', () => {
     const stats = summarizeTraffic(
       [

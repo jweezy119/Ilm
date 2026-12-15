@@ -49,6 +49,7 @@ import { TranslationSwitcher, useTranslationChoice } from '@/components/Translat
 import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { useSettingsStore } from '@/store';
+import { track } from '@/lib/events';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, truncate, TEXT_STYLES } from '@/lib/utils';
 
 /**
@@ -109,6 +110,34 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
   const hasMatchingInitial = Boolean(initialPassage && initialPassage.passageKey === passageKey);
 
   const [passage, setPassage] = useState<Passage | null>(hasMatchingInitial ? initialPassage : null);
+
+  // One count per passage opened, keyed by the passage itself rather than by
+  // the render that showed it.
+  const openedPassageKey = passage?.passageKey;
+  useEffect(() => {
+    if (openedPassageKey) track('passage_open');
+  }, [openedPassageKey]);
+
+  /*
+   * One call for the passage's figures and related passages. The panels below
+   * accept these as initial data and fall back to their own fetch if the bundle
+   * is unavailable, so a failure here is not a broken page.
+   */
+  const [context, setContext] = useState<Awaited<ReturnType<typeof api.passageStudy>> | null>(null);
+  useEffect(() => {
+    const id = passage?.id;
+    if (!id) return;
+    let cancelled = false;
+    api
+      .passageStudy(id)
+      .then((bundle) => {
+        if (!cancelled) setContext(bundle);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [passage?.id]);
   const copyLabel = useTranslations('library')('takeWithYou');
   const speechT = useTranslations('speech');
   const t = useTranslations('passage');
@@ -372,8 +401,8 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
         {/* Related passages, replacing the citations-only panel. Same verbatim
             matches, plus the model relations and shared themes that were
             previously in two other places, each labelled with its kind. */}
-        <FigureNotice passageId={passage.id} />
-        <RelatedPanel passageId={passage.id} />
+        <FigureNotice passageId={passage.id} initial={context?.figures} />
+        <RelatedPanel passageId={passage.id} initial={context?.related} />
 
         <RecommendationPanel passage={passage} />
       </div>

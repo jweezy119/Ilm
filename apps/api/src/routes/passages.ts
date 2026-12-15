@@ -239,6 +239,35 @@ app.get('/api/passages/:id/figures', async (request: FastifyRequest<{ Params: { 
   return ok({ figures: await getFiguresForPassage(boundedString(request.params.id, 200)) });
 });
 
+/**
+ * Everything the passage page asks about one passage, in one call.
+ *   GET /api/passages/:id/context
+ *
+ * The page used to make two extra requests for a passage's figures and related
+ * passages. Both are independent and resolved in parallel, so the bundle costs
+ * the slowest part rather than the sum.
+ *
+ * Cross-references are deliberately not included. Detection on an uncached
+ * passage measured over 90 seconds, and the passage route already returns the
+ * stored ones; repeating that call here would make the bundle as slow as its
+ * worst dependency. A caller that needs them asks the dedicated route.
+ *
+ * The passage keeps its single-read dating; the relation lists stay lean.
+ */
+app.get('/api/passages/:id/context', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  const id = boundedString(safeDecodeParam(request.params.id), 200);
+  const passage = await getPassageById(id);
+  if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
+
+  const [figures, related] = await Promise.all([
+    getFiguresForPassage(passage.id),
+    getRelatedPassages(passage.id, { limit: 8 }),
+  ]);
+
+  reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+  return ok({ passage, figures, related });
+});
+
 app.get('/api/passages/:id/related', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
   const id = boundedString(safeDecodeParam(request.params.id), 200);
   const passage = await getPassageById(id);

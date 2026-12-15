@@ -454,6 +454,17 @@ export const api = {
 
   passage: (id: string) => get<Passage>(`/api/passages/${encodeURIComponent(id)}`),
 
+  /**
+   * Everything the passage page needs about one passage: the text with its
+   * dating, cross-references, named figures and related passages.
+   */
+  passageStudy: (id: string) =>
+    get<{
+      passage: Passage;
+      figures: Array<{ slug: string; name: string; form: string; stance: string }>;
+      related: RelatedPassages;
+    }>(`/api/passages/${encodeURIComponent(id)}/context`),
+
   passageByKey: (key: string) =>
     cachedGet<Passage>(`/api/passages/by-key/${encodeURIComponent(key)}`, 10 * 60_000, true),
 

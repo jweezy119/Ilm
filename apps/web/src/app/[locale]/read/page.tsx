@@ -29,6 +29,7 @@ import { AddToJourney } from '@/components/AddToJourney';
 import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
 import { ProvenanceFlip } from '@/components/ProvenanceCard';
 import { verseLabel } from '@/lib/reciters';
+import { track } from '@/lib/events';
 import type { BookMetadata, TextId } from '@ilm/shared';
 
 /**
@@ -534,7 +535,10 @@ function ReadingPane({
       .then(({ api }) => api.readBook(textId, bookId, { chapter, translation }))
       .then((result) => {
         chapterCache.set(key, result);
-        if (!cancelled) setData(result);
+        if (!cancelled) {
+          setData(result);
+          track('read_open');
+        }
       })
       .catch((caught) => {
         // A sentinel rather than a translated string here: `t` is not in the

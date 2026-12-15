@@ -43,11 +43,23 @@ const GROUPS: Array<{ kind: RelatedPassage['kind']; icon: typeof Quote }> = [
  * first because a verse that names the figure is where a reader is most likely to
  * want to see it.
  */
-export function FigureNotice({ passageId }: { passageId: string }) {
+export function FigureNotice({
+  passageId,
+  initial,
+}: {
+  passageId: string;
+  /** Provided by the consolidated context call; skips the separate fetch. */
+  initial?: Array<{ slug: string; name: string; form: string; stance: string }>;
+}) {
   const t = useTranslations('figure');
-  const [figures, setFigures] = useState<Array<{ slug: string; name: string; form: string; stance: string }>>([]);
+  const [figures, setFigures] = useState<Array<{ slug: string; name: string; form: string; stance: string }>>(initial ?? []);
 
   useEffect(() => {
+    // [] is meaningful: the bundle says there are none, so do not ask again.
+    if (initial) {
+      setFigures(initial);
+      return;
+    }
     let cancelled = false;
     api
       .passageFigures(passageId)
@@ -60,7 +72,7 @@ export function FigureNotice({ passageId }: { passageId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [passageId]);
+  }, [passageId, initial]);
 
   if (figures.length === 0) return null;
 
@@ -83,12 +95,23 @@ export function FigureNotice({ passageId }: { passageId: string }) {
   );
 }
 
-export function RelatedPanel({ passageId }: { passageId: string }) {
+export function RelatedPanel({
+  passageId,
+  initial,
+}: {
+  passageId: string;
+  /** Provided by the consolidated context call; skips the separate fetch. */
+  initial?: RelatedPassages;
+}) {
   const t = useTranslations('related');
-  const [data, setData] = useState<RelatedPassages | null>(null);
+  const [data, setData] = useState<RelatedPassages | null>(initial ?? null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (initial) {
+      setData(initial);
+      return;
+    }
     let cancelled = false;
     api
       .related(passageId)
@@ -103,7 +126,7 @@ export function RelatedPanel({ passageId }: { passageId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [passageId]);
+  }, [passageId, initial]);
 
   if (failed || !data || data.empty) return null;
 

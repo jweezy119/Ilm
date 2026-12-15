@@ -134,6 +134,9 @@ const nextConfig = {
       { source: '/api/workspace/:path*', destination: `${API_ORIGIN}/api/workspace/:path*` },
       { source: '/api/brain/:path*', destination: `${API_ORIGIN}/api/brain/:path*` },
       { source: '/api/signals/:path*', destination: `${API_ORIGIN}/api/signals/:path*` },
+      // Aggregate product events. A missing rewrite makes every track() call a
+      // 404 from Next rather than a count in the dashboard.
+      { source: '/api/events', destination: `${API_ORIGIN}/api/events` },
       { source: '/api/recommendations/:path*', destination: `${API_ORIGIN}/api/recommendations/:path*` },
       { source: '/api/compare/:path*', destination: `${API_ORIGIN}/api/compare/:path*` },
       { source: '/api/lexicon', destination: `${API_ORIGIN}/api/lexicon` },

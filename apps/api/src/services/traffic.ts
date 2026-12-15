@@ -26,10 +26,12 @@ export interface TrafficRow {
 export interface TrafficStats {
   days: number;
   sinceDay: string;
-  totals: { calls: number; errors: number; avgMs: number; mcpCalls: number; apiCalls: number };
-  byDay: Array<{ day: string; calls: number; errors: number; mcpCalls: number; apiCalls: number }>;
+  totals: { calls: number; errors: number; avgMs: number; mcpCalls: number; apiCalls: number; webEvents: number };
+  byDay: Array<{ day: string; calls: number; errors: number; mcpCalls: number; apiCalls: number; webEvents: number }>;
   mcp: Array<{ name: string; calls: number; errors: number; avgMs: number }>;
   api: Array<{ name: string; calls: number; errors: number; avgMs: number }>;
+  /** Aggregate product events reported by the web client: names and counts only. */
+  web: Array<{ name: string; calls: number; errors: number; avgMs: number }>;
 }
 
 type Pending = TrafficRow;
@@ -52,8 +54,14 @@ function scheduleFlush(): void {
   (timer as { unref?: () => void }).unref?.();
 }
 
-/** Queue one request or tool call. */
-export function recordTraffic(surface: 'mcp' | 'api', name: string, ms: number, error = false): void {
+/**
+ * Queue one request, tool call or product event.
+ *
+ * `web` is the aggregate product-event surface: the web client reports that
+ * something happened, with no identifier attached, and it lands in the same
+ * daily counter as everything else.
+ */
+export function recordTraffic(surface: 'mcp' | 'api' | 'web', name: string, ms: number, error = false): void {
   if (isPackStorageEnabled()) return;
 
   const day = dayKey();
@@ -118,14 +126,19 @@ export function summarizeTraffic(rows: TrafficRow[], days: number, now: Date = n
   const span = Math.min(90, Math.max(1, Math.floor(days)));
   const sinceDay = dayKey(new Date(now.getTime() - (span - 1) * 86_400_000));
 
-  const byDayMap = new Map<string, { calls: number; errors: number; mcpCalls: number; apiCalls: number }>();
+  const byDayMap = new Map<string, { calls: number; errors: number; mcpCalls: number; apiCalls: number; webEvents: number }>();
   for (let i = 0; i < span; i += 1) {
     const day = dayKey(new Date(now.getTime() - (span - 1 - i) * 86_400_000));
-    byDayMap.set(day, { calls: 0, errors: 0, mcpCalls: 0, apiCalls: 0 });
+    byDayMap.set(day, { calls: 0, errors: 0, mcpCalls: 0, apiCalls: 0, webEvents: 0 });
   }
 
-  const byName = { mcp: new Map<string, { calls: number; errors: number; totalMs: number }>(), api: new Map<string, { calls: number; errors: number; totalMs: number }>() };
-  const totals = { calls: 0, errors: 0, totalMs: 0, mcpCalls: 0, apiCalls: 0 };
+  type Surface = 'mcp' | 'api' | 'web';
+  const byName: Record<Surface, Map<string, { calls: number; errors: number; totalMs: number }>> = {
+    mcp: new Map(),
+    api: new Map(),
+    web: new Map(),
+  };
+  const totals = { calls: 0, errors: 0, totalMs: 0, mcpCalls: 0, apiCalls: 0, webEvents: 0 };
 
   for (const row of rows) {
     if (row.day < sinceDay) continue;
@@ -134,16 +147,18 @@ export function summarizeTraffic(rows: TrafficRow[], days: number, now: Date = n
       day.calls += row.calls;
       day.errors += row.errors;
       if (row.surface === 'mcp') day.mcpCalls += row.calls;
-      else day.apiCalls += row.calls;
+      else if (row.surface === 'api') day.apiCalls += row.calls;
+      else if (row.surface === 'web') day.webEvents += row.calls;
     }
 
     totals.calls += row.calls;
     totals.errors += row.errors;
     totals.totalMs += row.totalMs;
     if (row.surface === 'mcp') totals.mcpCalls += row.calls;
-    else totals.apiCalls += row.calls;
+    else if (row.surface === 'api') totals.apiCalls += row.calls;
+    else if (row.surface === 'web') totals.webEvents += row.calls;
 
-    if (row.surface !== 'mcp' && row.surface !== 'api') continue;
+    if (row.surface !== 'mcp' && row.surface !== 'api' && row.surface !== 'web') continue;
     const bucket = byName[row.surface].get(row.name) ?? { calls: 0, errors: 0, totalMs: 0 };
     bucket.calls += row.calls;
     bucket.errors += row.errors;
@@ -170,10 +185,12 @@ export function summarizeTraffic(rows: TrafficRow[], days: number, now: Date = n
       avgMs: totals.calls > 0 ? Math.round(totals.totalMs / totals.calls) : 0,
       mcpCalls: totals.mcpCalls,
       apiCalls: totals.apiCalls,
+      webEvents: totals.webEvents,
     },
     byDay: [...byDayMap.entries()].map(([day, value]) => ({ day, ...value })),
     mcp: toList(byName.mcp),
     api: toList(byName.api),
+    web: toList(byName.web),
   };
 }
 
