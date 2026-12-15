@@ -26,6 +26,13 @@ ENV NEXT_PUBLIC_CONTACT_EMAIL=$NEXT_PUBLIC_CONTACT_EMAIL
 # Optional donation link shown by the support page. HTTPS only.
 ARG NEXT_PUBLIC_SUPPORT_URL=
 ENV NEXT_PUBLIC_SUPPORT_URL=$NEXT_PUBLIC_SUPPORT_URL
+# Donation rails: public links and receive addresses, inlined like the rest.
+ARG NEXT_PUBLIC_DONATION_FIAT=
+ENV NEXT_PUBLIC_DONATION_FIAT=$NEXT_PUBLIC_DONATION_FIAT
+ARG NEXT_PUBLIC_DONATION_CRYPTO=
+ENV NEXT_PUBLIC_DONATION_CRYPTO=$NEXT_PUBLIC_DONATION_CRYPTO
+ARG NEXT_PUBLIC_X402_ENABLED=
+ENV NEXT_PUBLIC_X402_ENABLED=$NEXT_PUBLIC_X402_ENABLED
 # Tier checkout links. Each falls back to the donation link when unset, so a
 # missing ARG here silently sells the wrong thing rather than failing the build.
 ARG NEXT_PUBLIC_SCHOLAR_URL=

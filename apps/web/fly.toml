@@ -15,7 +15,12 @@ primary_region = "iad"
     NEXT_INTERNAL_API_URL = "http://ilm-api.internal:4000"
     NEXT_PUBLIC_SITE_URL = "https://ilm.pabandi.com"
     NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
-    NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/QE4inlEt"
+    NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/2NScP9nS"
+    # Donation rails. Public values (links and receive addresses), not secrets.
+    # A JSON object per variable: currencies and networks can be added or
+    # removed without a code change.
+    NEXT_PUBLIC_DONATION_FIAT = '{"USD":"https://square.link/u/2NScP9nS"}'
+    NEXT_PUBLIC_DONATION_CRYPTO = '{"Solana":{"symbol":"SOL","address":"8zeU4r2gTpszDadhajutaSVBtTz9RV1WGfGkrCsNtakf"},"Ethereum":{"symbol":"ETH","address":"0x8b8e326b1fbf74e3d7bb450a6746fe416fcde4f0"},"BNB Chain":{"symbol":"BNB","address":"0x8b8e326b1fbf74e3d7bb450a6746fe416fcde4f0"},"Bitcoin":{"symbol":"BTC","address":"bc1pf08s73p3cjwe38egfvrfg60jd0j90wce9yy9h22q6r299vxfpstsa4u7vg"}}'
     # Square subscription: Ilm Developer API key, $29/month (cadence MONTHLY).
     NEXT_PUBLIC_API_TIER_URL = "https://square.link/u/muUHL5Vh"
     ILM_DEPLOY = "true"
@@ -27,7 +32,9 @@ primary_region = "iad"
   # reads them when `next start` loads it, so they must exist at runtime too.
   NEXT_PUBLIC_SITE_URL = "https://ilm.pabandi.com"
   NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
-  NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/QE4inlEt"
+  NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/2NScP9nS"
+  NEXT_PUBLIC_DONATION_FIAT = '{"USD":"https://square.link/u/2NScP9nS"}'
+  NEXT_PUBLIC_DONATION_CRYPTO = '{"Solana":{"symbol":"SOL","address":"8zeU4r2gTpszDadhajutaSVBtTz9RV1WGfGkrCsNtakf"},"Ethereum":{"symbol":"ETH","address":"0x8b8e326b1fbf74e3d7bb450a6746fe416fcde4f0"},"BNB Chain":{"symbol":"BNB","address":"0x8b8e326b1fbf74e3d7bb450a6746fe416fcde4f0"},"Bitcoin":{"symbol":"BTC","address":"bc1pf08s73p3cjwe38egfvrfg60jd0j90wce9yy9h22q6r299vxfpstsa4u7vg"}}'
   NEXT_PUBLIC_API_TIER_URL = "https://square.link/u/muUHL5Vh"
   ILM_DEPLOY = "true"
 
