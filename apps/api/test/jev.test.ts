@@ -7,7 +7,6 @@ import {
   localQueryTheme,
   rerankForQuery,
   themeSearchTerms,
-  type ScoreSource,
   computeAlignments,
 } from '../src/services/typesafe';
 

@@ -350,7 +350,6 @@ export const SearchFiltersSchema = z.object({
   chapters: z.array(z.number().int().positive()).optional(),
   languages: z.array(LanguageSchema).optional(),
   themes: z.array(z.string()).optional(),
-  dateRange: z.object({ start: z.number(), end: z.number() }).optional(),
 });
 export type SearchFilters = z.infer<typeof SearchFiltersSchema>;
 

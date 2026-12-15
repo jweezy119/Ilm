@@ -60,28 +60,63 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+/** Gateway statuses a rolling deploy briefly returns while the API moves. */
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const MAX_ATTEMPTS = 3;
 
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      // Only when there is a body to describe. Sending
-      // `content-type: application/json` with no body — which every GET and
-      // every DELETE here did — makes Fastify reject the request outright with
-      // FST_ERR_CTP_EMPTY_JSON_BODY, so removing a saved passage failed with a
-      // 400 that looked like a server fault rather than a header problem.
-      ...(init?.body === undefined ? {} : { headers: { 'content-type': 'application/json', ...init?.headers } }),
-    });
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', `Could not reach the Ilm API at ${path}. Is it running?`);
+/**
+ * Only idempotent methods are retried.
+ *
+ * A 502/503/504 from the proxy usually means the request never reached the API,
+ * but it can also mean it reached it and the answer was lost. Retrying a read
+ * costs nothing; retrying a write could apply it twice. POSTs fail fast.
+ */
+function retriesFor(method: string): number {
+  return method === 'GET' || method === 'HEAD' || method === 'PUT' || method === 'DELETE' ? MAX_ATTEMPTS : 1;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Short, jittered backoff: long enough to outlast a DNS blip, short enough to hide. */
+const backoffMs = (attempt: number) => 150 * 2 ** (attempt - 1) + Math.random() * 100;
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const attempts = retriesFor(method);
+  let response: Response | null = null;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        // Only when there is a body to describe. Sending
+        // `content-type: application/json` with no body — which every GET and
+        // every DELETE here did — makes Fastify reject the request outright with
+        // FST_ERR_CTP_EMPTY_JSON_BODY, so removing a saved passage failed with a
+        // 400 that looked like a server fault rather than a header problem.
+        ...(init?.body === undefined ? {} : { headers: { 'content-type': 'application/json', ...init?.headers } }),
+      });
+    } catch {
+      if (attempt < attempts) {
+        await sleep(backoffMs(attempt));
+        continue;
+      }
+      throw new ApiError(0, 'NETWORK_ERROR', `Could not reach the Ilm API at ${path}. Is it running?`);
+    }
+
+    if (!RETRYABLE_STATUS.has(response.status) || attempt === attempts) break;
+    // Release the unread body before trying again, so the connection can be
+    // reused rather than held open by a discarded response.
+    await response.body?.cancel().catch(() => undefined);
+    await sleep(backoffMs(attempt));
   }
 
-  const payload = await response.json().catch(() => null);
+  const settled = response as Response;
+  const payload = await settled.json().catch(() => null);
 
-  if (!response.ok || payload?.success === false) {
+  if (!settled.ok || payload?.success === false) {
     const error = payload?.error ?? {};
-    throw new ApiError(response.status, error.code ?? 'ERROR', error.message ?? `Request failed with ${response.status}`);
+    throw new ApiError(settled.status, error.code ?? 'ERROR', error.message ?? `Request failed with ${settled.status}`);
   }
 
   return payload.data as T;
