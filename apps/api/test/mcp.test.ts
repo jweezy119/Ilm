@@ -34,6 +34,24 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect((res?.result as { instructions?: string }).instructions).toContain('ilm_verify_citation');
   });
 
+  it('negotiates the protocol version: echoes a supported request, falls back for an unknown one', async () => {
+    const older = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'initialize',
+      params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '0' } },
+    });
+    expect((older?.result as { protocolVersion?: string }).protocolVersion).toBe('2025-03-26');
+
+    const unknown = await handleMcpRequest({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'initialize',
+      params: { protocolVersion: '1999-01-01', capabilities: {}, clientInfo: { name: 'test', version: '0' } },
+    });
+    expect((unknown?.result as { protocolVersion?: string }).protocolVersion).toBe(MCP_PROTOCOL_VERSION);
+  });
+
   it('responds to ping and ignores notifications', async () => {
     const ping = await handleMcpRequest({ jsonrpc: '2.0', id: 'p1', method: 'ping' });
     expect(ping).toEqual({ jsonrpc: '2.0', id: 'p1', result: {} });

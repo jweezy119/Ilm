@@ -16,7 +16,22 @@ import { recordTraffic } from '../traffic';
 import { recordMcpUsage } from '../mcp-usage';
 import { getPaidToolWrapper, isPaymentRequiredError, PAID_TOOLS } from '../x402';
 
-export const MCP_PROTOCOL_VERSION = '2025-03-26';
+/**
+ * Protocol versions this server can speak, newest first.
+ *
+ * 2025-06-18 is the one that added structured tool output (`outputSchema` and
+ * `structuredContent`), which this server emits. The older versions are still
+ * accepted: the request shapes this server relies on are compatible, and
+ * refusing them would drop working clients for no gain.
+ *
+ * The spec's negotiation rule is followed in `initialize`: echo the client's
+ * version when it is supported, otherwise answer with the newest one and let
+ * the client decide whether it can proceed.
+ */
+export const MCP_SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
+
+/** The newest supported version, advertised when a client asks for an unknown one. */
+export const MCP_PROTOCOL_VERSION = MCP_SUPPORTED_PROTOCOL_VERSIONS[0];
 
 /**
  * The Ilm MCP release, stated once.
@@ -80,8 +95,14 @@ export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContex
   }
 
   if (method === 'initialize') {
+    const requestedVersion = typeof params.protocolVersion === 'string' ? params.protocolVersion : undefined;
+    const protocolVersion =
+      requestedVersion && (MCP_SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
+        ? requestedVersion
+        : MCP_PROTOCOL_VERSION;
+
     return rpcOk(id, {
-      protocolVersion: MCP_PROTOCOL_VERSION,
+      protocolVersion,
       capabilities: {
         tools: { listChanged: false },
         resources: { subscribe: false, listChanged: false },
@@ -239,6 +260,7 @@ export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
     description:
       'Primary-source search, one-shot document citation auditing (with verse ranges and Arabic/Hebrew parsing), anti-hallucination citation verification, statement weighing (with optional structured reasoning, counter-term checks, traditionAlignmentScore, and verified figure counts), cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',
     protocolVersion: MCP_PROTOCOL_VERSION,
+    supportedProtocolVersions: MCP_SUPPORTED_PROTOCOL_VERSIONS,
     transport: {
       type: 'streamable-http',
       endpoint: `${origin}/mcp`,
