@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -17,12 +18,18 @@ import type {
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader } from '@/components/Shell';
 import { SourceBadge } from '@/components/SourceBadge';
-import { ShareCardButton } from '@/components/ShareCardButton';
-import { ExportMenu } from '@/components/ExportMenu';
-import { PrintHandoutButton } from '@/components/PrintHandoutButton';
-import { SaveButton } from '@/components/SaveButton';
-import { PassageContextDrawer } from '@/components/PassageContextDrawer';
 import { useComparisonStore } from '@/store';
+
+/*
+ * All five belong to the result view, which cannot appear until the reader has
+ * submitted something. Keeping them out of the first load is free: nothing on
+ * the landing state renders them.
+ */
+const ShareCardButton = dynamic(() => import('@/components/ShareCardButton').then((m) => m.ShareCardButton), { ssr: false });
+const ExportMenu = dynamic(() => import('@/components/ExportMenu').then((m) => m.ExportMenu), { ssr: false });
+const PrintHandoutButton = dynamic(() => import('@/components/PrintHandoutButton').then((m) => m.PrintHandoutButton), { ssr: false });
+const SaveButton = dynamic(() => import('@/components/SaveButton').then((m) => m.SaveButton), { ssr: false });
+const PassageContextDrawer = dynamic(() => import('@/components/PassageContextDrawer').then((m) => m.PassageContextDrawer), { ssr: false });
 import { weighToMarkdown } from '@/lib/share-export';
 import {
   DEFAULT_MIXED_THRESHOLD,

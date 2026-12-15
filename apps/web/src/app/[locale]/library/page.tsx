@@ -11,8 +11,7 @@ import { SupportBanner } from '@/components/SupportBanner';
 import { api } from '@/lib/api';
 import { useLibraryStore } from '@/store';
 import { getTextLabel } from '@/lib/utils';
-import { passagesToBibtex } from '@/lib/share-export';
-import { encodeJourneyShare } from '@/lib/journey-export';
+
 import type { LibraryEntry, WorkspaceBundle } from '@ilm/shared';
 
 interface CollectionItem {
@@ -142,6 +141,8 @@ function LibraryView() {
     const passages = visibleEntries.map((e) => e.passage).filter((p): p is NonNullable<typeof p> => Boolean(p));
     if (passages.length === 0) return;
     try {
+      // Exports are clicked, not rendered, so they stay out of the first load.
+      const { passagesToBibtex } = await import('@/lib/share-export');
       await navigator.clipboard.writeText(passagesToBibtex(passages));
       setCopiedBib(true);
       setTimeout(() => setCopiedBib(false), 2000);
@@ -162,6 +163,7 @@ function LibraryView() {
     const keys = visibleEntries.map((entry) => entry.passageKey);
     if (keys.length === 0) return;
 
+    const { encodeJourneyShare } = await import('@/lib/journey-export');
     const token = encodeJourneyShare({ name, keys });
     const url = `${window.location.origin}/${locale}/shared?kind=collection&data=${token}`;
     try {
