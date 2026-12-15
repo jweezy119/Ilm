@@ -609,16 +609,25 @@ export async function getTextStats(textId: TextId) {
 }
 
 export async function getCorpusStats() {
-  const texts = (Object.keys(TEXT_METADATA) as TextId[]).map((textId) => textId);
-  const perText = await Promise.all(texts.map((textId) => getTextStats(textId)));
-  return {
-    texts: perText,
-    totals: {
-      passages: perText.reduce((sum, t) => sum + t.passageCount, 0),
-      books: perText.reduce((sum, t) => sum + t.bookCount, 0),
-      crossReferences: perText.reduce((sum, t) => sum + t.crossRefCount, 0),
+  // Per-text counts across nine corpora are several round trips and change
+  // only on ingest, which calls invalidateCorpusCache(). Cached in the
+  // catalogue store for the same reason the book list is.
+  return cached(
+    'corpus:stats',
+    async () => {
+      const texts = (Object.keys(TEXT_METADATA) as TextId[]).map((textId) => textId);
+      const perText = await Promise.all(texts.map((textId) => getTextStats(textId)));
+      return {
+        texts: perText,
+        totals: {
+          passages: perText.reduce((sum, t) => sum + t.passageCount, 0),
+          books: perText.reduce((sum, t) => sum + t.bookCount, 0),
+          crossReferences: perText.reduce((sum, t) => sum + t.crossRefCount, 0),
+        },
+      };
     },
-  };
+    catalogueCache
+  );
 }
 
 // ============================================================================
