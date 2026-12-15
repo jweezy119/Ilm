@@ -11,6 +11,7 @@
 
 import type { CrossRef, Passage, TextId } from '@ilm/shared';
 import { LruCache } from '../lib/corpus-cache';
+import { isPackStorageEnabled } from '../lib/pack-store';
 import { detectCrossReferences } from './typesafe';
 import { addCrossReference, getPassagesByKeys, hasStoredCrossReferences, prisma } from './passage';
 import { NotFoundError } from '../lib/errors';
@@ -75,28 +76,60 @@ export async function getCrossReferencesForPassage(passageId: string, options: {
       crossReferenceCache.set(passageId, references);
       return { references, computed: false };
     }
+
+    /*
+     * Nothing stored yet: answer now, detect in the background.
+     *
+     * Detection asks the judge about every candidate and can take far longer
+     * than a page load -- measured at over 90 seconds on a cold passage. A
+     * reader should not wait for it, and the next open finds the result. In
+     * pack storage there is nowhere to write it, so it is not started at all.
+     */
+    if (!isPackStorageEnabled()) void detectAndStore(passageId, source.passageKey).catch(() => undefined);
+    return { references: [], computed: false };
   }
 
-  const hydrated = (await getPassagesByKeys([source.passageKey]))[0];
-  if (!hydrated) throw new NotFoundError(`Passage not found: ${passageId}`);
+  // An explicit refresh is a request to wait for the recomputation.
+  await detectAndStore(passageId, source.passageKey);
+  return { references: crossReferenceCache.get(passageId) ?? [], computed: true };
+}
 
-  const references = await detectCrossReferences(hydrated, await candidatePool(hydrated), MAX_REFS);
+/**
+ * Detect and store one passage's references, at most once at a time.
+ *
+ * A burst of reads for the same passage must not start a burst of judge calls,
+ * so callers share the in-flight promise.
+ */
+const inFlight = new Map<string, Promise<void>>();
 
-  for (const ref of references) {
-    await addCrossReference({
-      sourcePassageId: passageId,
-      targetPassageId: ref.targetPassageId,
-      type: ref.type,
-      strength: ref.strength,
-      notes: ref.notes,
-      // A locally derived detection is stored as 'manual' so it is never
-      // presented as a model judgment.
-      detectedBy: ref.detectedBy === 'jev' ? 'jev' : 'manual',
-      matchedSegments: [],
-    });
-  }
+function detectAndStore(passageId: string, passageKey: string): Promise<void> {
+  const running = inFlight.get(passageId);
+  if (running) return running;
 
-  return { references, computed: true };
+  const run = (async () => {
+    const hydrated = (await getPassagesByKeys([passageKey]))[0];
+    if (!hydrated) return;
+
+    const references = await detectCrossReferences(hydrated, await candidatePool(hydrated), MAX_REFS);
+
+    for (const ref of references) {
+      await addCrossReference({
+        sourcePassageId: passageId,
+        targetPassageId: ref.targetPassageId,
+        type: ref.type,
+        strength: ref.strength,
+        notes: ref.notes,
+        // A locally derived detection is stored as 'manual' so it is never
+        // presented as a model judgment.
+        detectedBy: ref.detectedBy === 'jev' ? 'jev' : 'manual',
+        matchedSegments: [],
+      });
+    }
+    crossReferenceCache.set(passageId, references);
+  })().finally(() => inFlight.delete(passageId));
+
+  inFlight.set(passageId, run);
+  return run;
 }
 
 /** Read stored references and rehydrate them into the API's shape. */
