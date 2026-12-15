@@ -32,11 +32,32 @@ export function buildWebsiteJsonLd(origin: string, locale: string) {
   };
 }
 
+/** ISO 8601 year: four digits, leading minus for BCE. There is no year zero. */
+function isoYear(year: number): string {
+  return year < 0 ? `-${String(Math.abs(year)).padStart(4, '0')}` : String(year).padStart(4, '0');
+}
+
+/**
+ * Composition dates as ISO 8601 intervals, for search engines.
+ *
+ * Composition only, not manuscript witnesses: temporalCoverage describes when
+ * the work was made. Every claim is kept, because for a layered text the
+ * disagreement between the traditional and critical datings is the honest
+ * answer, not something to average away.
+ */
+function temporalCoverage(passage: Passage): string | string[] | undefined {
+  const claims = (passage.historical?.claims ?? []).filter((claim) => claim.kind === 'composition');
+  if (claims.length === 0) return undefined;
+  const intervals = [...new Set(claims.map((claim) => `${isoYear(claim.startYear)}/${isoYear(claim.endYear)}`))];
+  return intervals.length === 1 ? intervals[0] : intervals;
+}
+
 export function buildPassageJsonLd(origin: string, locale: string, passage: Passage) {
   const corpus = getTextLabel(passage.textId);
   const reference = `${passage.book} ${passage.chapter}:${passage.verse}`;
   const path = `/${locale}/passage/${passage.passageKey.split(':').map(encodeURIComponent).join('/')}`;
   const url = `${origin}${path}`;
+  const coverage = temporalCoverage(passage);
 
   return [
     {
@@ -47,6 +68,7 @@ export function buildPassageJsonLd(origin: string, locale: string, passage: Pass
       url,
       inLanguage: [locale, passage.metadata.language].filter(Boolean),
       text: passage.translation,
+      ...(coverage ? { temporalCoverage: coverage } : {}),
       isPartOf: {
         '@type': 'Book',
         name: corpus,

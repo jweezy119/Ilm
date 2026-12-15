@@ -31,6 +31,13 @@ describe('JSON-LD builders', () => {
       originalText: 'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ',
       translation: 'Allah - there is no deity except Him.',
       metadata: { language: 'arabic', writingSystem: 'arabic', canonicalOrder: 1 },
+      historical: {
+        textId: 'quran',
+        claims: [
+          { kind: 'composition', startYear: 610, endYear: 632, basis: 'traditional', label: 'x', source: 'y' },
+          { kind: 'manuscript', startYear: 650, endYear: 800, basis: 'extant_witness', label: 'm', source: 'z' },
+        ],
+      },
       themes: [],
       crossReferences: [],
     } as unknown as Passage;
@@ -39,8 +46,35 @@ describe('JSON-LD builders', () => {
     expect(work['@type']).toBe('CreativeWork');
     expect(work.identifier).toBe('quran:2:1:255');
     expect(work.url).toBe('https://ilm.pabandi.com/en/passage/quran/2/1/255');
+    // Composition only, as an ISO 8601 interval; the manuscript claim is not
+    // the date of the work.
+    expect(work.temporalCoverage).toBe('0610/0632');
     expect(crumbs['@type']).toBe('BreadcrumbList');
     expect(crumbs.itemListElement).toHaveLength(3);
+  });
+
+  it('formats BCE ranges for temporalCoverage and keeps competing datings', () => {
+    const passage = {
+      passageKey: 'torah:Genesis:1:1',
+      textId: 'torah',
+      book: 'Genesis',
+      chapter: 1,
+      verse: 1,
+      translation: 'In the beginning',
+      metadata: { language: 'hebrew', writingSystem: 'hebrew', canonicalOrder: 1 },
+      historical: {
+        textId: 'torah',
+        claims: [
+          { kind: 'composition', startYear: -1000, endYear: -400, basis: 'disputed', label: 'critical', source: 'a' },
+          { kind: 'composition', startYear: -1400, endYear: -1200, basis: 'traditional', label: 'traditional', source: 'b' },
+        ],
+      },
+      themes: [],
+      crossReferences: [],
+    } as unknown as Passage;
+
+    const [work] = buildPassageJsonLd(ORIGIN, 'en', passage);
+    expect(work.temporalCoverage).toEqual(['-1000/-0400', '-1400/-1200']);
   });
 
   it('builds Person + BreadcrumbList with deduplicated alternateName forms for a figure', () => {
