@@ -12,6 +12,7 @@ import { Passage, ComparisonRequest, ComparisonResponse, Alignment, TextId } fro
 import { computeAlignments, sharedPhrases, type MatchedSegment } from './typesafe';
 import { getJevJudge } from './typesafe-client';
 import { getPassagesByKeys, getPassageByKey, cacheAlignment, getCachedAlignment, prisma } from './passage';
+import { getHistoricalContext } from './historical-context';
 import { NotFoundError } from '../lib/errors';
 
 /** Below this, an alignment is not worth showing or caching. */
@@ -133,7 +134,12 @@ export async function comparePassages(request: ComparisonRequest): Promise<Compa
   }
 
   return {
-    passages: ordered,
+    // At most eight passages, so attaching the book-level dating here is cheap
+    // and keeps the compare page from having to fetch it separately.
+    passages: ordered.map((passage) => ({
+      ...passage,
+      historical: getHistoricalContext(passage.textId, passage.book),
+    })),
     alignments,
     sharedThemes: options.includeThemes === false ? [] : computeSharedThemes(ordered),
     crossReferences: options.includeCrossRefs === false ? [] : await computeCrossReferences(ordered),

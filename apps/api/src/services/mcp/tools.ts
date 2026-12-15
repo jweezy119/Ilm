@@ -85,6 +85,11 @@ const PASSAGE_ROW_SCHEMA = {
     translation: STRING_SCHEMA,
     originalText: STRING_SCHEMA,
     score: NUMBER_SCHEMA,
+    historical: {
+      type: 'object',
+      description: 'Dating and origin for the book, each claim carrying a basis and a source',
+      additionalProperties: true,
+    },
   },
   additionalProperties: true,
 } as const;
@@ -580,6 +585,9 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           score: r.score,
           originalText: r.passage.originalText,
           translation: r.passage.translation,
+          // Sourced dating for the book, so an agent can reason about
+          // chronology without inventing it. Absent when nothing is recorded.
+          historical: getHistoricalContext(r.passage.textId, r.passage.book),
         })),
       });
     }

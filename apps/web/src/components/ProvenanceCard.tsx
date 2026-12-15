@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { History, RotateCw } from 'lucide-react';
 import type { HistoricalClaim, HistoricalContext, Passage } from '@ilm/shared';
 import { cn, getTextLabel } from '@/lib/utils';
+import { formatRange } from '@/lib/historical';
 
 /**
  * One card for what is known about a passage: its place in the corpus on the
@@ -14,16 +15,6 @@ import { cn, getTextLabel } from '@/lib/utils';
  * year and never an unsourced estimate. When nothing is recorded it says so,
  * because an empty panel reads as "this text has no history".
  */
-
-function formatYear(year: number, bce: string, ce: string): string {
-  return year < 0 ? `${Math.abs(year)} ${bce}` : `${year} ${ce}`;
-}
-
-function formatRange(claim: HistoricalClaim, bce: string, ce: string): string {
-  const start = formatYear(claim.startYear, bce, ce);
-  if (claim.startYear === claim.endYear) return start;
-  return `${start} – ${formatYear(claim.endYear, bce, ce)}`;
-}
 
 const BASIS_CLASSES: Record<HistoricalClaim['basis'], string> = {
   scholarly_consensus: 'border-ink-300 text-ink-600 dark:border-ink-700 dark:text-ink-400',

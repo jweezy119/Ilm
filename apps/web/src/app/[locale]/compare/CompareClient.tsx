@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Scale, X, Loader2, AlertTriangle, Check as CheckIcon, Link2, FileText, Printer } from 'lucide-react';
 import type { Alignment, Passage } from '@ilm/shared';
 import { api, ApiError, type ComparisonResult } from '@/lib/api';
@@ -18,6 +18,7 @@ import { segmentByPhrases } from '@/lib/highlighter';
 import { SourceBadge, SOURCE_SENTENCE } from '@/components/SourceBadge';
 import { renderHighlightedText } from '@/lib/highlight';
 import { cn, getTextChipClass, getTextDirection, getTextLabel, getScriptFont, percent, TEXT_STYLES } from '@/lib/utils';
+import { formatRange, primaryDating } from '@/lib/historical';
 
 function CompareInner() {
   const router = useRouter();
@@ -409,7 +410,9 @@ function Panel({
   scrollRef: (node: HTMLDivElement | null) => void;
   onRemove?: () => void;
 }) {
+  const provenanceT = useTranslations('provenance');
   const direction = getTextDirection(passage.textId);
+  const dating = primaryDating(passage.historical);
   const phrases = useMemo(() => collectPhrases(alignments, passage.id), [alignments, passage.id]);
   const segments = useMemo(() => segmentByPhrases(passage.translation, phrases), [passage.translation, phrases]);
   const links = useMemo(() => alignments.filter((a) => a.passageAId === passage.id || a.passageBId === passage.id), [alignments, passage.id]);
@@ -430,6 +433,11 @@ function Panel({
         <a href={`/passage/${passage.passageKey.split('/').map(encodeURIComponent).join('/')}`} className="truncate text-sm font-medium hover:underline">
           {passage.book} {passage.chapter}:{passage.verse}
         </a>
+        {dating ? (
+          <span className="shrink-0 rounded-full border border-ink-300 px-2 py-0.5 text-[11px] text-ink-500 dark:border-ink-700 dark:text-ink-400">
+            {formatRange(dating, provenanceT('bce'), provenanceT('ce'))}
+          </span>
+        ) : null}
         {onRemove ? (
           <button type="button" onClick={onRemove} aria-label="Remove from comparison" className="ms-auto grid h-6 w-6 place-items-center rounded hover:bg-ink-100 dark:hover:bg-ink-800">
             <X className="h-3.5 w-3.5" />
