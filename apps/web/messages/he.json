@@ -1276,5 +1276,37 @@
       "disputed": "שנוי במחלוקת",
       "extant_witness": "עדות קיימת"
     }
+  },
+  "read": {
+    "corpusRail": "קריאה",
+    "findBook": "חיפוש ספר",
+    "clear": "ניקוי",
+    "noBookMatches": "אין ספר מתאים",
+    "bookMeta": "{verses, plural, one {# פסוק} two {# פסוקים} other {# פסוקים}} ב־{chapters, plural, one {# פרק} two {# פרקים} other {# פרקים}}",
+    "searchHeading": "חיפוש בתוך הספר הזה",
+    "searchScope": "החיפוש מוגבל לספר הזה בלבד. שאר הקורפוס נשאר מחוצה לו, כך שהתוצאה היא תשובה על הטקסט שאתה קורא ולא ההתאמה הקרובה ביותר בכל מקום.",
+    "searchPlaceholder": "מילה או ביטוי בספר הזה…",
+    "searchWithinBook": "חיפוש בתוך הספר הזה",
+    "searchInBook": "חיפוש בספר",
+    "searching": "מחפש…",
+    "nothingMatches": "אין בספר הזה התאמה ל־„{query}”.",
+    "openPassage": "פתיחת הקטע",
+    "english": "אנגלית",
+    "chapterHeading": "פרק {chapter}",
+    "chapterOf": "פרק {chapter} מתוך {count}",
+    "translation": "תרגום",
+    "originalText": "טקסט מקורי",
+    "previousChapter": "הפרק הקודם",
+    "nextChapter": "הפרק הבא",
+    "listen": "האזנה לפרק",
+    "listenBilingual": "האזנה (ערבית ואנגלית)",
+    "pauseAt": "השהיה · {label}",
+    "resumeAt": "המשך · {label}",
+    "verseCount": "{count, plural, one {# פסוק} two {# פסוקים} other {# פסוקים}}",
+    "playFromVerse": "הפעלה מפסוק {verse}",
+    "pauseVerse": "השהיית פסוק {verse}",
+    "bookNavigation": "ניווט בין ספרים",
+    "chapterTitle": "{book} · פרק {chapter}",
+    "chapterLoadError": "לא ניתן היה לטעון את הפרק."
   }
 }

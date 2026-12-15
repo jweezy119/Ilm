@@ -1276,5 +1276,37 @@
       "disputed": "مختلف عليه",
       "extant_witness": "شاهد موجود"
     }
+  },
+  "read": {
+    "corpusRail": "اقرأ",
+    "findBook": "ابحث عن كتاب",
+    "clear": "مسح",
+    "noBookMatches": "لا يوجد كتاب مطابق",
+    "bookMeta": "{verses, plural, zero {# آية} one {آية واحدة} two {آيتان} few {# آيات} many {# آية} other {# آية}} في {chapters, plural, zero {# فصل} one {فصل واحد} two {فصلان} few {# فصول} many {# فصل} other {# فصل}}",
+    "searchHeading": "ابحث داخل هذا الكتاب",
+    "searchScope": "البحث مقصور على هذا الكتاب فقط. تبقى بقية المدونة خارج البحث، فتكون النتيجة جوابًا عن النص الذي تقرأه لا أقرب تطابق في أي مكان.",
+    "searchPlaceholder": "كلمة أو عبارة في هذا الكتاب…",
+    "searchWithinBook": "ابحث داخل هذا الكتاب",
+    "searchInBook": "ابحث في الكتاب",
+    "searching": "جارٍ البحث…",
+    "nothingMatches": "لا شيء في هذا الكتاب يطابق «{query}».",
+    "openPassage": "افتح المقطع",
+    "english": "الإنجليزية",
+    "chapterHeading": "الفصل {chapter}",
+    "chapterOf": "الفصل {chapter} من {count}",
+    "translation": "الترجمة",
+    "originalText": "النص الأصلي",
+    "previousChapter": "الفصل السابق",
+    "nextChapter": "الفصل التالي",
+    "listen": "استمع إلى الفصل",
+    "listenBilingual": "استمع (عربي وإنجليزي)",
+    "pauseAt": "إيقاف مؤقت · {label}",
+    "resumeAt": "متابعة · {label}",
+    "verseCount": "{count, plural, zero {# آية} one {آية واحدة} two {آيتان} few {# آيات} many {# آية} other {# آية}}",
+    "playFromVerse": "شغّل من الآية {verse}",
+    "pauseVerse": "إيقاف الآية {verse} مؤقتًا",
+    "bookNavigation": "التنقل بين الأسفار",
+    "chapterTitle": "{book} · الفصل {chapter}",
+    "chapterLoadError": "تعذّر تحميل هذا الفصل."
   }
 }

@@ -1276,5 +1276,37 @@
       "disputed": "Disputed",
       "extant_witness": "Extant witness"
     }
+  },
+  "read": {
+    "corpusRail": "Read",
+    "findBook": "Find a book",
+    "clear": "Clear",
+    "noBookMatches": "No book matches",
+    "bookMeta": "{verses, plural, one {# verse} other {# verses}} in {chapters, plural, one {# chapter} other {# chapters}}",
+    "searchHeading": "Search inside this book",
+    "searchScope": "Scoped to this book only. The rest of the corpus stays out of it, so a result is an answer about the text you are reading rather than the nearest match anywhere.",
+    "searchPlaceholder": "A word or phrase in this book…",
+    "searchWithinBook": "Search within this book",
+    "searchInBook": "Search in book",
+    "searching": "Searching…",
+    "nothingMatches": "Nothing in this book matches “{query}”.",
+    "openPassage": "Open passage",
+    "english": "English",
+    "chapterHeading": "Chapter {chapter}",
+    "chapterOf": "Chapter {chapter} of {count}",
+    "translation": "Translation",
+    "originalText": "Original text",
+    "previousChapter": "Previous chapter",
+    "nextChapter": "Next chapter",
+    "listen": "Listen to chapter",
+    "listenBilingual": "Listen (Arabic & English)",
+    "pauseAt": "Pause · {label}",
+    "resumeAt": "Resume · {label}",
+    "verseCount": "{count, plural, one {# verse} other {# verses}}",
+    "playFromVerse": "Play from verse {verse}",
+    "pauseVerse": "Pause verse {verse}",
+    "bookNavigation": "Book navigation",
+    "chapterTitle": "{book} · Chapter {chapter}",
+    "chapterLoadError": "Could not load this chapter."
   }
 }

@@ -47,6 +47,7 @@ import type { BookMetadata, TextId } from '@ilm/shared';
 function ReadInner() {
   const router = useRouter();
   const params = useSearchParams();
+  const t = useTranslations('read');
 
   const textId = (params.get('text') ?? 'quran') as TextId;
   const bookId = params.get('book');
@@ -188,42 +189,38 @@ function ReadInner() {
       {/* Search within this book, and only this book. */}
       <section className="mt-10 border-t border-line pt-6">
         <h2 className="mb-1 flex items-center gap-2 text-sm font-medium">
-          <Search className="h-4 w-4 text-fg-muted" /> Search inside this book
+          <Search className="h-4 w-4 text-fg-muted" /> {t('searchHeading')}
         </h2>
-        <p className="mb-3 text-xs text-fg-muted">
-          Scoped to this book only. The rest of the corpus stays out of it, so a
-          result is an answer about the text you are reading rather than the nearest
-          match anywhere.
-        </p>
+        <p className="mb-3 text-xs text-fg-muted">{t('searchScope')}</p>
         <form onSubmit={onSearch} className="composer max-w-xl">
           <Search className="h-[18px] w-[18px] shrink-0 text-fg-faint" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="A word or phrase in this book…"
-            aria-label={`Search within this book`}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchWithinBook')}
             className="composer-input"
           />
           {query ? (
-            <button type="button" onClick={() => { setQuery(''); clear(); }} className="icon-btn h-7 w-7" aria-label="Clear">
+            <button type="button" onClick={() => { setQuery(''); clear(); }} className="icon-btn h-7 w-7" aria-label={t('clear')}>
               <X className="h-4 w-4" />
             </button>
           ) : null}
           <button
             type="submit"
             disabled={!query.trim() || inBookSearching}
-            aria-label="Search in book"
+            aria-label={t('searchInBook')}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
           >
             {inBookSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
           </button>
         </form>
 
-        {searching && !results ? <p className="mt-4 text-sm text-fg-muted">Searching…</p> : null}
+        {searching && !results ? <p className="mt-4 text-sm text-fg-muted">{t('searching')}</p> : null}
 
         {results ? (
           results.length === 0 ? (
-            <p className="mt-4 text-sm text-fg-muted">Nothing in this book matches “{query.trim()}”.</p>
+            <p className="mt-4 text-sm text-fg-muted">{t('nothingMatches', { query: query.trim() })}</p>
           ) : (
             <ul className="mt-5 max-w-2xl">
               {results.map((result) => {
@@ -234,7 +231,7 @@ function ReadInner() {
                         {result.passage.chapter}:{result.passage.verse}
                       </span>
                       <span className="text-xs text-fg-faint">
-                        {result.passage.primaryTranslationName ?? 'English'}
+                        {result.passage.primaryTranslationName ?? t('english')}
                       </span>
                       {/* Safe to show here, unlike the corpus search: useInBookSearch
                           sends `semantic: false`, so the list is ordered by this
@@ -253,7 +250,7 @@ function ReadInner() {
                       href={`/passage/${result.passage.passageKey.split('/').map(encodeURIComponent).join('/')}`}
                       className="mt-1.5 inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
-                      Open passage
+                      {t('openPassage')}
                     </Link>
                   </li>
                 );
@@ -289,6 +286,7 @@ function BookPicker({
    */
   onText: (textId: string) => void;
 }) {
+  const t = useTranslations('read');
   /*
    * A filter, only where the list is long enough to need one.
    *
@@ -316,7 +314,7 @@ function BookPicker({
   return (
     <section className="mb-8">
       <div className="no-scrollbar -mx-1 mb-4 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-        <span className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Read</span>
+        <span className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('corpusRail')}</span>
         {TEXT_IDS.map((id) => (
           <button
             key={id}
@@ -358,17 +356,17 @@ function BookPicker({
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Find a surah"
-              aria-label="Find a book"
+              placeholder={t('findBook')}
+              aria-label={t('findBook')}
               className="w-full max-w-[220px] rounded-lg border border-line bg-bg px-2.5 py-1 text-sm outline-none focus:border-accent"
             />
             {needle ? (
               <button type="button" onClick={() => setFilter('')} className="text-[12px] text-fg-faint hover:text-accent">
-                Clear
+                {t('clear')}
               </button>
             ) : null}
             {needle && visible.length === 0 ? (
-              <span className="text-[12px] text-fg-faint">No book matches</span>
+              <span className="text-[12px] text-fg-faint">{t('noBookMatches')}</span>
             ) : null}
           </div>
         ) : null}
@@ -382,7 +380,7 @@ function BookPicker({
                 onClick={() => onPick(book.id)}
                 aria-pressed={book.id === bookId}
                 ref={book.id === bookId ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'center' }) : undefined}
-                title={`${book.verseCount.toLocaleString()} verses in ${book.chapterCount} chapters`}
+                title={t('bookMeta', { verses: book.verseCount, chapters: book.chapterCount })}
                 className={cn('toggle-pill shrink-0', book.id === bookId ? 'toggle-pill-on' : 'toggle-pill-off')}
               >
                 {book.name}
@@ -445,10 +443,11 @@ function ReadingPane({
     setNavigationUrls,
   } = usePodcast();
 
+  const t = useTranslations('read');
   const currentQueueId = data ? `${textId}:${bookId}:${data.chapter}:${data.translationId}` : null;
   const chapterTitle = data
     ? data.chapterCount > 1
-      ? `${data.bookName} · Chapter ${data.chapter}`
+      ? t('chapterTitle', { book: data.bookName, chapter: data.chapter })
       : data.bookName
     : '';
   const isThisChapterLoaded = Boolean(currentQueueId && activeQueueId === currentQueueId);
@@ -538,7 +537,9 @@ function ReadingPane({
         if (!cancelled) setData(result);
       })
       .catch((caught) => {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Could not load this chapter.');
+        // A sentinel rather than a translated string here: `t` is not in the
+        // effect's dependencies, and adding it would refetch on every render.
+        if (!cancelled) setError(caught instanceof Error ? caught.message : 'load-failed');
       });
     return () => {
       cancelled = true;
@@ -567,7 +568,13 @@ function ReadingPane({
   const readingScale = useReadingScale();
   const provenanceT = useTranslations('provenance');
 
-  if (error) return <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
+  if (error) {
+    return (
+      <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {error === 'load-failed' ? t('chapterLoadError') : error}
+      </p>
+    );
+  }
   if (!data) {
     return (
       <div className="space-y-4">
@@ -592,8 +599,9 @@ function ReadingPane({
             </span>
           ) : null}
           <span className="text-sm text-fg-muted">
-            Chapter {data.chapter}
-            {data.chapterCount > 1 ? ` of ${data.chapterCount}` : ''}
+            {data.chapterCount > 1
+              ? t('chapterOf', { chapter: data.chapter, count: data.chapterCount })
+              : t('chapterHeading', { chapter: data.chapter })}
           </span>
         </div>
 
@@ -604,7 +612,7 @@ function ReadingPane({
               <select
                 value={data.translationId}
                 onChange={(e) => onTranslation(e.target.value)}
-                aria-label="Translation"
+                aria-label={t('translation')}
                 className="rounded-md border border-line bg-raised px-2 py-1 text-xs text-fg outline-none focus:border-accent"
               >
                 {data.translations.map((t) => (
@@ -628,7 +636,7 @@ function ReadingPane({
               aria-pressed={showOriginal}
               className={cn('toggle-pill', showOriginal ? 'toggle-pill-on' : 'toggle-pill-off')}
             >
-              Original text
+              {t('originalText')}
             </button>
           ) : null}
 
@@ -640,8 +648,8 @@ function ReadingPane({
               onClick={onPrev}
               disabled={data.chapter <= 1}
               className="icon-btn"
-              aria-label="Previous chapter"
-              title="Previous chapter"
+              aria-label={t('previousChapter')}
+              title={t('previousChapter')}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -650,8 +658,8 @@ function ReadingPane({
               onClick={onNext}
               disabled={data.chapter >= data.chapterCount}
               className="icon-btn"
-              aria-label="Next chapter"
-              title="Next chapter"
+              aria-label={t('nextChapter')}
+              title={t('nextChapter')}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -679,15 +687,15 @@ function ReadingPane({
               )}
               <span>
                 {isThisChapterPlaying
-                  ? `Pause · ${chapterSegments[activePlayerIndex]?.label ?? ''}`
+                  ? t('pauseAt', { label: chapterSegments[activePlayerIndex]?.label ?? '' })
                   : isThisChapterLoaded
-                    ? `Resume · ${chapterSegments[activePlayerIndex]?.label ?? ''}`
+                    ? t('resumeAt', { label: chapterSegments[activePlayerIndex]?.label ?? '' })
                     : textId === 'quran'
-                      ? 'Listen (Arabic & English)'
-                      : 'Listen to chapter'}
+                      ? t('listenBilingual')
+                      : t('listen')}
               </span>
               <span className="ms-1 text-xs font-normal text-fg-muted">
-                {chapterSegments.length} verses
+                {t('verseCount', { count: chapterSegments.length })}
               </span>
             </button>
           </div>
@@ -767,8 +775,16 @@ function ReadingPane({
                   <button
                     type="button"
                     onClick={() => (isCurrentVerse && isThisChapterPlaying ? togglePlayback() : startFromVerse(segIndex))}
-                    aria-label={isCurrentVerse && isThisChapterPlaying ? `Pause verse ${verse.verse}` : `Play from verse ${verse.verse}`}
-                    title={isCurrentVerse && isThisChapterPlaying ? `Pause verse ${verse.verse}` : `Play from verse ${verse.verse}`}
+                    aria-label={
+                      isCurrentVerse && isThisChapterPlaying
+                        ? t('pauseVerse', { verse: verse.verse })
+                        : t('playFromVerse', { verse: verse.verse })
+                    }
+                    title={
+                      isCurrentVerse && isThisChapterPlaying
+                        ? t('pauseVerse', { verse: verse.verse })
+                        : t('playFromVerse', { verse: verse.verse })
+                    }
                     className={cn(
                       'mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full align-text-bottom transition-colors',
                       isCurrentVerse
@@ -814,7 +830,7 @@ function ReadingPane({
         ) : null}
       </div>
 
-      <nav className="mt-8 flex items-center justify-between border-t border-line pt-4" aria-label="Book navigation">
+      <nav className="mt-8 flex items-center justify-between border-t border-line pt-4" aria-label={t('bookNavigation')}>
         {data.previous ? (
           <Link
             href={`/read?text=${textId}&book=${encodeURIComponent(data.previous.bookId)}`}
