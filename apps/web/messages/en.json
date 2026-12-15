@@ -435,7 +435,17 @@
     "whatTitle": "No strings",
     "whatBody": "Supporting Ilm does not change your search results, add an account, or unlock different answers. Scores stay labelled with their source and passages stay checkable.",
     "button": "Support Ilm",
-    "notConfigured": "This deployment has no support link configured, so there is nowhere to send money yet."
+    "notConfigured": "This deployment has no support link configured, so there is nowhere to send money yet.",
+    "fiatTitle": "Give in your currency",
+    "fiatBody": "Each link opens the secure checkout for that currency. The payment provider handles the payment; Ilm never sees your card.",
+    "giveIn": "Donate in {currency}",
+    "cryptoTitle": "Crypto",
+    "cryptoBody": "Send to the address for the network you use. Scan the code or copy the address. Crypto transfers cannot be reversed, so check the network first.",
+    "copyAddress": "Copy address",
+    "copied": "Copied",
+    "qrAlt": "QR code for the {network} address",
+    "agentTitle": "For AI agents",
+    "agentBody": "Agents can pay per call over x402 on the MCP endpoint. The developer page lists the paid tools."
   },
   "journeys": {
     "title": "Journeys",

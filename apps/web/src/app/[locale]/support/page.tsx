@@ -5,7 +5,8 @@ import { hasLocale } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import { Page, PageHeader } from '@/components/Shell';
-import { supportUrl } from '@/lib/support';
+import { DonationOptions } from '@/components/DonationOptions';
+import { donationCrypto, donationFiat, supportUrl, x402DonationsEnabled } from '@/lib/support';
 
 /**
  * How a reader keeps the servers running.
@@ -21,6 +22,10 @@ export default async function SupportPage({ params }: { params: Promise<{ locale
   setRequestLocale(locale);
   const t = await getTranslations('support');
   const url = supportUrl();
+  const fiat = donationFiat();
+  const crypto = donationCrypto();
+  const x402 = x402DonationsEnabled();
+  const hasRails = fiat.length > 0 || crypto.length > 0 || x402;
 
   const sections: Array<[string, string]> = [
     [t('whyTitle'), t('whyBody')],
@@ -32,7 +37,9 @@ export default async function SupportPage({ params }: { params: Promise<{ locale
       <PageHeader title={t('title')} description={t('intro')} />
 
       <div className="max-w-[68ch] space-y-6 text-[15px] leading-relaxed text-fg-muted">
-        {url ? (
+        {hasRails ? (
+          <DonationOptions fiat={fiat} crypto={crypto} x402={x402} />
+        ) : url ? (
           <a
             href={url}
             target="_blank"

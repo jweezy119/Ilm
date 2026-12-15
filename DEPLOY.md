@@ -121,7 +121,10 @@ plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 | `NEXT_INTERNAL_API_URL` | **yes on the web service** | API origin for the server-side rewrite, e.g. `http://ilm-api.internal:4000` on Fly.io. Must be set in the **build** environment, not just at runtime. |
 | `NEXT_PUBLIC_SITE_URL` | no | used for metadata URLs; defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | **yes on a deployed web service** | a real address for corrections and search-log deletion requests. The privacy policy promises that mechanism, so a build with `ILM_DEPLOY=true` or `CI=true` fails if it is missing or still `hello@example.com`. Local development builds without it and the contact page says plainly that contact is not configured. |
-| `NEXT_PUBLIC_SUPPORT_URL` | no | HTTPS donation link (Square Payment Link, GitHub Sponsors, Ko-fi, Stripe…) shown by `/[locale]/support`. Optional: with no link the page says so plainly. Inlined at build time, so set it before building the web image. |
+| `NEXT_PUBLIC_SUPPORT_URL` | no | HTTPS donation link (Square Payment Link, GitHub Sponsors, Ko-fi, Stripe…) shown by `/[locale]/support` when no richer rails are configured. Optional: with no link the page says so plainly. Inlined at build time, so set it before building the web image. |
+| `NEXT_PUBLIC_DONATION_FIAT` | no | JSON map of ISO 4217 code to an https checkout URL, e.g. `{"USD":"https://square.link/u/…","EUR":"https://square.link/u/…"}`. Each becomes a donate button; invalid entries are dropped. Inlined at build time. |
+| `NEXT_PUBLIC_DONATION_CRYPTO` | no | JSON map of network to `{ "symbol", "address" }`, e.g. `{"ethereum":{"symbol":"ETH","address":"0x…"},"solana":{"symbol":"SOL","address":"…"}}`. Rendered with a locally encoded QR and a copy button. Inlined at build time. |
+| `NEXT_PUBLIC_X402_ENABLED` | no | `1` advertises agent payments over x402 on the support page. Only set it where `X402_PAY_TO` is configured on the API. |
 
 `NEXT_INTERNAL_API_URL` is the one variable whose absence is silent: the pages
 render, and every search quietly returns nothing. It is not `NEXT_PUBLIC_*` so it
