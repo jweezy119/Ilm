@@ -1,9 +1,10 @@
 import type { Figure, Passage } from '@ilm/shared';
 import { getTextLabel } from '@/lib/utils';
+import { getSiteOrigin } from './site';
 
-export function getSiteOrigin(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/+$/, '');
-}
+// Kept as a re-export so existing callers of the JSON-LD module do not have to
+// move, while the origin itself has one definition.
+export { getSiteOrigin };
 
 /**
  * Serialize JSON-LD safely for embedding inside `<script type="application/ld+json">`.

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { THEME_TAXONOMY } from '@ilm/shared';
 import { CURATED_WORLD_JOURNEYS } from '@/lib/curated-journeys';
+import { getSiteOrigin } from '@/lib/site';
 
 /**
  * Public, indexable pages only. Noindex routes (/privacy, /terms, /contact,
@@ -8,7 +9,7 @@ import { CURATED_WORLD_JOURNEYS } from '@/lib/curated-journeys';
  * Console never flags submitted URLs as noindex. Locales are listed explicitly
  * with hreflang alternates because localePrefix is 'always'.
  */
-const ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/+$/, '');
+const ORIGIN = getSiteOrigin();
 const LOCALES = ['en', 'ar', 'he'] as const;
 
 const TOPIC_SLUGS = [

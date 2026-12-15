@@ -8,6 +8,7 @@
 import type { CrossExaminationResponse, Passage, TextId, WeighResponse } from '@ilm/shared';
 import type { ComparisonResult } from '@/lib/api';
 import { getTextLabel, percent } from '@/lib/utils';
+import { getSiteOrigin } from './site';
 
 const VERDICT_RANK: Record<string, number> = {
   addressed: 0,
@@ -170,7 +171,7 @@ export function weighToMarkdown(result: WeighResponse, shareUrl?: string): strin
 }
 
 /** Export passages as clean BibTeX entries for academic papers, LaTeX, Zotero, and Obsidian. */
-export function passagesToBibtex(passages: Passage[], origin = 'https://ilm.pabandi.com'): string {
+export function passagesToBibtex(passages: Passage[], origin = getSiteOrigin()): string {
   const entries = passages.map((p) => {
     const citeKey = p.passageKey.replace(/[^a-zA-Z0-9]+/g, '_');
     const corpus = getTextLabel(p.textId);

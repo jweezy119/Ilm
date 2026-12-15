@@ -160,10 +160,12 @@ describe('share-export', () => {
       verse: 255,
       translation: 'Allah — there is no deity except Him, the Ever-Living.',
     });
-    const bib = passagesToBibtex([p1]);
+    // The origin is passed explicitly so the test pins the formatting rather
+    // than whatever NEXT_PUBLIC_SITE_URL happens to be in the environment.
+    const bib = passagesToBibtex([p1], 'https://example.test');
     expect(bib).toContain('@misc{ilm_quran_2_1_255,');
     expect(bib).toContain('title = {Quran: Al-Baqarah 2:255}');
-    expect(bib).toContain('https://ilm.pabandi.com/en/passage/quran/2/1/255');
+    expect(bib).toContain('https://example.test/en/passage/quran/2/1/255');
   });
 
   it('exports a weighing with stance, strength and verbatim text', () => {

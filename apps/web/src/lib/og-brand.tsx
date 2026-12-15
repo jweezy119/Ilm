@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { getSiteHost } from './site';
 
 /**
  * Shared Satori (`next/og`) branding primitives for all 6 Ilm share cards.
@@ -180,7 +181,7 @@ export function IlmOgHeader({
 
 export function IlmOgFooter({
   leftText = 'Primary sources & calibrated scores · Zero generated prose',
-  rightText = 'ilm.pabandi.com',
+  rightText = getSiteHost(),
   fontSize = 18,
 }: {
   leftText?: string;

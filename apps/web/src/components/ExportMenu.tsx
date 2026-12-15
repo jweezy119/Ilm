@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Check, Code2, Copy, Download, FileAudio, Image as ImageIcon, Loader2, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { nextMenuIndex, trapTabIndex } from '@/lib/menu-nav';
+import { getSiteOrigin } from '@/lib/site';
 
 export interface ExportMenuProps {
   /** Verbatim text to speak. The TTS route accepts at most 500 characters. */
@@ -42,7 +43,7 @@ export function ExportMenu({
   const te = useTranslations('embed');
 
   const [open, setOpen] = useState(false);
-  const [origin, setOrigin] = useState('https://ilm.pabandi.com');
+  const [origin, setOrigin] = useState(getSiteOrigin());
   const [searchQuery, setSearchQuery] = useState('mercy');
   const [weighInput, setWeighInput] = useState('Mercy is required');
   const [busy, setBusy] = useState<string | null>(null);
