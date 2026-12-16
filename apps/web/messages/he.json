@@ -104,7 +104,52 @@
     "slowNetwork": "חיבור איטי — הדירוג מילולי כדי שהתוצאות יגיעו מהר.",
     "crossLingualHeading": "אותו נושא, בשפות המקור",
     "crossLingualBody": "המילים האלה נקראו מתוך הטקסטים עצמם. הן מדורגות מתחת למילים שלך, ולכן רוב הפסוקים האלה אינם בתוצאות למעלה — עוד {count} {count, plural, one {פסוק} other {פסוקים}} ב{texts, plural, one {טקסט אחד} other {# טקסטים}}.",
-    "crossLingualTerm": "עוד {count}"
+    "crossLingualTerm": "עוד {count}",
+    "relaxedTitle": "שום דבר לא התאים לאיות הזה, ולכן התוצאות נמצאו לפי דמיון. בדוק את הניסוח לפני שאתה מצטט.",
+    "relaxedChip": "התאמת איות קרובה",
+    "searchFailed": "החיפוש נכשל.",
+    "searchAction": "חיפוש",
+    "textsRail": "טקסטים",
+    "allTexts": "הכול",
+    "abrahamic": "אברהמיים",
+    "dharmic": "דהרמיים",
+    "missingTextHint": "הפריסה הזו עדיין לא יכולה לחפש בטקסט הזה. יתר הטקסטים זמינים.",
+    "searchingScope": "מחפש ב־{active} מתוך {total} טקסטים.",
+    "recent": "אחרונים",
+    "browseByTheme": "עיון לפי נושא",
+    "searchAgain": "חיפוש שוב",
+    "crossExamineCta": "בחינה צולבת בכל תשע המסורות",
+    "trayFull": "ההשוואה מחזיקה 8 קטעים. הסר אחד לפני הוספת אחר.",
+    "nothingMatched": "לא נמצאה התאמה",
+    "nothingMatchedLimited": "הפריסה הזו יכולה לחפש ב־{indexed} מתוך {total} טקסטים. נסה ניסוח אחר או נקה את מסנני הטקסט.",
+    "nothingMatchedBody": "נסה שם עצם נפוץ בודד, או נקה את מסנני הטקסט. מונחים מותאמים כלשונם אלא אם הדירוג לפי משמעות פעיל.",
+    "searching": "מחפש…",
+    "suggested": {
+      "mercy": {
+        "term": "רחמים",
+        "hint": "בכל הקורפוסים"
+      },
+      "covenant": {
+        "term": "ברית",
+        "hint": "הבטחה, מחויבות, שבירה"
+      },
+      "light": {
+        "term": "אור",
+        "hint": "בריאה, התגלות, הדרכה"
+      },
+      "forgiveness": {
+        "term": "סליחה",
+        "hint": "תשובה ושחרור"
+      },
+      "justice": {
+        "term": "צדק",
+        "hint": "שקילה, משפט, גבולות"
+      },
+      "sabbath": {
+        "term": "שבת",
+        "hint": "מנוחה, מחויבות, גלות"
+      }
+    }
   },
   "common": {
     "printHandout": "הדפס דף עבודה",

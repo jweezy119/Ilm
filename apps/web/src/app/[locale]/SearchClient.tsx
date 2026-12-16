@@ -42,14 +42,12 @@ import { track } from '@/lib/events';
 const isNarrow = (texts: TextId[]) =>
   texts.length !== TEXT_IDS.length || texts.some((textId, index) => textId !== TEXT_IDS[index]);
 
-const SUGGESTED = [
-  { term: 'mercy', hint: 'across every corpus' },
-  { term: 'covenant', hint: 'promise, obligation, breakage' },
-  { term: 'light', hint: 'creation, revelation, guidance' },
-  { term: 'forgiveness', hint: 'repentance and release' },
-  { term: 'justice', hint: 'weighing, judgement, limits' },
-  { term: 'the sabbath', hint: 'rest, obligation, exile' },
-];
+/**
+ * Suggested searches, by id. The term and its hint both come from the
+ * `search.suggested` messages, so each locale suggests a query in its own
+ * language rather than an English one under an Arabic heading.
+ */
+const SUGGESTED_IDS = ['mercy', 'covenant', 'light', 'forgiveness', 'justice', 'sabbath'] as const;
 
 /**
  * A row of quick links to the curated topics.
@@ -123,13 +121,14 @@ function TopicChips() {
  * the UI is otherwise presenting as fact.
  */
 function RelaxedChip() {
+  const t = useTranslations('search');
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full bg-panel px-2.5 py-1 text-xs font-medium text-fg-muted"
-      title="Nothing matched that spelling, so results were found by similarity. Check the wording before quoting these."
+      title={t('relaxedTitle')}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-fg-faint" />
-      Close spelling match
+      {t('relaxedChip')}
     </span>
   );
 }
@@ -266,7 +265,9 @@ function SearchInner() {
         }
       } catch (caught) {
         if (isStale()) return;
-        setError(caught instanceof ApiError ? caught.message : 'Search failed.');
+        // A sentinel, not a translated string: `t` is not in the callback's
+        // dependencies, and adding it would rebuild the search on every render.
+        setError(caught instanceof ApiError ? caught.message : 'search-failed');
         setResponse(null);
       } finally {
         // Only the newest search owns the loading state, or the skeleton clears
@@ -448,7 +449,7 @@ function SearchInner() {
           type="button"
           onClick={() => setInput('')}
           className="icon-btn h-7 w-7"
-          aria-label="Clear"
+          aria-label={t('clear')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -456,7 +457,7 @@ function SearchInner() {
       <button
         type="submit"
         disabled={loading || !input.trim()}
-        aria-label="Search"
+        aria-label={t('searchAction')}
         className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
@@ -467,7 +468,7 @@ function SearchInner() {
 
   const textFilters = (
     <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-      <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Texts</span>
+      <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('textsRail')}</span>
       <button
         type="button"
         onClick={() => {
@@ -479,7 +480,7 @@ function SearchInner() {
           activeTexts.length === TEXT_IDS.length ? 'toggle-pill-on' : 'toggle-pill-off'
         )}
       >
-        All
+        {t('allTexts')}
       </button>
       <button
         type="button"
@@ -493,7 +494,7 @@ function SearchInner() {
           activeTexts.length === 6 && !activeTexts.includes('gita') ? 'toggle-pill-on' : 'toggle-pill-off'
         )}
       >
-        Abrahamic
+        {t('abrahamic')}
       </button>
       <button
         type="button"
@@ -507,7 +508,7 @@ function SearchInner() {
           activeTexts.length === 3 && activeTexts.includes('gita') ? 'toggle-pill-on' : 'toggle-pill-off'
         )}
       >
-        Dharmic
+        {t('dharmic')}
       </button>
       <span className="mx-0.5 h-3.5 w-px shrink-0 bg-line" aria-hidden />
       {TEXT_IDS.map((textId) => {
@@ -526,9 +527,7 @@ function SearchInner() {
             }}
             aria-pressed={on}
             title={
-              missing
-                ? 'This deployment cannot search this text yet. The other texts are still available.'
-                : undefined
+              missing ? t('missingTextHint') : undefined
             }
             className={cn(
               'toggle-pill shrink-0 snap-start',
@@ -612,9 +611,7 @@ function SearchInner() {
             */}
             {narrowedFromDefault ? (
               <p className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-fg-faint">
-                <span>
-                  Searching {activeTexts.length} of {TEXT_IDS.length} texts.
-                </span>
+                <span>{t('searchingScope', { active: activeTexts.length, total: TEXT_IDS.length })}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -649,23 +646,27 @@ function SearchInner() {
                 <div className="mt-6">
                   <h2 className="mb-3 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('heroTryOne')}</h2>
               <div className="grid gap-2 sm:grid-cols-2">
-                {SUGGESTED.map((s) => (
-                  <button
-                    key={s.term}
-                    type="button"
-                    onClick={() => {
-                      setInput(s.term);
-                      void runSearch(s.term, activeTexts);
-                    }}
-                    className="float-tile group flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left hover:border-accent/50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{s.term}</span>
-                      <span className="block truncate text-xs text-fg-faint">{s.hint}</span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-fg-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
-                  </button>
-                ))}
+                {SUGGESTED_IDS.map((id) => {
+                  const term = t(`suggested.${id}.term`);
+                  const hint = t(`suggested.${id}.hint`);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setInput(term);
+                        void runSearch(term, activeTexts);
+                      }}
+                      className="float-tile group flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left hover:border-accent/50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{term}</span>
+                        <span className="block truncate text-xs text-fg-faint">{hint}</span>
+                      </span>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-fg-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -676,7 +677,7 @@ function SearchInner() {
 
             {recent.length > 0 ? (
               <div className="mt-8">
-                <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Recent</h2>
+                <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('recent')}</h2>
                 <div className="flex flex-wrap gap-1.5">
                   {recent.map((term) => (
                     <button
@@ -697,7 +698,7 @@ function SearchInner() {
 
             <div className="mt-10">
               <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">
-                Browse by theme
+                {t('browseByTheme')}
               </h2>
               <div className="flex flex-wrap gap-1.5">
                 {THEME_TAXONOMY.slice(0, 28).map((theme) => (
@@ -733,8 +734,8 @@ function SearchInner() {
                   void runSearch(query, activeTexts);
                 }}
                 className="icon-btn mt-1"
-                aria-label="Search again"
-                title="Search again"
+                aria-label={t('searchAgain')}
+                title={t('searchAgain')}
               >
                 <Search className="h-4 w-4" />
               </button>
@@ -756,7 +757,7 @@ function SearchInner() {
                   className="glass-surface inline-flex items-center gap-2 rounded-full border border-accent/30 px-3.5 py-1.5 text-xs font-medium text-accent transition-transform hover:-translate-y-0.5 hover:border-accent/60 active:scale-95"
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span>Cross-examine across all 9 traditions</span>
+                  <span>{t('crossExamineCta')}</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 </Link>
               </div>
@@ -775,15 +776,11 @@ function SearchInner() {
             {error ? (
               <p className="mt-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                {error}
+                {error === 'search-failed' ? t('searchFailed') : error}
               </p>
             ) : null}
 
-            {trayFull ? (
-              <p className="mt-6 text-xs text-fg-muted">
-                Comparison holds 8 passages. Remove one before adding another.
-              </p>
-            ) : null}
+            {trayFull ? <p className="mt-6 text-xs text-fg-muted">{t('trayFull')}</p> : null}
 
             {loading ? (
               <SearchResultSkeleton label={t('searching')} />
@@ -951,10 +948,13 @@ function SearchInner() {
               />
             ) : (
               <div className="mt-8">
-                <Empty icon={Search} title="Nothing matched">
+                <Empty icon={Search} title={t('nothingMatched')}>
                   {unindexed && unindexed.length > 0
-                    ? `This deployment can search ${TEXT_IDS.length - unindexed.length} of the ${TEXT_IDS.length} texts. Try another phrasing, or clear the text filters.`
-                    : 'Try a single common noun, or clear the text filters. Terms are matched literally unless ranking by meaning is on.'}
+                    ? t('nothingMatchedLimited', {
+                        indexed: TEXT_IDS.length - unindexed.length,
+                        total: TEXT_IDS.length,
+                      })
+                    : t('nothingMatchedBody')}
                 </Empty>
               </div>
             )}

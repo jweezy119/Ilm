@@ -104,7 +104,52 @@
     "slowNetwork": "Slow connection — ranking literally to keep results fast.",
     "crossLingualHeading": "The same theme, in the original languages",
     "crossLingualBody": "These words were read out of the texts themselves. They are ranked below your own words, so most of these passages are not in the results above — {count} more {count, plural, one {passage} other {passages}} across {texts, plural, one {one text} other {# texts}}.",
-    "crossLingualTerm": "{count} more"
+    "crossLingualTerm": "{count} more",
+    "relaxedTitle": "Nothing matched that spelling, so results were found by similarity. Check the wording before quoting these.",
+    "relaxedChip": "Close spelling match",
+    "searchFailed": "Search failed.",
+    "searchAction": "Search",
+    "textsRail": "Texts",
+    "allTexts": "All",
+    "abrahamic": "Abrahamic",
+    "dharmic": "Dharmic",
+    "missingTextHint": "This deployment cannot search this text yet. The other texts are still available.",
+    "searchingScope": "Searching {active} of {total} texts.",
+    "recent": "Recent",
+    "browseByTheme": "Browse by theme",
+    "searchAgain": "Search again",
+    "crossExamineCta": "Cross-examine across all 9 traditions",
+    "trayFull": "Comparison holds 8 passages. Remove one before adding another.",
+    "nothingMatched": "Nothing matched",
+    "nothingMatchedLimited": "This deployment can search {indexed} of {total} texts. Try another phrasing, or clear the text filters.",
+    "nothingMatchedBody": "Try a single common noun, or clear the text filters. Terms are matched literally unless ranking by meaning is on.",
+    "searching": "Searching…",
+    "suggested": {
+      "mercy": {
+        "term": "mercy",
+        "hint": "across every corpus"
+      },
+      "covenant": {
+        "term": "covenant",
+        "hint": "promise, obligation, breakage"
+      },
+      "light": {
+        "term": "light",
+        "hint": "creation, revelation, guidance"
+      },
+      "forgiveness": {
+        "term": "forgiveness",
+        "hint": "repentance and release"
+      },
+      "justice": {
+        "term": "justice",
+        "hint": "weighing, judgement, limits"
+      },
+      "sabbath": {
+        "term": "the sabbath",
+        "hint": "rest, obligation, exile"
+      }
+    }
   },
   "common": {
     "printHandout": "Print handout",
