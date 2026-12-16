@@ -84,6 +84,13 @@ export async function generateMetadata({
       title: t('title'),
       description: t('description'),
     },
+    // X reads og:image when twitter:image is absent, but the card type has to
+    // be declared or a shared link renders as a bare URL.
+    twitter: {
+      card: 'summary_large_image',
+      title: t('title'),
+      description: t('description'),
+    },
     // A Hebrew page is a Hebrew page. Without this, search engines and screen
     // readers are told the content is in the wrong language.
     alternates: {

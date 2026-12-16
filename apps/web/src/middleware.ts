@@ -45,8 +45,39 @@ function authorized(request: NextRequest): boolean {
   }
 }
 
+/**
+ * The host that should own every URL, from the same origin the app advertises.
+ * Read per call so a test (or a deploy) can change it without a module reload.
+ */
+function canonicalHost(): string {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').host;
+  } catch {
+    return '';
+  }
+}
+
 export default function middleware(request: NextRequest) {
   if (!authorized(request)) return unauthorized();
+
+  /*
+   * One origin, one set of URLs.
+   *
+   * www.yadailm.org serves the same pages as the apex, so without this every
+   * page exists twice. The canonical tag hints at the right one; a permanent
+   * redirect says it. 308 keeps the method for the rare non-GET.
+   */
+  // The Host header is authoritative behind the proxy; nextUrl is the fallback
+  // for a request constructed without one (tests, some edge runtimes).
+  const host = request.headers.get('host') ?? request.nextUrl.host;
+  const canonical = canonicalHost();
+  if (canonical && host === `www.${canonical}`) {
+    const url = request.nextUrl.clone();
+    url.protocol = 'https:';
+    url.host = canonical;
+    url.port = '';
+    return NextResponse.redirect(url, 308);
+  }
 
   /*
    * /embed is deliberately outside the locale tree: a teacher pastes one
