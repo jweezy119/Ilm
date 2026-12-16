@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Ilm — Cross-Tradition Scripture Search",
-    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together, in Hebrew, Greek, Aramaic and Arabic. Ilm shows source text, citations and evidence — and says when these texts do not address a question."
+    "title": "Yada Ilm — Cross-Tradition Scripture Search",
+    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together, in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
     "weigh": "Weigh",
@@ -402,9 +402,9 @@
   "brand": {
     "word": "علم",
     "marks": {
-      "latin": "Ilm",
+      "hebrew": "ידע",
       "arabic": "علم",
-      "hebrew": "דַּעַת"
+      "latin": "ILM"
     }
   },
   "compare": {

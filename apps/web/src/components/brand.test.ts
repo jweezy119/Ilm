@@ -49,7 +49,8 @@ describe('the wordmark', () => {
   it('emphasises the reader’s own script and quiets the rest', () => {
     // The locale keys map one for one onto the scripts, so the emphasis is read
     // off the locale rather than a second piece of state that can disagree.
-    expect(shell).toContain('script === locale');
+    expect(shell).toContain('script === localeScript');
+    expect(shell).toContain("locale === 'ar' ? 'arabic'");
     expect(shell).toContain("'font-medium text-fg'");
     expect(shell).toContain("'font-medium text-fg-faint'");
   });

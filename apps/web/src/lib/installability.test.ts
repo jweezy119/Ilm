@@ -72,7 +72,7 @@ describe('installability', () => {
     // language was visited first decides the installed app's name and start page for
     // everyone, and a Hebrew reader can end up with an app called "Ilm" that opens
     // in English.
-    expect(manifest).toContain("name: 'Ilm · علم · דַּעַת'");
+    expect(manifest).toContain("name: 'Yada Ilm · ידע · علم'");
     // And no lang or dir: the name is three scripts at once, so either value would
     // be wrong for two thirds of it.
     expect(manifest).not.toMatch(/^\s*(lang|dir):/m);

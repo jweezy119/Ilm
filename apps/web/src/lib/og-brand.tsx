@@ -140,10 +140,10 @@ export function IlmOgHeader({
                 color: '#34d399',
               }}
             >
-              ILM
+              YADA ILM
             </span>
             <span style={{ display: 'flex', fontSize: compact ? 16 : 18, color: '#6ee7b7', opacity: 0.85 }}>
-              · علم · דַּעַת
+              · ידע · علم
             </span>
           </div>
           <span

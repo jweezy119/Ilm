@@ -13,14 +13,14 @@ export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 > (jev | laya | local | derived | ngram).
 
 ## Machine-Readable Endpoints
-- Hosted MCP Server (Streamable HTTP JSON-RPC 2.0 + Batching): https://ilm-api.fly.dev/mcp (also https://ilm-web.fly.dev/mcp)
-- MCP Server Card: https://ilm-api.fly.dev/.well-known/mcp.json (also https://ilm-web.fly.dev/.well-known/mcp.json)
-- Full Agent Documentation (Single Markdown File): https://ilm-api.fly.dev/llms-full.txt (also https://ilm-web.fly.dev/llms-full.txt)
-- OpenAPI 3.1 Spec: https://ilm-api.fly.dev/openapi.json (also https://ilm-web.fly.dev/openapi.json)
+- Hosted MCP Server (Streamable HTTP JSON-RPC 2.0 + Batching): https://ilm-api.fly.dev/mcp (also https://yadailm.org/mcp)
+- MCP Server Card: https://ilm-api.fly.dev/.well-known/mcp.json (also https://yadailm.org/.well-known/mcp.json)
+- Full Agent Documentation (Single Markdown File): https://ilm-api.fly.dev/llms-full.txt (also https://yadailm.org/llms-full.txt)
+- OpenAPI 3.1 Spec: https://ilm-api.fly.dev/openapi.json (also https://yadailm.org/openapi.json)
 - Central Brain Telemetry (zero-prose memory stats): https://ilm-api.fly.dev/api/brain/stats
 - Health & Judge Telemetry: https://ilm-api.fly.dev/health
-- Developer Docs, Connect Guides & Live MCP Playground: https://ilm-web.fly.dev/en/developers
-- Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://ilm-web.fly.dev/en/pricing
+- Developer Docs, Connect Guides & Live MCP Playground: https://yadailm.org/en/developers
+- Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://yadailm.org/en/pricing
 
 ## MCP Capabilities (v2.2.0)
 - 10 Free Read-Only Annotated Tools (zero account / zero OAuth, 600 req/min): ilm_audit_text (one-shot document/transcript citation auditor supporting verse ranges, Arabic & Hebrew citations), ilm_verify_citation (anti-hallucination fact-checker), ilm_search_passages (with excludeKeys pagination), ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)

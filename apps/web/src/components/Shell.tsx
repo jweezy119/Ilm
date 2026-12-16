@@ -25,6 +25,7 @@ import {
 import { routing, LOCALE_NAMES } from '@/i18n/routing';
 import { useMediaQuery, DESKTOP_QUERY } from '@/lib/useMediaQuery';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from './ThemeProvider';
 import { getShortcutLabel } from '@/lib/shortcut';
@@ -308,6 +309,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [shortcutLabel, setShortcutLabel] = useState<'⌘K' | 'Ctrl+K'>('Ctrl+K');
   const drawerTouchStartX = useRef<number | null>(null);
   const isRtlLocale = locale === 'ar' || locale === 'he';
+  // The marks are keyed by script while the locale is en/ar/he. Comparing the
+  // two directly never matched, so every script stayed unemphasised; map first.
+  const localeScript = locale === 'ar' ? 'arabic' : locale === 'he' ? 'hebrew' : 'latin';
 
   useEffect(() => {
     setShortcutLabel(getShortcutLabel());
@@ -652,7 +656,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   key={script}
                   dir={script === 'latin' ? 'ltr' : 'rtl'}
                   className={
-                    script === locale
+                    script === localeScript
                       ? 'font-medium text-fg'
                       : 'font-medium text-fg-faint'
                   }
@@ -661,8 +665,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </span>
               ))}
             </span>
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-accent-fg">
-              <BookOpen className="h-3.5 w-3.5" />
+            <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-lg">
+              <Image
+                src="/brand/yada-ilm-mark-192.png"
+                alt=""
+                width={28}
+                height={28}
+                className="h-7 w-7 object-contain"
+                priority
+              />
             </span>
           </Link>
         </div>

@@ -107,7 +107,7 @@ const PASSAGE_KEY_HINT =
 
 /** Canonical clickable Ilm web URL for a passageKey (e.g. quran:2:1:255 -> .../en/passage/quran/2/1/255). */
 export function passageWebUrl(passageKey: string): string {
-  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm-web.fly.dev').replace(/\/$/, '');
+  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://yadailm.org').replace(/\/$/, '');
   const parts = passageKey.split(':').map((part) => encodeURIComponent(part));
   return `${siteOrigin}/en/passage/${parts.join('/')}`;
 }

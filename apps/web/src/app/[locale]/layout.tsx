@@ -75,8 +75,8 @@ export async function generateMetadata({
     // puts the `<link rel=manifest>` in the head, which is what Chrome's
     // installability check looks for.
     manifest: '/manifest.webmanifest',
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
-    title: { default: t('title'), template: `%s · ${locale === 'en' ? 'Ilm' : t('title').split('—')[0].trim()}` },
+    metadataBase: new URL(getSiteOrigin()),
+    title: { default: t('title'), template: `%s · Yada Ilm` },
     description: t('description'),
     keywords: ['quran', 'bible', 'talmud', 'torah', 'comparative religion', 'sacred texts', 'interfaith'],
     openGraph: {
@@ -108,11 +108,12 @@ export async function generateMetadata({
     formatDetection: { telephone: false },
     icons: {
       icon: [
-        { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { url: '/brand/yada-ilm-favicon.png', sizes: '32x32', type: 'image/png' },
+        { url: '/brand/yada-ilm-mark-192.png', sizes: '192x192', type: 'image/png' },
+        { url: '/brand/yada-ilm-mark-512.png', sizes: '512x512', type: 'image/png' },
       ],
       // iOS does not read the manifest, and takes its home-screen icon from here.
-      apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+      apple: [{ url: '/brand/yada-ilm-apple-touch.png', sizes: '180x180', type: 'image/png' }],
     },
   };
 }

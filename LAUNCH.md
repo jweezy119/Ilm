@@ -1,4 +1,4 @@
-# Launching & Growing Ilm ($0 Marketing Budget)
+# Launching & Growing Yada Ilm ($0 Marketing Budget)
 
 Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's live shareable URLs. Every link below uses real primary-source comparisons and dynamic OpenGraph cards.
 

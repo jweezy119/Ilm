@@ -1,6 +1,6 @@
 <div align="center">
 
-# Ilm (علم) — Sacred Text Comparison Engine
+# Yada Ilm (علم) — Sacred Text Comparison Engine
 
 **What the texts actually say.**
 
@@ -19,7 +19,7 @@
 
 ---
 
-## Why Ilm Exists
+## Why Yada Ilm Exists
 
 **Ilm** (Arabic: علم) means *knowledge, understanding, learning*.
 
