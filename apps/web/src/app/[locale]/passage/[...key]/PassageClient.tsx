@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from "react";
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { SaveButton } from '@/components/SaveButton';

@@ -24,7 +24,6 @@ export function PassageCard({
   onToggleCompare,
   showThemes = true,
   semanticScore,
-  textScore,
 }: {
   passage: Passage;
   score?: number;

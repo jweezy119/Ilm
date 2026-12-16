@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Link, useRouter } from '@/i18n/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { BookOpen, CornerDownLeft } from 'lucide-react';
 import { api } from '@/lib/api';
 import { parseCitation } from '@ilm/shared/constants';

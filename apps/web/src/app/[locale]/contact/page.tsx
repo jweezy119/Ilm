@@ -82,8 +82,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
   );
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('contact');
   return { title: t('title'), robots: { index: false, follow: true } };
 }

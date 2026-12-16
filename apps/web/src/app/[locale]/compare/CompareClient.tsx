@@ -11,7 +11,6 @@ import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { AddToJourney } from '@/components/AddToJourney';
-import { SupportBanner } from '@/components/SupportBanner';
 import { comparisonToMarkdown } from '@/lib/share-export';
 import { useComparisonStore } from '@/store';
 import { segmentByPhrases } from '@/lib/highlighter';

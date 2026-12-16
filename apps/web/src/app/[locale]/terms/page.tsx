@@ -40,8 +40,7 @@ async function TermsPage({ params }: { params: Promise<{ locale: string }> }) {
   );
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('legal.terms');
   return { title: t('title'), robots: { index: false, follow: true } };
 }

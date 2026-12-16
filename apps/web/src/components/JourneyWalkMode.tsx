@@ -128,13 +128,17 @@ export function JourneyWalkMode({
   const safeIndex = Math.max(0, Math.min(stepIndex, Math.max(0, ordered.length - 1)));
   const activeNode = ordered[safeIndex];
 
-  // Sync draft note & reset choice when switching stops.
+  // Sync draft note & reset choice when switching stops. Depend on the two
+  // values the effect reads rather than the node object, whose identity can
+  // change on every render.
+  const activePassageKey = activeNode?.passageKey;
+  const activeNote = activeNode?.note;
   useEffect(() => {
-    if (!activeNode) return;
-    setDraftNote(activeNode.note ?? '');
+    if (!activePassageKey) return;
+    setDraftNote(activeNote ?? '');
     setSelectedChoice(null);
     setSavedNoteFlash(false);
-  }, [activeNode?.passageKey, activeNode?.note]);
+  }, [activePassageKey, activeNote]);
 
   const showRewardToast = useCallback((xpGained: number, newBadges: BadgeId[], completed = false) => {
     if (xpGained <= 0 && newBadges.length === 0 && !completed) return;

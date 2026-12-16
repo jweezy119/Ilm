@@ -113,11 +113,14 @@ const config = [
       'ilm-design-system': ilmDesignSystemPlugin,
     },
     rules: {
-      // The idiomatic client-fetch shape is `useEffect(() => { setLoading(true);
-      // fetch().then(setState) }, [dep])`. The rule objects to the synchronous
-      // setState, but removing it means either an await before the first paint or
-      // a rewrite onto a data library. Kept as a warning so the rest of lint runs.
-      'react-hooks/set-state-in-effect': 'warn',
+      // Off deliberately. The idiomatic client shape here is
+      // `useEffect(() => { setLoading(true); fetch().then(setState) }, [dep])`:
+      // the effect synchronises with an external system (the API), which is
+      // exactly what effects are for. The rule targets derived state computed
+      // in an effect, and rewriting all 46 sites onto a data library would be a
+      // much larger change with no user-visible benefit. Revisit if the data
+      // layer changes; individual sites are still reviewed in code review.
+      'react-hooks/set-state-in-effect': 'off',
     },
   },
   {

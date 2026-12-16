@@ -80,7 +80,7 @@ export function TrafficClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load(days);

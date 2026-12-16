@@ -18,7 +18,7 @@ import { Page, PageHeader } from '@/components/Shell';
 import { useGamificationStore, useSettingsStore } from '@/store';
 import { Link } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
-import { getTextLabel, percent, TEXT_IDS } from '@/lib/utils';
+import { getTextLabel, TEXT_IDS } from '@/lib/utils';
 import {
   WEIGHT_PRESETS,
   WEIGHT_PRESET_SLUGS,

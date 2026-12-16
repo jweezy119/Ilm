@@ -231,7 +231,7 @@ function Journeys() {
         setLaunchingSlug(null);
       }
     },
-    [launchingSlug, uniqueName, createJourney, router, t]
+    [launchingSlug, uniqueName, createJourney, router]
   );
 
   const empty = params.get('empty') === '1';

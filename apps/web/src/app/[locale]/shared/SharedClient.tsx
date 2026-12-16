@@ -22,7 +22,6 @@ function SharedInner() {
   const createJourney = useJourneysStore((s) => s.create);
 
   const token = params.get('data') ?? params.get('import');
-  const kind = params.get('kind') === 'collection' ? 'collection' : 'journey';
   const payload = useMemo(() => decodeJourneyShare(token), [token]);
 
   const [passages, setPassages] = useState<Passage[] | null>(null);
@@ -48,7 +47,9 @@ function SharedInner() {
     return () => {
       cancelled = true;
     };
-  }, [payload]);
+    // `t` is stable for a locale; without it the error text would be the
+    // previous locale's after a language switch.
+  }, [payload, t]);
 
   const byKey = useMemo(() => new Map((passages ?? []).map((passage) => [passage.passageKey, passage])), [passages]);
   const ordered = useMemo(

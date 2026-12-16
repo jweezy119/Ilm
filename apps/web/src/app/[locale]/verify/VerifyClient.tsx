@@ -144,7 +144,7 @@ function formatAuditMarkdown(
   return lines.join('\n').trim();
 }
 
-function AuditCard({ item, locale }: { item: TextAuditItem; locale: string }) {
+function AuditCard({ item }: { item: TextAuditItem }) {
   const t = useTranslations('verify');
   const meta = VERDICT_META[item.verdict];
   const Icon = meta.icon;
@@ -439,7 +439,7 @@ export default function VerifyClient() {
           ) : (
             <div className="space-y-3">
               {report.items.map((item, idx) => (
-                <AuditCard key={`${item.rawCitation}-${idx}`} item={item} locale={locale} />
+                <AuditCard key={`${item.rawCitation}-${idx}`} item={item} />
               ))}
             </div>
           )}

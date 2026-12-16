@@ -60,8 +60,7 @@ async function PrivacyPage({ params }: { params: Promise<{ locale: string }> }) 
   );
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('legal.privacy');
   // Kept out of search results. Not a secret page — the policy has to be reachable —
   // but it is not content anyone searches for.
