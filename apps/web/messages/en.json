@@ -4,6 +4,7 @@
     "description": "Search the Quran, Torah, Talmud, Old and New Testaments together, in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
+    "jump": "Jump",
     "weigh": "Weigh",
     "deepRead": "Deep Read",
     "verify": "Verify",
@@ -22,7 +23,6 @@
     "clear": "Clear",
     "home": "Ilm home",
     "openNavigation": "Open navigation",
-    "disclaimer": "Scores are weighted judgements from Jev, not generated interpretations.",
     "apiStatus": "API status",
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme",
@@ -55,10 +55,25 @@
   "search": {
     "title": "Ilm",
     "placeholder": "Ask anything, or search Arabic, Hebrew, Greek, Sanskrit, Pali…",
+    "modeLabel": "Search mode",
+    "modeSearch": "Search & Verify",
+    "modeDeepRead": "Whole-Canon Deep Read",
+    "tryDeepRead": "Try whole-canon Deep Read",
+    "deepReadScope": "Canon scope",
+    "deepReadPlaceholder": "What are you looking for in the canon?",
+    "runDeepRead": "Run Deep Read",
+    "deepScopeEastern": "Eastern canon + Enoch",
+    "deepScopeGospels": "All four Gospels",
+    "deepScopeCompact": "Six canons combined",
+    "trustPrimary": "Primary texts",
+    "trustLanguages": "Original languages",
+    "trustCitations": "Verified citations",
+    "trustProse": "Zero generated prose",
+    "howItWorks": "How it works",
     "submit": "Search",
     "clear": "Clear",
     "heroTitle": "What the texts actually say.",
-    "heroSubtitle": "Search nine world scriptures in Arabic, Hebrew, Greek, Sanskrit, Pali, and English — with zero commentary and honest silence.",
+    "heroSubtitle": "Search 47,669 passages across nine traditions in their original languages — primary sources only, zero commentary.",
     "examples": "Try",
     "results": "results",
     "result": "result",
@@ -834,7 +849,8 @@
     "local": "Produced by an engine on this device rather than the hosted model.",
     "derived": "No model was available. The number comes from word and theme overlap, labelled so you can tell it apart from a model judgement.",
     "manual": "A curator assigned this.",
-    "literal": "This percentage is full-text relevance: how much of your query the passage actually contains. It is shown only when it is the thing that ordered the list."
+    "literal": "This percentage is full-text relevance: how much of your query the passage actually contains. It is shown only when it is the thing that ordered the list.",
+    "disclaimer": "Scores are weighted judgements from Jev, not generated interpretations."
   },
   "settings": {
     "title": "Preferences",
@@ -1090,6 +1106,8 @@
   "pricing": {
     "title": "Ilm Scholar, API & Study Packs",
     "intro": "Reading, search, comparison, and lexicons stay free forever — with zero ads and zero generated prose. Paid tiers fund independent hosting and unlock cross-device sync, academic exports, and high-rate API access.",
+    "freeForever": "Search, Weigh and Verify are free forever. Scholar adds convenience and higher limits.",
+    "donationNote": "Prefer to support without subscribing? One-time donations of $9.99, $29.99 or $99.99 are welcome, and $9.99 unlocks 15 extra deep reads for the month.",
     "purchased": "Payment received. Your API key is issued manually after checkout and sent to the email on the Square receipt. If it has not arrived, reply to that receipt or contact",
     "active": "Active {tier} license ({prefix}…) · {rate} req/min · {quota} MCP calls/day · Workspace synced",
     "openLibrary": "Open synced Library →",
@@ -1260,7 +1278,13 @@
     "verifiedSourceNote": "Canonical passage key verified directly against Ilm’s Postgres corpus — zero generated commentary.",
     "canonicalKeyLabel": "Canonical key",
     "matchedSpanLabel": "Matched verbatim phrase",
-    "confidenceLabel": "Confidence"
+    "confidenceLabel": "Confidence",
+    "quotaMonthly": "{remaining} of {limit} whole-canon deep reads left this month.",
+    "quotaLifetime": "{remaining} of {limit} lifetime deep reads left.",
+    "quotaExhaustedTitle": "This month’s deep reads are used up",
+    "quotaExhaustedBody": "Search, Weigh and Verify stay unlimited. The allowance resets on the first of the month, or you can unlock more now.",
+    "quotaUpgrade": "Upgrade to Scholar",
+    "quotaUnlock": "Unlock 15 more · $9.99"
   },
   "palette": {
     "dialogLabel": "Command Palette",

@@ -10,13 +10,14 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
 import { SavantScopeIdSchema } from '@ilm/shared';
-import { ok, fail } from './shared';
+import { ok, fail, savantSubjectOf } from './shared';
 import { LruCache, cached, catalogueCache } from '../lib/corpus-cache';
 import { prisma } from '../services/passage';
 import { extractApiKey } from '../lib/security';
 import { auditText, MAX_AUDIT_TEXT_CHARS } from '../services/audit';
 import { getSavantClient } from '../services/savant';
 import { runSavantDeepRead, SAVANT_SCOPES } from '../services/savant-deep-read';
+import { getSavantQuota, SavantQuotaError } from '../services/savant-quota';
 import { recordSavantObservation } from '../services/observability';
 import { buildOpenApiSpec, LLMS_FULL_TXT, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
@@ -67,6 +68,16 @@ app.get('/api/savant/scopes', async (_request, reply: FastifyReply) => {
       circuit: savant.circuit,
     },
   });
+});
+
+/**
+ * The caller's own Savant allowance, so the UI can show what is left before a
+ * reader spends a request finding out. Private: it is keyed to a cookie or key.
+ */
+app.get('/api/savant/quota', async (request, reply: FastifyReply) => {
+  const subject = await savantSubjectOf(request, reply);
+  reply.header('Cache-Control', 'private, no-store');
+  return ok(await getSavantQuota(subject));
 });
 
 // Compact canon bundle (~12,200 passages) for the opt-in OPFS Dedicated Worker
@@ -146,7 +157,20 @@ app.post(
     }
     reply.header('Cache-Control', 'no-store');
     const started = performance.now();
-    const result = await runSavantDeepRead(parsedScope.data, query);
+    const subject = await savantSubjectOf(request, reply);
+    let result;
+    try {
+      result = await runSavantDeepRead(parsedScope.data, query, { quotaSubject: subject });
+    } catch (error) {
+      if (error instanceof SavantQuotaError) {
+        // The allowance, not the rate limit: the body says what a client would
+        // have to change, and the quota is carried so the UI can offer an upgrade.
+        return fail(reply, 429, 'SAVANT_QUOTA_EXHAUSTED', 'Savant deep-read allowance exhausted', {
+          quota: error.quota,
+        });
+      }
+      throw error;
+    }
     const durationMs = performance.now() - started;
     const obs = recordSavantObservation({
       scope: parsedScope.data,

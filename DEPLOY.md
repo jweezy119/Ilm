@@ -95,6 +95,7 @@ that first request.
 | `SAVANT_BUDGET_USD` | no | in-process spend cap for Savant; `0` (default) is uncapped |
 | `SAVANT_TIMEOUT_MS` / `SAVANT_MAX_RETRIES` | no | defaults to 60 s and 2 retries on 429/5xx |
 | `SAVANT_MAX_OUTPUT_TOKENS` | no | defaults to 2000 |
+| `SAVANT_QUOTA_SECRET` | no | HMAC secret for the anonymous Savant allowance subject; falls back to `ADMIN_TOKEN` and then a fixed string. Set it in production |
 | `X402_PAY_TO` | no | Receiving address (EVM `0x…` or Solana base58); enables per-call x402 payment for `ilm_research` and `ilm_weigh` when no API key is presented. Unset means those tools stay free/anonymous |
 | `X402_ACCEPTS` | no | Extra payment rails as a JSON array, e.g. `[{"payTo":"8ze…","network":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"}]`. Each rail is offered in the same 402 challenge, so a payer chooses the chain it holds funds on. Invalid entries are dropped |
 | `X402_NETWORK` | no | CAIP-2 network for `X402_PAY_TO`, default `eip155:84532` (Base Sepolia). Use `eip155:8453` for Base mainnet or `solana:<genesis>` for Solana |

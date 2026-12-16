@@ -73,6 +73,11 @@ export function PricingClient() {
     <Page wide>
       <PageHeader title={t('title')} description={t('intro')} />
 
+      <div className="mb-8 rounded-2xl border border-accent/30 bg-accent-soft/40 px-4 py-3">
+        <p className="text-sm font-medium text-fg">{t('freeForever')}</p>
+        <p className="mt-1 text-xs text-fg-muted">{t('donationNote')}</p>
+      </div>
+
       {justPurchased ? (
         <div className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
           {t('purchased')}

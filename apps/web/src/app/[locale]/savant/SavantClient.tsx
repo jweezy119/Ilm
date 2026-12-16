@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import {
@@ -23,6 +23,7 @@ import type {
   SavantDeepReadResult,
   SavantEvidenceRole,
   SavantFinding,
+  SavantQuota,
   SavantScopeId,
   TextId,
 } from '@ilm/shared';
@@ -251,12 +252,28 @@ export default function SavantClient() {
   const [telemetryExpanded, setTelemetryExpanded] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [quota, setQuota] = useState<SavantQuota | null>(null);
+  // Set when the API refuses the call for allowance rather than for a bad query.
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
+
+  const refreshQuota = useCallback(async () => {
+    try {
+      setQuota(await api.savantQuota());
+    } catch {
+      // The allowance line is a courtesy; a failure to read it must not block.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshQuota();
+  }, [refreshQuota]);
 
   async function runDeepRead(nextScope = scope, nextQuery = query) {
     const trimmed = nextQuery.trim();
     if (trimmed.length < 3) return;
     setLoading(true);
     setError(null);
+    setQuotaBlocked(false);
     setCopiedMd(false);
     setCopiedLink(false);
 
@@ -270,7 +287,12 @@ export default function SavantClient() {
     try {
       const result = await api.savantDeepRead(nextScope, trimmed);
       setReport(result);
+      void refreshQuota();
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'SAVANT_QUOTA_EXHAUSTED') {
+        setQuotaBlocked(true);
+        void refreshQuota();
+      }
       setError(caught instanceof ApiError ? caught.message : t('failed'));
     } finally {
       setLoading(false);
@@ -428,6 +450,32 @@ export default function SavantClient() {
           </div>
         </div>
       </section>
+
+      {quota ? (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-raised px-4 py-2.5 text-xs">
+          <span className="text-fg-muted">
+            {quota.period === 'lifetime'
+              ? t('quotaLifetime', { remaining: quota.remaining, limit: quota.limit })
+              : t('quotaMonthly', { remaining: quota.remaining, limit: quota.limit + quota.bonus })}
+          </span>
+          <span className="font-semibold text-fg-faint">{quota.tier}</span>
+        </div>
+      ) : null}
+
+      {quota?.exhausted || quotaBlocked ? (
+        <div className="mb-6 rounded-xl border border-status-warn-border bg-status-warn-bg p-4 text-xs text-status-warn-fg">
+          <p className="font-semibold">{t('quotaExhaustedTitle')}</p>
+          <p className="mt-1 opacity-90">{t('quotaExhaustedBody')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/pricing" className="btn btn-primary h-8 px-3 text-xs">
+              {t('quotaUpgrade')}
+            </Link>
+            <Link href="/support" className="btn btn-secondary h-8 px-3 text-xs">
+              {t('quotaUnlock')}
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       {/* Intentional offline notice: assertive alert when browser is offline */}
       {!online ? (

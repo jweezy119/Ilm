@@ -31,6 +31,7 @@ import type {
   TextAuditResult,
   SavantDeepReadResult,
   SavantScopeId,
+  SavantQuota,
   WeighResponse,
 } from '@ilm/shared';
 
@@ -814,6 +815,9 @@ export const api = {
 
   savantDeepRead: (scope: SavantScopeId, query: string) =>
     post<SavantDeepReadResult>('/api/savant/deep-read', { scope, query }),
+
+  /** This caller's own whole-canon deep-read allowance. */
+  savantQuota: () => get<SavantQuota>('/api/savant/quota'),
 };
 
 export default api;

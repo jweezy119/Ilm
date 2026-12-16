@@ -11,6 +11,9 @@ import { z } from 'zod';
 import { timingSafeEqual } from 'node:crypto';
 import { HttpError } from '../lib/errors';
 import { resolveIdentity, cookieOptions, LIBRARY_COOKIE } from '../services/library';
+import { extractApiKey } from '../lib/security';
+import { getActiveLicenseForWorkspace, verifyLicenseKey } from '../services/licenses';
+import { deviceSubject, ipSubject, tierForLicense, type SavantSubject } from '../services/savant-quota';
 
 export const ok = (data: unknown) => ({ success: true as const, data });
 
@@ -65,4 +68,37 @@ export function identityOf(request: FastifyRequest, reply: FastifyReply): string
 export function headerValue(request: FastifyRequest, name: string): string | undefined {
   const value = request.headers[name];
   return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Who the Savant allowance belongs to.
+ *
+ * An API key wins, then a license already bound to this device cookie, then the
+ * device itself. A request that arrives with no cookie is keyed by its IP hash
+ * for this one call (the cookie is minted on the reply, so the next call is the
+ * device). That fallback is what stops a cookie-less client from getting a fresh
+ * allowance per request.
+ *
+ * Not an identity: no email, no account, and the stored key is a HMAC or hash.
+ */
+export async function savantSubjectOf(request: FastifyRequest, reply: FastifyReply): Promise<SavantSubject> {
+  const rawKey = extractApiKey(request.headers);
+  if (rawKey) {
+    const license = await verifyLicenseKey(rawKey);
+    if (license && license.status === 'active') {
+      return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id };
+    }
+  }
+
+  const existing = request.cookies?.[LIBRARY_COOKIE];
+  const deviceId = identityOf(request, reply);
+
+  const license = await getActiveLicenseForWorkspace(deviceId);
+  if (license) {
+    return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id };
+  }
+
+  if (existing) return { subjectKey: deviceSubject(existing), tier: 'anonymous' };
+  if (request.ip) return { subjectKey: ipSubject(request.ip), tier: 'anonymous' };
+  return { subjectKey: deviceSubject(deviceId), tier: 'anonymous' };
 }

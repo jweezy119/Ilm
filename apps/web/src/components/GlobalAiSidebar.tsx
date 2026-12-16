@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, X, MessageSquare, Loader2, ArrowRight, ExternalLink, Scale } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
 import type { CrossExaminationResponse, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { useComparisonStore } from '@/store';
@@ -58,6 +58,7 @@ const SOURCE_KEY: Record<string, string> = {
 export function GlobalAiSidebar() {
   const t = useTranslations('crossExamine');
   const tc = useTranslations('common');
+  const pathname = usePathname();
   const trayCount = useComparisonStore((s) => s.passageKeys.length);
   const { segments: podcastSegments } = usePodcastQueue();
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -105,6 +106,11 @@ export function GlobalAiSidebar() {
   }
 
   const topCompareKeys = useMemo(() => pickTopCrossExamineKeys(result, 8), [result]);
+
+  // The landing is one calm column: the floating assistant is workspace chrome,
+  // so it is not offered there. Placed after every hook, so the hook order is
+  // identical on every route.
+  if (pathname === '/') return null;
 
   if (!isOpen) {
     return (

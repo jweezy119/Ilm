@@ -28,6 +28,10 @@ const config: Config = {
         'accent-hover': 'rgb(var(--accent-hover) / <alpha-value>)',
         'accent-soft': 'rgb(var(--accent-soft) / <alpha-value>)',
         'accent-fg': 'rgb(var(--accent-fg) / <alpha-value>)',
+        brand: 'rgb(var(--brand) / <alpha-value>)',
+        'brand-fg': 'rgb(var(--brand-fg) / <alpha-value>)',
+        'brand-text': 'rgb(var(--brand-text) / <alpha-value>)',
+        'brand-soft': 'rgb(var(--brand-soft) / <alpha-value>)',
 
         // Semantic status & role tokens (defined once in globals.css, WCAG 2.2 AA)
         'status-ok-bg': 'rgb(var(--status-ok-bg) / <alpha-value>)',

@@ -673,3 +673,23 @@ model TrafficDaily {
   @@index([day, surface])
   @@map("traffic_daily")
 }
+
+/// Metered long-context (Savant) reads for one subject and period.
+///
+/// `subjectKey` is a license, a HMAC of the device cookie, or an IP hash --
+/// never an email or a raw address. `period` is `YYYY-MM` for monthly allowances
+/// or `lifetime` for the Researcher pool. `bonus` holds the one-off donation
+/// unlocks for that month, so the effective allowance is `limit + bonus`.
+model SavantUsage {
+  id         String   @id @default(cuid())
+  subjectKey String   @map("subject_key")
+  period     String
+  used       Int      @default(0)
+  bonus      Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([subjectKey, period])
+  @@index([period])
+  @@map("savant_usage")
+}

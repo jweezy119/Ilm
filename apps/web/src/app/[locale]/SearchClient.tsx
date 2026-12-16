@@ -2,18 +2,19 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { Search, X, Loader2, AlertTriangle, ArrowRight, BookOpen, FileText, Route, Sparkles } from 'lucide-react';
-import { isValidTextId, parseCitation, THEME_TAXONOMY } from '@ilm/shared/constants';
-import type { TextId, Topic } from '@ilm/shared';
+import { Search, X, Loader2, AlertTriangle, ArrowRight, Sparkles } from 'lucide-react';
+import { isValidTextId, parseCitation } from '@ilm/shared/constants';
+import type { TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { CitationJump } from '@/components/CitationJump';
 import { InstallApp } from '@/components/InstallApp';
 import { Shell, Empty } from '@/components/Shell';
-import { FirstRunInvitation } from '@/components/FirstRunInvitation';
 import { SearchResultSkeleton } from '@/components/Skeletons';
+import { getShortcutLabel } from '@/lib/shortcut';
 
 /*
  * Loaded on demand, not on arrival.
@@ -43,11 +44,16 @@ const isNarrow = (texts: TextId[]) =>
   texts.length !== TEXT_IDS.length || texts.some((textId, index) => textId !== TEXT_IDS[index]);
 
 /**
- * Suggested searches, by id. The term and its hint both come from the
- * `search.suggested` messages, so each locale suggests a query in its own
- * language rather than an English one under an Arabic heading.
+ * The three deep-read scopes offered from the landing page.
+ *
+ * A short list rather than all six: the landing is a way in, and the Savant page
+ * is where the full set belongs. These ids are the API's own scope ids.
  */
-const SUGGESTED_IDS = ['mercy', 'covenant', 'light', 'forgiveness', 'justice', 'sabbath'] as const;
+const DEEP_READ_SCOPES = [
+  { id: 'eastern-enoch', labelKey: 'deepScopeEastern' },
+  { id: 'gospels', labelKey: 'deepScopeGospels' },
+  { id: 'all-compact', labelKey: 'deepScopeCompact' },
+] as const;
 
 /**
  * A row of quick links to the curated topics.
@@ -57,52 +63,6 @@ const SUGGESTED_IDS = ['mercy', 'covenant', 'light', 'forgiveness', 'justice', '
  * page is one click away. Counts come from the same endpoint that page uses, so a
  * chip can never promise a topic the page would decline to serve.
  */
-function TopicChips() {
-  const t = useTranslations('topics');
-  const [topics, setTopics] = useState<Topic[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .topics()
-      .then((d) => {
-        if (!cancelled) setTopics(d.topics.slice(0, 6));
-      })
-      .catch(() => {
-        // A failed suggestion list is not worth an error state on the landing
-        // page. The search box above it still works, and Topics is one click away.
-        if (!cancelled) setTopics([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!topics || topics.length === 0) return null;
-
-  return (
-    <div className="mt-8">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('browse')}</h2>
-        <Link href="/topics" className="text-xs text-fg-muted hover:text-fg">
-          {t('allTopics')}
-        </Link>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {topics.map((topic) => (
-          <Link
-            key={topic.slug}
-            href={`/topics/${topic.slug}`}
-            className="rounded-full border border-line px-3 py-1.5 text-[13px] text-fg transition-colors hover:border-accent/50 hover:bg-panel"
-          >
-            {t(`items.${topic.slug}.label`)}
-            <span className="ms-1.5 text-xs text-fg-faint tabular-nums">{topic.passages.toLocaleString()}</span>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /**
  * How a result set was judged, stated the way a model picker states the model.
@@ -143,6 +103,14 @@ function SearchInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localIndexNotice, setLocalIndexNotice] = useState<string | null>(null);
+  // The hero has one bar and two jobs behind a segmented control, rather than a
+  // second bordered promo box competing with the search field.
+  const [mode, setMode] = useState<'search' | 'deepRead'>('search');
+  const [deepScope, setDeepScope] = useState('eastern-enoch');
+  // The install prompt is deferred past arrival: on first load it used to sit
+  // between the headline and the input.
+  const [showInstall, setShowInstall] = useState(false);
+  const [shortcutLabel, setShortcutLabel] = useState<'⌘K' | 'Ctrl+K'>('Ctrl+K');
   const [semantic, setSemantic] = useState(true);
   const [semanticOverridden, setSemanticOverridden] = useState(false);
   const slowConnection = useSlowConnection();
@@ -157,7 +125,7 @@ function SearchInner() {
   // be checkable against: "45,453 passages" is answerable, "the texts" is not.
   const [searched, setSearched] = useState<number | null>(null);
 
-  const { query, response, activeTexts, recent, setQuery, setResponse, setActiveTexts, toggleText, allTexts, clear, remember } = useSearchStore();
+  const { query, response, activeTexts, setQuery, setResponse, setActiveTexts, toggleText, allTexts, clear, remember } = useSearchStore();
   const [narrowOpen, setNarrowOpen] = useState(false);
   // A search covering fewer than every text is a narrower claim, so it is named
   // rather than left for the reader to infer from a result count.
@@ -398,9 +366,44 @@ function SearchInner() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    setShortcutLabel(getShortcutLabel());
+  }, []);
+
+  /*
+   * Install is offered after the reader has done something, not on arrival.
+   *
+   * The banner used to sit between the headline and the search field on first
+   * load. A dwell timer covers a reader who stops to read, and the first
+   * pointer, key or scroll covers one who is already moving.
+   */
+  useEffect(() => {
+    if (showInstall) return;
+    const reveal = () => setShowInstall(true);
+    const timer = window.setTimeout(reveal, 20_000);
+    window.addEventListener('pointerdown', reveal, { once: true });
+    window.addEventListener('keydown', reveal, { once: true });
+    window.addEventListener('scroll', reveal, { once: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', reveal);
+      window.removeEventListener('keydown', reveal);
+      window.removeEventListener('scroll', reveal);
+    };
+  }, [showInstall]);
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     void runSearch(input, activeTexts);
+  };
+
+  // The deep-read mode is a launcher: the Savant page reads ?scope and ?q and
+  // runs it there, so the landing does not grow a second copy of that flow.
+  const launchDeepRead = () => {
+    const params = new URLSearchParams({ scope: deepScope });
+    const trimmed = input.trim();
+    if (trimmed.length >= 3) params.set('q', trimmed);
+    router.push(`/savant?${params.toString()}`);
   };
 
   const results = response?.results ?? [];
@@ -434,7 +437,7 @@ function SearchInner() {
     {!hasSearched && input.trim().length > 2 ? (
       <CitationJump value={input} onDismiss={() => setInput(input)} />
     ) : null}
-    <form onSubmit={submit} className="composer">
+    <form onSubmit={submit} className="composer composer-hero">
       <Search className="h-[18px] w-[18px] shrink-0 text-fg-faint" />
       <input
         value={input}
@@ -454,13 +457,22 @@ function SearchInner() {
           <X className="h-4 w-4" />
         </button>
       ) : null}
+      {/* The shortcut, inside the field it acts on, rather than orphaned text. */}
+      {!hasSearched ? (
+        <kbd
+          dir="ltr"
+          className="hidden shrink-0 rounded-md border border-line bg-bg px-1.5 py-0.5 font-mono text-[10px] text-fg-faint sm:inline-block"
+        >
+          {shortcutLabel}
+        </kbd>
+      ) : null}
       <button
         type="submit"
         disabled={loading || !input.trim()}
         aria-label={t('searchAction')}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand text-brand-fg transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-40"
       >
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
       </button>
     </form>
     </>
@@ -546,54 +558,149 @@ function SearchInner() {
   );
 
   return (
-    <Shell>
+    <Shell landing={!hasSearched}>
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col px-5 pb-40 sm:px-8">
         {/* The landing state. A greeting and a handful of things to try, which is
             what makes the tool usable without reading any instructions. */}
         {!hasSearched ? (
-          <div className="hero-ambient flex flex-1 flex-col justify-center rounded-3xl py-10">
-            {/* Leads with the two things a competitor cannot copy: one search
-                across the corpora in their own languages, and a refusal to write
-                the interpretation. It used to open "What do the texts say?",
-                which is a friendlier line but says nothing about either, and it
-                used to be hardcoded English on a page served in three locales. */}
-            <h1 className="text-[28px] font-medium tracking-tight sm:text-3xl">{t('heroTitle')}</h1>
-            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-fg-muted">{t('heroSubtitle')}</p>
-            <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-fg-faint">{t('heroPromise')}</p>
+          <div className="hero-ambient relative mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center rounded-3xl py-10 text-center">
+            {/* The seal, barely there: a watermark that cannot compete with text. */}
+            <Image
+              src="/brand/yada-ilm-seal.png"
+              alt=""
+              aria-hidden
+              width={420}
+              height={360}
+              className="pointer-events-none absolute inset-0 m-auto h-auto w-[70%] max-w-[420px] opacity-[0.04] dark:opacity-[0.06]"
+            />
 
-            <InstallApp />
+            <div className="relative flex flex-col items-center">
+              <Image
+                src="/brand/yada-ilm-mark-192.png"
+                alt=""
+                width={56}
+                height={56}
+                className="h-14 w-14"
+                priority
+              />
+              <p className="mt-3 flex items-center gap-2 text-sm text-fg-muted" aria-label="ידע · علم · ILM">
+                <span dir="rtl" lang="he" className="font-hebrew">ידע</span>
+                <span aria-hidden>·</span>
+                <span dir="rtl" lang="ar" className="font-arabic">علم</span>
+                <span aria-hidden>·</span>
+                <span dir="ltr" lang="en">ILM</span>
+              </p>
 
-            <div className="mt-8">{composer}</div>
-
-            {/*
-                The reading contract, below the one input rather than beside it.
-                A reader arrives to search, so the composer stays first; these
-                three cards say what the results are and are not, and give the
-                journey its own way in without competing for the first click.
-            */}
-            <div className="mt-7 grid gap-3 sm:grid-cols-3">
-              <div className="float-tile rounded-2xl border border-line p-4">
-                <BookOpen className="h-4 w-4 text-accent" />
-                <h2 className="mt-2 text-[13px] font-medium">{t('principleSourceTitle')}</h2>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleSourceBody')}</p>
-              </div>
-              <div className="float-tile rounded-2xl border border-line p-4">
-                <FileText className="h-4 w-4 text-accent" />
-                <h2 className="mt-2 text-[13px] font-medium">{t('principleEvidenceTitle')}</h2>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleEvidenceBody')}</p>
-              </div>
-              <div className="float-tile rounded-2xl border border-line p-4">
-                <Route className="h-4 w-4 text-accent" />
-                <h2 className="mt-2 text-[13px] font-medium">{t('principleJourneyTitle')}</h2>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">{t('principleJourneyBody')}</p>
-                <Link
-                  href="/journeys"
-                  className="mt-2 inline-block text-[11px] text-accent underline underline-offset-2"
-                >
-                  {t('journeyLink')}
-                </Link>
-              </div>
+              <h1 className="mt-5 text-balance text-[32px] font-medium tracking-tight sm:text-[40px]">
+                {t('heroTitle')}
+              </h1>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-fg-muted sm:text-base">
+                {t('heroSubtitle')}
+              </p>
             </div>
+
+            <div className="relative mt-8 w-full text-start">
+              <div
+                role="tablist"
+                aria-label={t('modeLabel')}
+                className="mx-auto mb-3 inline-flex rounded-full border border-line bg-panel p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'search'}
+                  onClick={() => setMode('search')}
+                  className={cn(
+                    'rounded-full px-4 py-1.5 text-xs font-medium transition-colors',
+                    mode === 'search' ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg'
+                  )}
+                >
+                  {t('modeSearch')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'deepRead'}
+                  onClick={() => setMode('deepRead')}
+                  className={cn(
+                    'rounded-full px-4 py-1.5 text-xs font-medium transition-colors',
+                    mode === 'deepRead' ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg'
+                  )}
+                >
+                  {t('modeDeepRead')}
+                </button>
+              </div>
+
+              {mode === 'search' ? (
+                <>
+                  {composer}
+                  <button
+                    type="button"
+                    onClick={() => setMode('deepRead')}
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-brand-text hover:underline"
+                  >
+                    {t('tryDeepRead')}
+                    <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden />
+                  </button>
+                </>
+              ) : (
+                <div className="flex flex-col gap-2 rounded-2xl border border-line bg-raised p-3 shadow-sm sm:flex-row sm:items-center">
+                  <label className="sr-only" htmlFor="deep-read-scope">{t('deepReadScope')}</label>
+                  <select
+                    id="deep-read-scope"
+                    value={deepScope}
+                    onChange={(event) => setDeepScope(event.target.value)}
+                    className="h-10 shrink-0 rounded-xl border border-line bg-bg px-3 text-sm text-fg outline-none focus:border-brand"
+                  >
+                    {DEEP_READ_SCOPES.map((option) => (
+                      <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={input}
+                    onChange={(event) => setInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') launchDeepRead();
+                    }}
+                    placeholder={t('deepReadPlaceholder')}
+                    aria-label={t('deepReadPlaceholder')}
+                    className="h-10 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-sm text-fg outline-none placeholder:text-fg-faint"
+                  />
+                  <button
+                    type="button"
+                    onClick={launchDeepRead}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-medium text-brand-fg transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                    {t('runDeepRead')}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Quiet proof instead of three cards. */}
+            <ul className="relative mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] text-fg-faint">
+              {(['trustPrimary', 'trustLanguages', 'trustCitations', 'trustProse'] as const).map((key, i) => (
+                <li key={key} className="flex items-center gap-2">
+                  {i > 0 ? <span aria-hidden className="h-1 w-1 rounded-full bg-line" /> : null}
+                  <span>{t(key)}</span>
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/developers"
+              className="relative mt-2 text-xs text-fg-muted underline underline-offset-4 hover:text-brand-text"
+            >
+              {t('howItWorks')}
+            </Link>
+
+            {/* Offered only after the reader has done something, never on arrival. */}
+            {showInstall ? (
+              <div className="relative mt-6 w-full text-start">
+                <InstallApp />
+              </div>
+            ) : null}
+
 
             {/*
                 Silence by default, explicit when narrowed.
@@ -625,96 +732,12 @@ function SearchInner() {
               </p>
             ) : null}
 
-            <FirstRunInvitation
-              onRunSampleSearch={(term) => {
-                setQuery(term);
-                void runSearch(term, activeTexts);
-              }}
-            />
-
             {/*
                 One entry point on arrival. The suggestions, topics and theme
                 chips are all useful, but stacked under the input they turned a
                 one-field page into a wall of choices. A native disclosure keeps
                 them one tap away without competing with the search box.
             */}
-            <details className="group mt-8">
-              <summary className="cursor-pointer list-none text-xs font-medium text-accent underline underline-offset-4">
-                {t('startHere')}
-              </summary>
-              <div className="mt-1">
-                <div className="mt-6">
-                  <h2 className="mb-3 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('heroTryOne')}</h2>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {SUGGESTED_IDS.map((id) => {
-                  const term = t(`suggested.${id}.term`);
-                  const hint = t(`suggested.${id}.hint`);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        setInput(term);
-                        void runSearch(term, activeTexts);
-                      }}
-                      className="float-tile group flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left hover:border-accent/50"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{term}</span>
-                        <span className="block truncate text-xs text-fg-faint">{hint}</span>
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-fg-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Topic chips. The suggested searches above are questions to type;
-                these are subjects to open, and each one carries its measured
-                size so the reader knows a link is worth clicking. */}
-            <TopicChips />
-
-            {recent.length > 0 ? (
-              <div className="mt-8">
-                <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">{t('recent')}</h2>
-                <div className="flex flex-wrap gap-1.5">
-                  {recent.map((term) => (
-                    <button
-                      key={term}
-                      type="button"
-                      onClick={() => {
-                        setInput(term);
-                        void runSearch(term, activeTexts);
-                      }}
-                      className="rounded-full bg-panel px-3 py-1 text-xs text-fg-muted transition-colors hover:bg-line-soft hover:text-fg"
-                    >
-                      {term}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="mt-10">
-              <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">
-                {t('browseByTheme')}
-              </h2>
-              <div className="flex flex-wrap gap-1.5">
-                {THEME_TAXONOMY.slice(0, 28).map((theme) => (
-                  <button
-                    key={theme}
-                    type="button"
-                    onClick={() => router.push(`/explore?theme=${theme}`)}
-                    className="rounded-full border border-line px-2.5 py-1 text-xs text-fg-muted transition-colors hover:border-accent/40 hover:text-accent"
-                  >
-                    {theme.replace(/_/g, ' ')}
-                  </button>
-                ))}
-              </div>
-            </div>
-              </div>
-            </details>
           </div>
         ) : (
           <>

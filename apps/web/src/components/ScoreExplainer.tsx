@@ -64,6 +64,11 @@ export function ScoreExplainer({
         <p className="mt-3 text-[13px] leading-relaxed text-fg-muted">
           {kind === 'literal' ? t('literal') : t(source ?? 'derived')}
         </p>
+        {/* Where the technical caveat lives now: beside the number it qualifies,
+            instead of in the rail footer of every page. */}
+        <p className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-fg-faint">
+          {t('disclaimer')}
+        </p>
       </dialog>
     </>
   );

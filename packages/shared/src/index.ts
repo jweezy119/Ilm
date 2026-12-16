@@ -1495,7 +1495,7 @@ export type WeighRequest = z.infer<typeof WeighRequestSchema>;
 // Monetization: Scholar Sync & Developer API Licenses
 // ============================================================================
 
-export const LicenseTierSchema = z.enum(['scholar', 'developer', 'institution']);
+export const LicenseTierSchema = z.enum(['scholar', 'developer', 'institution', 'researcher']);
 export type LicenseTier = z.infer<typeof LicenseTierSchema>;
 
 export const LicenseStatusSchema = z.enum(['active', 'revoked', 'expired']);
@@ -1518,6 +1518,30 @@ export const LicenseInfoSchema = z.object({
   createdAt: z.string(),
 });
 export type LicenseInfo = z.infer<typeof LicenseInfoSchema>;
+
+/**
+ * How much of the long-context Savant allowance a caller has left.
+ *
+ * `tier` is the entitlement that decided the limit, not the caller's whole
+ * account state: an anonymous reader is `anonymous`, an activated key is its
+ * own tier. `period` is `YYYY-MM` for monthly allowances and `lifetime` for the
+ * Researcher pool, which never resets.
+ */
+export const SavantQuotaSchema = z.object({
+  tier: z.enum(['anonymous', 'scholar', 'developer', 'researcher']),
+  period: z.string(),
+  used: z.number().int().nonnegative(),
+  /** Extra reads granted for this period (the donation pressure valve). */
+  bonus: z.number().int().nonnegative(),
+  limit: z.number().int().nonnegative(),
+  remaining: z.number().int().nonnegative(),
+  /** ISO instant the monthly allowance resets; null for a lifetime pool. */
+  resetAt: z.string().nullable(),
+  exhausted: z.boolean(),
+  /** False when no database is available to count against (pack-only mode). */
+  enforced: z.boolean(),
+});
+export type SavantQuota = z.infer<typeof SavantQuotaSchema>;
 
 export const WorkspaceBundleSchema = z.object({
   version: z.literal(1),

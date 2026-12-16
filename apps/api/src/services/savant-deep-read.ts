@@ -27,6 +27,7 @@ import { prisma } from '../lib/db';
 import { LruCache } from '../lib/corpus-cache';
 import { passageWebUrl } from './mcp/tools';
 import { estimateSavantCostUsd, getSavantClient, type SavantClient } from './savant';
+import { consumeSavantQuota, getSavantQuota, SavantQuotaError, type SavantSubject } from './savant-quota';
 import { searchPassages } from './search';
 
 const GOSPEL_BOOKS = ['Matthew', 'Mark', 'Luke', 'John'];
@@ -309,6 +310,8 @@ export interface SavantDeepReadDeps {
   savantClient?: SavantClient;
   loadCanon?: (scope: SavantScopeId) => Promise<LoadedCanon>;
   fallbackSearch?: typeof searchPassages;
+  /** Who to meter. Omitted by tests and internal callers with no reader. */
+  quotaSubject?: SavantSubject;
 }
 
 export async function runSavantDeepRead(
@@ -405,6 +408,17 @@ export async function runSavantDeepRead(
     return buildFallback('SubQ Savant is not configured; showing deterministic ranked search.');
   }
 
+  /*
+   * The allowance is checked here: after the cache (a cached answer costs
+   * nothing and stays free) and after availability (a deployment with no Savant
+   * key falls back to search rather than being blocked), but before loading a
+   * whole canon the caller may not be allowed to read.
+   */
+  if (deps.quotaSubject) {
+    const quota = await getSavantQuota(deps.quotaSubject);
+    if (quota.exhausted) throw new SavantQuotaError(quota);
+  }
+
   let canon: LoadedCanon;
   try {
     canon = await loadCanon(scopeId);
@@ -435,6 +449,9 @@ export async function runSavantDeepRead(
       timeoutMs: 90_000,
       reasoningEffort: 'low',
     });
+
+    // The model call succeeded, so this one is spent. A fallback below is not.
+    if (deps.quotaSubject) await consumeSavantQuota(deps.quotaSubject);
 
     const findings = hydrateVerifiedFindings(res.data.findings, canon.byKey);
     const verdict: SavantDeepReadResult['verdict'] =

@@ -13,10 +13,11 @@ import { join } from 'node:path';
 const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8');
 
 describe('first-run entry', () => {
-  it('keeps one primary input and hides the starting links behind a disclosure', () => {
+  it('keeps one primary input and no competing starting links', () => {
     const page = read('src/app/[locale]/SearchClient.tsx');
-    expect(page).toContain('<details className="group mt-8">');
-    expect(page).toContain("{t('startHere')}");
+    // The suggestions/topics/themes disclosure was removed from the landing: it
+    // pushed the one control a newcomer needs below a wall of choices.
+    expect(page).not.toContain("{t('startHere')}");
     expect(page).toContain('ref={inputRef}');
   });
 
@@ -56,7 +57,7 @@ describe('first-run entry', () => {
       for (const key of ['jev', 'local', 'derived', 'manual', 'literal']) {
         expect(messages.scoreInfo[key], `${locale} has no ${key} explanation`).toBeTruthy();
       }
-      expect(messages.search.startHere, `${locale} has no disclosure label`).toBeTruthy();
+      expect(messages.search.trustProse, `${locale} has no trust strip`).toBeTruthy();
     }
   });
 });

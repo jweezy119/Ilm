@@ -19,12 +19,14 @@ const PREFIX_BY_TIER: Record<LicenseTier, string> = {
   scholar: 'ilm_sch_',
   developer: 'ilm_dev_',
   institution: 'ilm_inst_',
+  researcher: 'ilm_res_',
 };
 
 const DEFAULT_RATE_LIMIT: Record<LicenseTier, number> = {
   scholar: 600,
   developer: 1200,
   institution: 2400,
+  researcher: 1200,
 };
 
 const licenseCache = new LruCache<LicenseInfo | null>({ ttlMs: 60_000, max: 500 });

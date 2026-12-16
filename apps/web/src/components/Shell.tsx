@@ -223,11 +223,41 @@ function NavCarousel({
  * rather than swapping a cookie, because the language is part of the URL here and
  * a shared link has to carry it.
  */
-function LanguageSwitcher({ collapsed }: { collapsed: boolean }) {
+function LanguageSwitcher({ collapsed, compact = false }: { collapsed: boolean; compact?: boolean }) {
   const t = useTranslations('language');
   const locale = useLocale();
   const pathname = useLocalizedPathname();
   const router = useRouter();
+
+  const change = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const next = event.target.value as (typeof routing.locales)[number];
+    // Same page, new language, same question. A full navigation with
+    // window.location.assign dropped the query string, so switching
+    // language mid-search cleared the search the reader had just run.
+    // next-intl's router takes the locale as an option and keeps the
+    // searchParams we pass in the path. Reading them here, in the event
+    // handler, avoids useSearchParams in the layout's static render.
+    const search = typeof window === 'undefined' ? '' : window.location.search;
+    router.push(`${pathname}${search}`, { locale: next });
+  };
+
+  if (compact) {
+    return (
+      <select
+        value={locale}
+        onChange={change}
+        aria-label={t('label')}
+        title={t('switchTo', { language: LOCALE_NAMES[locale] })}
+        className="h-8 rounded-lg border border-line bg-panel px-1.5 text-xs uppercase text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        {routing.locales.map((l) => (
+          <option key={l} value={l} lang={l}>
+            {l}
+          </option>
+        ))}
+      </select>
+    );
+  }
 
   return (
     <div className={collapsed ? 'grid place-items-center' : ''}>
@@ -244,17 +274,7 @@ function LanguageSwitcher({ collapsed }: { collapsed: boolean }) {
         <select
           id="ilm-locale"
           value={locale}
-          onChange={(event) => {
-            const next = event.target.value as (typeof routing.locales)[number];
-            // Same page, new language, same question. A full navigation with
-            // window.location.assign dropped the query string, so switching
-            // language mid-search cleared the search the reader had just run.
-            // next-intl's router takes the locale as an option and keeps the
-            // searchParams we pass in the path. Reading them here, in the event
-            // handler, avoids useSearchParams in the layout's static render.
-            const search = typeof window === 'undefined' ? '' : window.location.search;
-            router.push(`${pathname}${search}`, { locale: next });
-          }}
+          onChange={change}
           className={[
             'h-9 w-full appearance-none rounded-lg border border-line bg-panel text-sm text-fg outline-none',
             'focus-visible:ring-2 focus-visible:ring-accent',
@@ -284,7 +304,7 @@ function LanguageSwitcher({ collapsed }: { collapsed: boolean }) {
  * The rail collapses to icons, and on a phone it becomes an overlay, because a
  * fixed column is not affordable at 390px wide.
  */
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, landing = false }: { children: React.ReactNode; landing?: boolean }) {
   const { resolvedTheme, setTheme } = useTheme();
   const t = useTranslations('nav');
   const tb = useTranslations('brand');
@@ -408,6 +428,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           'fixed inset-y-0 start-0 z-50 flex shrink-0 flex-col border-e border-line bg-bg pb-[env(safe-area-inset-bottom)] transition-[width,transform] duration-200',
           collapsed ? 'w-[68px]' : 'w-[264px]',
           mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0',
+          // The landing is one calm column; the rail belongs to the workspace
+          // views, and the mobile drawer is still available from the header.
+          landing ? 'lg:hidden' : '',
         ].join(' ')}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
@@ -497,11 +520,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className={collapsed ? '' : 'mb-2'}>
             <LanguageSwitcher collapsed={collapsed} />
           </div>
-          {!collapsed ? (
-            <p className="mb-1 px-2 text-[11px] leading-relaxed text-fg-faint">
-              {t('disclaimer')}
-            </p>
-          ) : null}
           <Link
             href="/settings"
             onClick={() => setMobileOpen(false)}
@@ -556,7 +574,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         />
       ) : null}
 
-      <div className={`flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)] transition-[padding] duration-200 ${collapsed ? 'lg:ps-[68px]' : 'lg:ps-[264px]'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)] transition-[padding] duration-200 ${landing ? '' : collapsed ? 'lg:ps-[68px]' : 'lg:ps-[264px]'}`}>
         {/*
             The header, and the brand at the end of it.
 
@@ -594,9 +612,79 @@ export function Shell({ children }: { children: React.ReactNode }) {
             read rather than scanned — and can take the same treatment whenever
             someone looks at it and finds it tight.
         */}
+        {/*
+            The landing header: brand at the start, utilities at the end, and no
+            persistent rail. It is a different bar from the workspace header on
+            purpose -- the landing has one job, and four corners of chrome was
+            the thing making it feel like a console.
+        */}
+        {landing ? (
+          <header className="flex h-14 items-center justify-between gap-2 border-b border-line px-3 sm:px-8">
+            <div className="flex min-w-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="icon-btn lg:hidden"
+                aria-label={t('openNavigation')}
+                aria-expanded={mobileOpen}
+                aria-controls="ilm-mobile-drawer"
+              >
+                <PanelLeftOpen className="h-5 w-5" />
+              </button>
+              <Link href="/" className="flex min-w-0 items-center gap-2">
+                <Image
+                  src="/brand/yada-ilm-mark-192.png"
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="h-7 w-7 shrink-0 object-contain"
+                  priority
+                />
+                <span className="truncate text-[17px] font-medium tracking-tight">Yada Ilm</span>
+              </Link>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setQuickJumpOpen(true)}
+                aria-label={`${t('jump')} (${shortcutLabel})`}
+                title={`${t('jump')} (${shortcutLabel})`}
+                className="glass-surface inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-brand/50 hover:text-fg"
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden />
+                <span className="hidden sm:inline">{t('jump')}</span>
+                <kbd
+                  dir="ltr"
+                  className="hidden rounded border border-line bg-bg px-1 py-0.5 font-mono text-[10px] text-fg-faint sm:inline"
+                >
+                  {shortcutLabel}
+                </kbd>
+              </button>
+              <LanguageSwitcher collapsed={false} compact />
+              <button
+                type="button"
+                onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+                className="icon-btn"
+                aria-label={resolvedTheme === 'dark' ? t('switchToLight') : t('switchToDark')}
+                title={resolvedTheme === 'dark' ? t('lightTheme') : t('darkTheme')}
+              >
+                {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+              <Link href="/settings" className="icon-btn hidden sm:grid" aria-label={t('settings')} title={t('settings')}>
+                <Settings className="h-4 w-4" />
+              </Link>
+              <Link href="/support" className="icon-btn hidden sm:grid" aria-label={t('support')} title={t('support')}>
+                <Heart className="h-4 w-4" />
+              </Link>
+            </div>
+          </header>
+        ) : null}
+
         <div
           className={[
             'flex h-14 items-center justify-end gap-2 border-b border-line px-3 sm:px-8',
+            landing ? 'hidden' : '',
             scrollAwayHeader ? '' : 'sticky top-0 z-30 bg-bg/85 backdrop-blur',
           ].join(' ')}
         >

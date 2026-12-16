@@ -1,0 +1,185 @@
+/**
+ * Durable monthly allowances for the long-context (Savant) reads.
+ *
+ * A Savant deep read loads a whole canon into the model's context and costs real
+ * money per call, so it is the one feature that is metered. The counters live in
+ * Postgres (`savant_usage`), not in process memory: an API restart must not hand
+ * a reader a fresh allowance, and several API instances must share one count.
+ *
+ * The global `SAVANT_BUDGET_USD` cap in `services/savant.ts` stays the ultimate
+ * circuit breaker. These per-subject limits sit above it and are the ones a
+ * reader can see and upgrade.
+ *
+ * Degradation, per AGENTS.md: with no database (pack-only mode) there is nothing
+ * to count against, so the quota reports `enforced: false` and the global cap is
+ * the only limit. The feature keeps working rather than failing shut.
+ */
+
+import { createHash, createHmac } from 'node:crypto';
+import type { SavantQuota } from '@ilm/shared';
+import { prisma } from '../lib/db';
+
+export type SavantTier = SavantQuota['tier'];
+
+/** One-off reads granted by the donation pressure valve. */
+export const PRESSURE_VALVE_BONUS = 15;
+
+/**
+ * The published ladder.
+ *
+ * Anonymous is per device (or IP before a cookie exists), Scholar is the
+ * consumer "Pro" bundle, Developer is the high-limit agent tier, and Researcher
+ * is a one-time purchase whose pool never resets.
+ */
+export const SAVANT_ALLOWANCE: Record<SavantTier, { limit: number; lifetime: boolean }> = {
+  anonymous: { limit: 3, lifetime: false },
+  scholar: { limit: 30, lifetime: false },
+  developer: { limit: 150, lifetime: false },
+  researcher: { limit: 600, lifetime: true },
+};
+
+/** A license tier as an entitlement. Institution gets the Developer limits. */
+export function tierForLicense(tier: string): SavantTier {
+  switch (tier) {
+    case 'researcher':
+      return 'researcher';
+    case 'developer':
+    case 'institution':
+      return 'developer';
+    case 'scholar':
+      return 'scholar';
+    default:
+      return 'scholar';
+  }
+}
+
+/** UTC calendar month, the bucket every monthly allowance shares. */
+export function monthKey(at: Date = new Date()): string {
+  return at.toISOString().slice(0, 7);
+}
+
+export function periodFor(tier: SavantTier, at: Date = new Date()): string {
+  return SAVANT_ALLOWANCE[tier].lifetime ? 'lifetime' : monthKey(at);
+}
+
+/** When a monthly allowance resets; null for a pool that never does. */
+export function resetAtFor(period: string): string | null {
+  if (period === 'lifetime') return null;
+  const [year, month] = period.split('-').map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return null;
+  return new Date(Date.UTC(year, month, 1)).toISOString();
+}
+
+/** Pure decision, so the arithmetic is testable without a database. */
+export function decideQuota(input: {
+  tier: SavantTier;
+  period: string;
+  used: number;
+  bonus: number;
+  enforced: boolean;
+}): SavantQuota {
+  const limit = SAVANT_ALLOWANCE[input.tier].limit;
+  const remaining = Math.max(0, limit + input.bonus - Math.max(0, input.used));
+  return {
+    tier: input.tier,
+    period: input.period,
+    used: Math.max(0, input.used),
+    bonus: Math.max(0, input.bonus),
+    limit,
+    remaining,
+    resetAt: resetAtFor(input.period),
+    exhausted: remaining === 0,
+    enforced: input.enforced,
+  };
+}
+
+const SECRET =
+  process.env.SAVANT_QUOTA_SECRET?.trim() ||
+  process.env.ADMIN_TOKEN?.trim() ||
+  'ilm-savant-quota-v1';
+
+/**
+ * The subject a counter belongs to.
+ *
+ * A HMAC rather than the cookie itself, so the stored key cannot be replayed as
+ * a session, and an IP hash rather than an address. Neither is an identity: they
+ * are buckets that make a limit possible without an account.
+ */
+export function deviceSubject(deviceId: string): string {
+  return `device:${createHmac('sha256', SECRET).update(deviceId.trim()).digest('base64url').slice(0, 32)}`;
+}
+
+export function ipSubject(ip: string): string {
+  return `ip:${createHash('sha256').update(`${ip.trim()}|${SECRET}`).digest('hex').slice(0, 32)}`;
+}
+
+export interface SavantSubject {
+  subjectKey: string;
+  tier: SavantTier;
+  licenseId?: string;
+}
+
+export class SavantQuotaError extends Error {
+  constructor(readonly quota: SavantQuota) {
+    super('Savant deep-read allowance exhausted');
+    this.name = 'SavantQuotaError';
+  }
+}
+
+/** Current allowance for a subject, read from the durable counter. */
+export async function getSavantQuota(subject: SavantSubject, at: Date = new Date()): Promise<SavantQuota> {
+  const period = periodFor(subject.tier, at);
+  try {
+    const row = await prisma.savantUsage.findUnique({
+      where: { subjectKey_period: { subjectKey: subject.subjectKey, period } },
+    });
+    return decideQuota({
+      tier: subject.tier,
+      period,
+      used: row?.used ?? 0,
+      bonus: row?.bonus ?? 0,
+      enforced: true,
+    });
+  } catch {
+    // No database (pack-only) or a transient outage: the global budget still
+    // applies, so report the nominal allowance rather than blocking the reader.
+    return decideQuota({ tier: subject.tier, period, used: 0, bonus: 0, enforced: false });
+  }
+}
+
+/**
+ * Record one read.
+ *
+ * The conditional `updateMany` is the check and the increment in one statement,
+ * so two concurrent reads cannot both take the last slot. It is called after a
+ * successful model call rather than before: a fallback to deterministic search
+ * spends nothing and must not consume the allowance.
+ */
+export async function consumeSavantQuota(subject: SavantSubject, at: Date = new Date()): Promise<boolean> {
+  const period = periodFor(subject.tier, at);
+  const limit = SAVANT_ALLOWANCE[subject.tier].limit;
+  try {
+    const row = await prisma.savantUsage.upsert({
+      where: { subjectKey_period: { subjectKey: subject.subjectKey, period } },
+      create: { subjectKey: subject.subjectKey, period, used: 0, bonus: 0 },
+      update: {},
+    });
+    const updated = await prisma.savantUsage.updateMany({
+      where: { id: row.id, used: { lt: limit + row.bonus } },
+      data: { used: { increment: 1 } },
+    });
+    return updated.count > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Grant the pressure-valve bonus (or any operator credit) for this month. */
+export async function grantSavantBonus(subjectKey: string, amount = PRESSURE_VALVE_BONUS, at: Date = new Date()): Promise<void> {
+  const period = monthKey(at);
+  await prisma.savantUsage.upsert({
+    where: { subjectKey_period: { subjectKey, period } },
+    create: { subjectKey, period, used: 0, bonus: Math.max(0, amount) },
+    update: { bonus: { increment: Math.max(0, amount) } },
+  });
+}
