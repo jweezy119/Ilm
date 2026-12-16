@@ -210,19 +210,24 @@ volumes and Postgres needs org-level permissions.
    so there is no separate migration step. Check both health probes:
    `https://ilm-api.fly.dev/health` and `https://ilm-web.fly.dev/health`.
 
-5. **Custom domain** (optional until you have a name you control). The committed
-   config uses `https://ilm.pabandi.com`:
+5. **Custom domain.** The committed config uses `https://yadailm.org`:
 
    ```bash
-   fly certs create ilm.pabandi.com -a ilm-web
-   fly certs show ilm.pabandi.com -a ilm-web
+   fly certs add yadailm.org -a ilm-web
+   fly certs add www.yadailm.org -a ilm-web
+   fly certs setup yadailm.org -a ilm-web
    ```
 
    Add the DNS records the command prints (`A 66.241.125.196`,
-   `AAAA 2a09:8280:1::224:1b31:0`) at your registrar, then check with
-   `fly certs check ilm.pabandi.com -a ilm-web`. Until the certificate is issued,
-   `https://ilm-web.fly.dev` still works. The hostname also feeds
-   `NEXT_PUBLIC_SITE_URL`, `CORS_ORIGIN`, the sitemap and `TWA_HOST` for Android.
+   `AAAA 2a09:8280:1::224:1b31:0`, and a `www` CNAME to the app hostname) at your
+   registrar, then check with `fly certs check yadailm.org -a ilm-web`. Until the
+   certificate is issued, `https://ilm-web.fly.dev` still works. A ready-to-import
+   Cloudflare zone file is in `deploy/dns/yadailm.org.zone`.
+
+   The hostname feeds `NEXT_PUBLIC_SITE_URL` (web), `PUBLIC_SITE_URL` and
+   `CORS_ORIGIN` (API), the sitemap and `TWA_HOST` for Android. Keep them in sync:
+   everything that writes an absolute URL reads `NEXT_PUBLIC_SITE_URL` through
+   `apps/web/src/lib/site.ts`.
 
 6. **Backups.** Managed Postgres takes an automatic full backup daily and
    incremental/differential backups hourly; verify with

@@ -110,7 +110,7 @@ describe('share-export', () => {
   });
 
   it('exports Cross-Examine to primary-source Markdown with provenance', () => {
-    const md = crossExamineToMarkdown(sampleCrossExamine, 'https://ilm.pabandi.com/en/ask?q=creation');
+    const md = crossExamineToMarkdown(sampleCrossExamine, 'https://yadailm.org/en/ask?q=creation');
     expect(md).toContain('# Cross-Examine: "creation of light"');
     expect(md).toContain('**Source:** `jev`');
     expect(md).toContain('torah:Genesis:1:3');
@@ -135,7 +135,7 @@ describe('share-export', () => {
       ],
       sharedThemes: [{ theme: 'light', passages: { torah: [p1.id], nt: [p2.id] }, avgScore: 0.85 }],
       crossReferences: [],
-      shareUrl: 'https://ilm.pabandi.com/en/compare?keys=a,b',
+      shareUrl: 'https://yadailm.org/en/compare?keys=a,b',
       metadata: {
         textCount: 2,
         totalVerses: 2,
@@ -145,7 +145,7 @@ describe('share-export', () => {
         generatedAt: '2026-12-02T00:00:00.000Z',
       },
     };
-    const md = comparisonToMarkdown(comparison, 'https://ilm.pabandi.com/en/compare?keys=a,b');
+    const md = comparisonToMarkdown(comparison, 'https://yadailm.org/en/compare?keys=a,b');
     expect(md).toContain('Genesis 1:3 · John 1:4');
     expect(md).toContain('thematic parallel');
     expect(md).toContain('85%');
@@ -197,13 +197,13 @@ describe('share-export', () => {
           },
         ],
       },
-      'https://ilm.pabandi.com/en/weigh?input=x'
+      'https://yadailm.org/en/weigh?input=x'
     );
 
     expect(md).toContain('# Weigh: "Forgiving others is required"');
     expect(md).toContain('| Ephesians 4:32 (`nt:Ephesians:4:32`) | supports | 84% |');
     expect(md).toContain('> And be ye kind one to another, forgiving one another.');
-    expect(md).toContain('**Link:** https://ilm.pabandi.com/en/weigh?input=x');
+    expect(md).toContain('**Link:** https://yadailm.org/en/weigh?input=x');
   });
 
   it('quotes scripture verbatim in every Markdown exporter', () => {

@@ -6,14 +6,14 @@
 
 *Search, cross-examine, and compare **47,669 passages across nine sacred traditions** — with calibrated System-1 scoring, Search v2 concept bridging, a Zero-Prose Central Brain, an MCP v2 server, published multi-script lexicons, and **zero generated prose**.*
 
-[![Live App](https://img.shields.io/badge/Live%20App-ilm.pabandi.com-065f46?style=flat-square)](https://ilm.pabandi.com)
+[![Live App](https://img.shields.io/badge/Live%20App-yadailm.org-065f46?style=flat-square)](https://yadailm.org)
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
 [![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.2.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp/server-card.json)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-118%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
-[![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://ilm.pabandi.com/en/support)
+[![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://yadailm.org/en/support)
 
-[Try Live App](https://ilm.pabandi.com) · [Cross-Examine 9 Traditions](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://ilm.pabandi.com/en/weigh) · [Citation Auditor](https://ilm.pabandi.com/en/verify) · [Figures Across Traditions](https://ilm.pabandi.com/en/figures) · [Study Journeys](https://ilm.pabandi.com/en/journeys) · [Developers & MCP](https://ilm.pabandi.com/en/developers) · [Pricing](https://ilm.pabandi.com/en/pricing)
+[Try Live App](https://yadailm.org) · [Cross-Examine 9 Traditions](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://yadailm.org/en/weigh) · [Citation Auditor](https://yadailm.org/en/verify) · [Figures Across Traditions](https://yadailm.org/en/figures) · [Study Journeys](https://yadailm.org/en/journeys) · [Developers & MCP](https://yadailm.org/en/developers) · [Pricing](https://yadailm.org/en/pricing)
 
 </div>
 
@@ -43,12 +43,12 @@ Ilm takes the opposite stance: **zero generated prose.** Every connection, verdi
 
 Click any link to see Ilm's primary-source workflows in action:
 
-- **Cross-Examine 9 Traditions:** [Ask all 9 traditions about *"forgiveness of enemies"*](https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://ilm.pabandi.com/en/ask?q=grief%20and%20suffering)
-- **Weigh a Statement Against 9 Traditions:** [Weigh claims or questions (`/weigh`)](https://ilm.pabandi.com/en/weigh)
-- **Live 9-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://ilm.pabandi.com/og/ask?q=grief+and+suffering)
-- **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://ilm.pabandi.com/en/figure/abraham) · [Moses](https://ilm.pabandi.com/en/figure/moses) · [Jesus](https://ilm.pabandi.com/en/figure/jesus) · [All 11 Figures](https://ilm.pabandi.com/en/figures)
-- **Deep Passage Reading + Lexicon + Context:** [Ayat al-Kursi (`quran:2:1:255`)](https://ilm.pabandi.com/en/passage/quran/2/1/255) · [Bhagavad Gita 2:47 (`gita:bhagavad-gita:2:47`)](https://ilm.pabandi.com/en/passage/gita/bhagavad-gita/2/47) · [Dhammapada 1:5 (`dhammapada:dhammapada:1:5`)](https://ilm.pabandi.com/en/passage/dhammapada/dhammapada/1/5) · [Tao Te Ching Ch. 1 (`tao:tao-te-ching:1:1`)](https://ilm.pabandi.com/en/passage/tao/tao-te-ching/1/1)
-- **Guided Multi-Tradition Walks:** [Explore 5 Curated World-Tradition Journeys](https://ilm.pabandi.com/en/journeys)
+- **Cross-Examine 9 Traditions:** [Ask all 9 traditions about *"forgiveness of enemies"*](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://yadailm.org/en/ask?q=grief%20and%20suffering)
+- **Weigh a Statement Against 9 Traditions:** [Weigh claims or questions (`/weigh`)](https://yadailm.org/en/weigh)
+- **Live 9-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://yadailm.org/og/ask?q=grief+and+suffering)
+- **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://yadailm.org/en/figure/abraham) · [Moses](https://yadailm.org/en/figure/moses) · [Jesus](https://yadailm.org/en/figure/jesus) · [All 11 Figures](https://yadailm.org/en/figures)
+- **Deep Passage Reading + Lexicon + Context:** [Ayat al-Kursi (`quran:2:1:255`)](https://yadailm.org/en/passage/quran/2/1/255) · [Bhagavad Gita 2:47 (`gita:bhagavad-gita:2:47`)](https://yadailm.org/en/passage/gita/bhagavad-gita/2/47) · [Dhammapada 1:5 (`dhammapada:dhammapada:1:5`)](https://yadailm.org/en/passage/dhammapada/dhammapada/1/5) · [Tao Te Ching Ch. 1 (`tao:tao-te-ching:1:1`)](https://yadailm.org/en/passage/tao/tao-te-ching/1/1)
+- **Guided Multi-Tradition Walks:** [Explore 5 Curated World-Tradition Journeys](https://yadailm.org/en/journeys)
 
 ---
 
@@ -256,9 +256,9 @@ npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 
 ## Support & Licensing
 
-- **Keep Ilm Free & Ad-Free:** Ilm has no ads, no accounts, and no investors. Support server hosting via [ilm.pabandi.com/en/support](https://ilm.pabandi.com/en/support) or GitHub Sponsors (`jweezy119`).
+- **Keep Ilm Free & Ad-Free:** Ilm has no ads, no accounts, and no investors. Support server hosting via [yadailm.org/en/support](https://yadailm.org/en/support) or GitHub Sponsors (`jweezy119`).
 - **License:** Source code is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE)**. Underlying scripture texts and translations retain their original respective licenses (Public Domain, Creative Commons, Sefaria, etc.).
-- **Commercial / Institutional Licensing & Developer API:** Organizations wishing to embed Ilm's comparison engine or API in closed-source products, subscribe to a Developer API key, or sponsor custom classroom/syllabus hosting can visit [ilm.pabandi.com/en/pricing](https://ilm.pabandi.com/en/pricing) or [ilm.pabandi.com/en/contact](https://ilm.pabandi.com/en/contact).
+- **Commercial / Institutional Licensing & Developer API:** Organizations wishing to embed Ilm's comparison engine or API in closed-source products, subscribe to a Developer API key, or sponsor custom classroom/syllabus hosting can visit [yadailm.org/en/pricing](https://yadailm.org/en/pricing) or [yadailm.org/en/contact](https://yadailm.org/en/contact).
 
 ### Acknowledgments
 Scripture texts and reference dictionaries come from [api.quran.com](https://api.quran.com), [thiagobodruk/bible](https://github.com/thiagobodruk/bible), [Sefaria](https://www.sefaria.org), public-domain translations of the Bhagavad Gita, Dhammapada, and Tao Te Ching, and [Wiktionary](https://en.wiktionary.org). Non-autoregressive System-1 decision models are powered by [Laya (`@receptron/laya`)](https://github.com/receptron/laya) and [TypeSafe](https://typesafe.ai).

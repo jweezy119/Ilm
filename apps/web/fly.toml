@@ -13,11 +13,9 @@ primary_region = "iad"
 
   [build.args]
     NEXT_INTERNAL_API_URL = "http://ilm-api.internal:4000"
-    # ilm.pabandi.com is not in public DNS yet and its Fly certificate is
-    # unverified, so every absolute URL (canonical, hreflang, sitemap, JSON-LD,
-    # share text, OG cards) would point at a dead host. Use the working
-    # deployment until the domain resolves, then change this one value back.
-    NEXT_PUBLIC_SITE_URL = "https://ilm-web.fly.dev"
+    # The one origin every absolute URL is built from: canonical, hreflang,
+    # sitemap, JSON-LD, share text, OG cards. Changing the domain is this value.
+    NEXT_PUBLIC_SITE_URL = "https://yadailm.org"
     NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
     NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/2NScP9nS"
     # Donation rails. Public values (links and receive addresses), not secrets.
@@ -35,7 +33,7 @@ primary_region = "iad"
   NEXT_INTERNAL_API_URL = "http://ilm-api.internal:4000"
   # These are inlined into the bundle at build time, but next.config.js also
   # reads them when `next start` loads it, so they must exist at runtime too.
-  NEXT_PUBLIC_SITE_URL = "https://ilm-web.fly.dev"
+  NEXT_PUBLIC_SITE_URL = "https://yadailm.org"
   NEXT_PUBLIC_CONTACT_EMAIL = "jay@pabandi.com"
   NEXT_PUBLIC_SUPPORT_URL = "https://square.link/u/2NScP9nS"
   NEXT_PUBLIC_DONATION_FIAT = '{"USD":"https://square.link/u/2NScP9nS"}'

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { fetchSearchForMeta } from '@/lib/server-api';
 import { getTextChipClass, getTextLabel, percent } from '@/lib/utils';
+import { getSiteOrigin } from '@/lib/site';
 import { EmbedFrame } from '../EmbedFrame';
 
 export async function generateMetadata({
@@ -57,7 +58,7 @@ export default async function EmbedSearchPage({
               <li key={hit.passage.passageKey} className="rounded-xl border border-line bg-panel/40 p-3">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <a
-                    href={`https://ilm.pabandi.com/en/passage/${path}`}
+                    href={`${getSiteOrigin()}/en/passage/${path}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-medium text-accent hover:underline"

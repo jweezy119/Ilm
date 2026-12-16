@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { getSiteHost } from '@/lib/site';
 
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
@@ -32,7 +33,7 @@ export default function Image() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20, color: '#78716c' }}>
           <span>Quran · Torah · Talmud · Testaments · Enoch</span>
-          <span>ilm.pabandi.com</span>
+          <span>{getSiteHost()}</span>
         </div>
       </div>
     ),

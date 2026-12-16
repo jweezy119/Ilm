@@ -252,7 +252,7 @@ export async function handleMcpPayload(
  */
 export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
   const origin = baseUrl.replace(/\/$/, '');
-  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/$/, '');
+  const siteOrigin = (process.env.PUBLIC_SITE_URL || 'https://yadailm.org').replace(/\/$/, '');
   return {
     name: 'ilm-mcp',
     version: MCP_SERVER_VERSION,

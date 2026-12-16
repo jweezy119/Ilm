@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { getSiteOrigin } from '@/lib/site';
 
-const ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || 'https://ilm.pabandi.com').replace(/\/+$/, '');
+const ORIGIN = getSiteOrigin();
 
 export default function robots(): MetadataRoute.Robots {
   return {

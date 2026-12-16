@@ -8,15 +8,15 @@ import {
   serializeJsonLd,
 } from './json-ld';
 
-const ORIGIN = 'https://ilm.pabandi.com';
+const ORIGIN = 'https://yadailm.org';
 
 describe('JSON-LD builders', () => {
   it('builds WebSite + SearchAction pointing to localized /ask', () => {
     const ld = buildWebsiteJsonLd(ORIGIN, 'ar');
     expect(ld['@type']).toBe('WebSite');
-    expect(ld.url).toBe('https://ilm.pabandi.com/ar');
+    expect(ld.url).toBe('https://yadailm.org/ar');
     expect(ld.potentialAction.target.urlTemplate).toBe(
-      'https://ilm.pabandi.com/ar/ask?q={search_term_string}'
+      'https://yadailm.org/ar/ask?q={search_term_string}'
     );
   });
 
@@ -45,7 +45,7 @@ describe('JSON-LD builders', () => {
     const [work, crumbs] = buildPassageJsonLd(ORIGIN, 'en', passage);
     expect(work['@type']).toBe('CreativeWork');
     expect(work.identifier).toBe('quran:2:1:255');
-    expect(work.url).toBe('https://ilm.pabandi.com/en/passage/quran/2/1/255');
+    expect(work.url).toBe('https://yadailm.org/en/passage/quran/2/1/255');
     // Composition only, as an ISO 8601 interval; the manuscript claim is not
     // the date of the work.
     expect(work.temporalCoverage).toBe('0610/0632');
@@ -90,7 +90,7 @@ describe('JSON-LD builders', () => {
     const [person, crumbs] = buildFigureJsonLd(ORIGIN, 'en', figure);
     expect(person['@type']).toBe('Person');
     expect(person.alternateName).toEqual(['إبراهيم', 'אַבְרָהָם']);
-    expect(crumbs.itemListElement[2]?.item).toBe('https://ilm.pabandi.com/en/figure/abraham');
+    expect(crumbs.itemListElement[2]?.item).toBe('https://yadailm.org/en/figure/abraham');
   });
 
   it('builds CollectionPage + BreadcrumbList and escapes closing script tags', () => {

@@ -132,7 +132,7 @@ function composition({ text, original, originalLang, reference, passageKey, corp
 
         <div id="foot" class="foot">
           <span>Primary source · no commentary</span>
-          <span class="url">ilm.pabandi.com</span>
+          <span class="url">yadailm.org</span>
         </div>
       </div>
 

@@ -12,7 +12,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 **Body:**
 > I built Ilm (علم, "knowledge") to search, weigh, compare, and trace themes across 47,669 passages from 9 sacred traditions — the Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching — without generating a single sentence of AI commentary.
 >
-> Live app: https://ilm.pabandi.com
+> Live app: https://yadailm.org
 > Source (AGPL-3.0): https://github.com/jweezy119/Ilm
 >
 > A few technical choices that were fun to build:
@@ -23,10 +23,10 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > - **Frugal by design:** Runs on a 1 GB Fly.io API + Postgres with LRU/HTTP caching, a circuit-breaker-protected Laya sidecar option, and full deterministic fallbacks with zero API keys.
 >
 > Example live links to try:
-> - Cross-examine all 9 traditions on "forgiveness of enemies": https://ilm.pabandi.com/en/ask?q=forgiveness%20of%20enemies
-> - Weigh a claim across traditions: https://ilm.pabandi.com/en/weigh
-> - Shared figures across scripts (Abraham, Moses, Jesus, Mary, Noah…): https://ilm.pabandi.com/en/figures
-> - Ayat al-Kursi with lexicon & cross-references: https://ilm.pabandi.com/en/passage/quran/2/1/255
+> - Cross-examine all 9 traditions on "forgiveness of enemies": https://yadailm.org/en/ask?q=forgiveness%20of%20enemies
+> - Weigh a claim across traditions: https://yadailm.org/en/weigh
+> - Shared figures across scripts (Abraham, Moses, Jesus, Mary, Noah…): https://yadailm.org/en/figures
+> - Ayat al-Kursi with lexicon & cross-references: https://yadailm.org/en/passage/quran/2/1/255
 >
 > Would love feedback on the search ranking, lexicon coverage, and architecture!
 
@@ -48,7 +48,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > - **MCP Server v2.2 & Citation Auditor** (`/en/developers`, `/en/verify`): 12 tools so AI agents and readers can verify citations and audit entire drafts instead of hallucinating verses
 > - **100% open-source (AGPL-3.0)** and runs locally without any paid API keys using ONNX / Laya.
 >
-> Live: https://ilm.pabandi.com | Code: https://github.com/jweezy119/Ilm
+> Live: https://yadailm.org | Code: https://github.com/jweezy119/Ilm
 
 ### r/AcademicBiblical / Comparative Religion Communities (Check subreddit rules first!)
 **Title:**
@@ -57,7 +57,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 **Body:**
 > Sharing a free, ad-free, open-source tool I built for side-by-side primary-source reading across nine corpora (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching). It deliberately generates zero commentary — every connection is a scored primary-source link with explicit provenance, and tapping words in Hebrew/Aramaic/Arabic/Greek/English opens published dictionary entries (BDB, Jastrow, Klein, Wiktionary, plus Semitic root cognates).
 >
-> Example — tracking surface forms of Abraham across scripts: https://ilm.pabandi.com/en/figure/abraham
+> Example — tracking surface forms of Abraham across scripts: https://yadailm.org/en/figure/abraham
 >
 > Feedback from scholars and students on missing corpora, verse-mapping edge cases, or lexicon sources is very welcome.
 
@@ -79,7 +79,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 ### Script C — "Words That Meant Something Different in 1611"
 - **0–5s (Hook):** Open a KJV verse containing *"suffer"* or *"charity"* or *"quick"*. *"When the 1611 Bible says 'suffer the little children', it didn't mean pain."*
 - **5–35s (Demo):** Tap the word directly in Ilm's passage view to pop open the published classical/KJV sense right beside the modern dictionary entry.
-- **35–45s (CTA):** *"Free to use at ilm.pabandi.com — support link in bio if you want to help keep the servers running."*
+- **35–45s (CTA):** *"Free to use at yadailm.org — support link in bio if you want to help keep the servers running."*
 
 ---
 

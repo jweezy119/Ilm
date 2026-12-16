@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { fetchPassageForMeta } from '@/lib/server-api';
 import { getTextChipClass, getTextLabel } from '@/lib/utils';
+import { getSiteOrigin } from '@/lib/site';
 import { EmbedFrame } from '../../EmbedFrame';
 
 export async function generateMetadata({
@@ -36,7 +37,7 @@ export default async function EmbedPassagePage({ params }: { params: Promise<{ k
       <header className="flex items-center justify-between gap-2">
         <span className={getTextChipClass(passage.textId)}>{getTextLabel(passage.textId)}</span>
         <a
-          href={`https://ilm.pabandi.com/en/passage/${path}`}
+          href={`${getSiteOrigin()}/en/passage/${path}`}
           target="_blank"
           rel="noopener noreferrer"
           className="text-[11px] text-fg-faint hover:text-accent"
