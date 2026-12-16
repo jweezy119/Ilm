@@ -402,7 +402,26 @@ type ChapterData = Awaited<ReturnType<typeof import('@/lib/api').api.readBook>>;
  * A tiny cache of adjacent chapters, populated only while the browser is idle.
  * It holds one screen of reading at a time, never a search answer.
  */
+const CHAPTER_CACHE_MAX = 12;
 const chapterCache = new Map<string, ChapterData>();
+/** LRU-ish: reading a chapter refreshes it, and the cap stops a long session growing. */
+function cachedChapter(key: string): ChapterData | undefined {
+  const value = chapterCache.get(key);
+  if (value !== undefined) {
+    chapterCache.delete(key);
+    chapterCache.set(key, value);
+  }
+  return value;
+}
+function rememberChapter(key: string, value: ChapterData): void {
+  chapterCache.delete(key);
+  chapterCache.set(key, value);
+  while (chapterCache.size > CHAPTER_CACHE_MAX) {
+    const oldest = chapterCache.keys().next().value;
+    if (oldest === undefined) break;
+    chapterCache.delete(oldest);
+  }
+}
 const chapterKey = (textId: TextId, bookId: string, chapter: number, translation?: string) =>
   `${textId}:${bookId}:${chapter}:${translation ?? ''}`;
 
@@ -466,6 +485,13 @@ function ReadingPane({
     [data]
   );
 
+  // One lookup per verse instead of a scan of every segment per verse, which
+  // made rendering a chapter quadratic and repeated it on every playback tick.
+  const segmentIndexByKey = useMemo(
+    () => new Map(chapterSegments.map((segment, i) => [segment.passageKey, i])),
+    [chapterSegments]
+  );
+
   const chapterNavUrls = useCallback(() => {
     if (!data || typeof window === 'undefined') return { nextUrl: null, prevUrl: null };
     const searchParams = new URLSearchParams(window.location.search);
@@ -525,7 +551,7 @@ function ReadingPane({
   useEffect(() => {
     let cancelled = false;
     const key = chapterKey(textId, bookId, chapter, translation);
-    const cached = chapterCache.get(key);
+    const cached = cachedChapter(key);
     setData(cached ?? null);
     setVisibleVerses(20);
     setError(null);
@@ -534,7 +560,7 @@ function ReadingPane({
     void import('@/lib/api')
       .then(({ api }) => api.readBook(textId, bookId, { chapter, translation }))
       .then((result) => {
-        chapterCache.set(key, result);
+        rememberChapter(key, result);
         if (!cancelled) {
           setData(result);
           track('read_open');
@@ -559,7 +585,7 @@ function ReadingPane({
     return runWhenIdle(() => {
       void import('@/lib/api')
         .then(({ api }) => api.readBook(textId, bookId, { chapter: chapter + 1, translation }))
-        .then((result) => chapterCache.set(key, result))
+        .then((result) => rememberChapter(key, result))
         .catch(() => undefined);
     });
   }, [data, textId, bookId, chapter, translation]);
@@ -749,7 +775,7 @@ function ReadingPane({
         {data.verses.slice(0, visibleVerses).map((verse) => {
           // The original reads in its own script's direction, not its corpus's.
           const direction = getLanguageDirection(verse.language);
-          const segIndex = chapterSegments.findIndex((s) => s.passageKey === verse.passageKey);
+          const segIndex = segmentIndexByKey.get(verse.passageKey) ?? -1;
           const isCurrentVerse = isThisChapterLoaded && segIndex !== -1 && segIndex === activePlayerIndex;
           return (
             <div

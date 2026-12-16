@@ -44,7 +44,7 @@ describe('cross-lingual widening', () => {
     // "wisdom", so without this it scores zero and is discarded — silently deleting
     // exactly the results this exists to produce, while looking like the feature had
     // found nothing.
-    expect(search).toContain('termCoverage(c.passage, terms, indexResult.provenance?.get(');
+    expect(search).toContain('termCoverage(view, terms, indexResult.provenance?.get(');
     const coverage = search.slice(search.indexOf('function termCoverage'));
     expect(coverage.slice(0, 1200)).toContain('if (widenedVia) return 1;');
   });

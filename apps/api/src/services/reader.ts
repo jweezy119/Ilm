@@ -136,48 +136,57 @@ export async function getBookReading(
   });
   if (!book) return null;
 
-  const translations = await getReaderTranslations(textId);
+  const chapter = clampChapter(options.chapter ?? 1, book.chapterCount);
+
+  /*
+   * One wave, not six.
+   *
+   * The translation list, the chapter, its verse counts and the neighbouring
+   * books all depend on nothing but the book row above, yet each was awaited in
+   * turn, so opening one chapter was six round trips deep. They are issued
+   * together here; only the verse shaping below needs more than one of them.
+   *
+   * The chapter goes through the existing loader, not a bespoke query:
+   * `getPassagesByChapter` already assembles a passage the way the whole app
+   * expects — primary English text, the other translations, the source language,
+   * scored themes — so a second implementation would be a second definition of
+   * what a passage is, and the two would drift the first time a field was added.
+   *
+   * It is looked up by bookId, not by name. For four of the five corpora the two
+   * happen to be the same string, so the distinction only shows up on the Quran
+   * — where a surah's name is "Al-Fatihah" and its slug is "1" — and there it
+   * silently returned an empty chapter, which looks exactly like a book with no
+   * English translation. Keying on bookId works for all five.
+   *
+   * Chapter counts are memoised: the list is a `groupBy` over every passage in
+   * the book, and for the Quran it aggregates 6,236 rows to say how many verses
+   * Al-Baqarah has. A wrong count is a wrong verse number, so the window is long
+   * enough to serve a reading session and short enough that a re-ingest shows up
+   * without a redeploy.
+   */
+  const [translations, passages, chapters, sibling, onward] = await Promise.all([
+    getReaderTranslations(textId),
+    getPassagesByChapter(textId, book.bookId, chapter),
+    chapterSummaries(textId, book.bookId),
+    // Neighbours by corpus order. `order` is per text and contiguous, so this is
+    // the only way to know whether the Psalms follow Samuel.
+    prisma.book.findFirst({
+      where: { textId, order: { lt: book.order } },
+      orderBy: { order: 'desc' },
+      select: { bookId: true, name: true },
+    }),
+    prisma.book.findFirst({
+      where: { textId, order: { gt: book.order } },
+      orderBy: { order: 'asc' },
+      select: { bookId: true, name: true },
+    }),
+  ]);
   if (translations.length === 0) return null;
 
   const requested = options.translationId
     ? translations.find((t) => t.id === options.translationId)
     : undefined;
   const chosen = requested ?? translations[0];
-
-  const chapter = clampChapter(options.chapter ?? 1, book.chapterCount);
-
-  /*
-   * Through the existing loader, not a bespoke query.
-   *
-   * `getPassagesByChapter` already assembles a passage the way the whole app
-   * expects — primary English text, the other translations, the source language,
-   * scored themes — so a second implementation would be a second definition of
-   * what a passage is, and the two would drift the first time a field was added.
-   */
-  /*
-   * Looked up by bookId, not by name.
-   *
-   * For four of the five corpora the two happen to be the same string, so the
-   * distinction only shows up on the Quran — where a surah's name is "Al-Fatihah"
-   * and its slug is "1" — and there it silently returned an empty chapter, which
-   * looks exactly like a book with no English translation. Keying on bookId works
-   * for all five and cannot go stale when a name is corrected.
-   */
-  const passages = await getPassagesByChapter(textId, book.bookId, chapter);
-
-  /*
-   * Chapter counts, memoised.
-   *
-   * This is a `groupBy` over every passage in the book, on every chapter request,
-   * to produce a navigation list that cannot change while anyone is reading. For
-   * the Quran it aggregates 6,236 rows to say how many verses Al-Baqarah has,
-   * every single time someone opens a different verse of it.
-   *
-   * A wrong count here is a wrong verse number, so it is not cached for long: the
-   * key includes the book, and the window is long enough to serve a reading
-   * session and short enough that a re-ingest shows up without a redeploy.
-   */
-  const chapters = await chapterSummaries(textId, book.bookId);
 
   /*
    * The chosen translation, per verse, falling back to the primary.
@@ -202,20 +211,6 @@ export async function getBookReading(
       translationName: useAlternative ? alternative!.translator : (passage.primaryTranslationName ?? chosen.translator ?? chosen.name),
       themes: passage.themes.map((t) => t.theme),
     };
-  });
-
-  // Neighbours by corpus order. `order` is per text and contiguous, so this is the
-  // only way to know whether the Psalms follow Samuel, and it is what a reader
-  // means by "the book after this one".
-  const sibling = await prisma.book.findFirst({
-    where: { textId, order: { lt: book.order } },
-    orderBy: { order: 'desc' },
-    select: { bookId: true, name: true },
-  });
-  const onward = await prisma.book.findFirst({
-    where: { textId, order: { gt: book.order } },
-    orderBy: { order: 'asc' },
-    select: { bookId: true, name: true },
   });
 
   return {

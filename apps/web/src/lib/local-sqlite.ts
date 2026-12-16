@@ -61,6 +61,8 @@ export interface LocalIndexDeps {
 }
 
 let activeWorker: WorkerLike | null = null;
+/** Shared in-flight initialisation, so concurrent searches cannot spawn two workers. */
+let workerInit: Promise<WorkerLike | null> | null = null;
 let nextRequestId = 1;
 let state: LocalIndexState = {
   enabled: false,
@@ -72,6 +74,7 @@ let state: LocalIndexState = {
 export function resetLocalIndexForTests(): void {
   activeWorker?.terminate();
   activeWorker = null;
+  workerInit = null;
   nextRequestId = 1;
   state = {
     enabled: false,
@@ -103,6 +106,7 @@ export function setLocalIndexOptIn(enabled: boolean): void {
       window.localStorage.removeItem(LOCAL_INDEX_OPT_IN_KEY);
       activeWorker?.terminate();
       activeWorker = null;
+      workerInit = null;
       state = { enabled: false, ready: false, unavailableReason: null, persistedRequested: false };
     }
   } catch {
@@ -177,6 +181,20 @@ async function ensureWorkerReady(deps: LocalIndexDeps = {}): Promise<WorkerLike 
 
   if (activeWorker && state.ready) return activeWorker;
 
+  /*
+   * Two searches can ask at once. Without this, the second sees `activeWorker`
+   * set but `state.ready` still false, spawns another worker, downloads and
+   * parses the compact canon again, and overwrites the first one, which is then
+   * leaked. They share the in-flight initialisation instead.
+   */
+  if (workerInit) return workerInit;
+  workerInit = initialiseWorker(deps).finally(() => {
+    workerInit = null;
+  });
+  return workerInit;
+}
+
+async function initialiseWorker(deps: LocalIndexDeps): Promise<WorkerLike | null> {
   const storage =
     deps.storage ??
     (typeof navigator !== 'undefined' ? (navigator.storage as LocalIndexDeps['storage']) : undefined);

@@ -11,7 +11,7 @@ import { searchIndex, getIndexedPassage, getIndexedThemes, initializeOramaIndex,
 import { getPassagesByKeys, prisma } from './passage';
 import { xlingualTermsForTheme } from './xlingual';
 import type { WidenedTerm, WidenedLabel } from './xlingual';
-import { classifySearchIntent, localIntent, expandQueryTheme, rerankForQuery, blendSearchScore, themeSearchTerms, significantTerms, type QueryExpansion, type ScoreSource } from './typesafe';
+import { classifySearchIntent, localIntent, expandQueryTheme, rerankForQuery, blendSearchScore, themeSearchTerms, significantTerms, type QueryExpansion, type ScoreSource, type PassageViewInput } from './typesafe';
 import { matchesAnyReading } from '../lib/script-normalize';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { searchCache } from '../lib/corpus-cache';
@@ -221,21 +221,27 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     }
   }
 
-  const passages = await getPassagesByKeys(indexResult.hits.map((h) => h.document.passageKey));
-  const byKey = new Map(passages.map((p) => [p.passageKey, p]));
-
   // Full-text order is the starting point. Jev then re-ranks it when available.
   const terms = queryTerms(query.query);
 
+  /*
+   * Ranked from the retrieval document, not from hydrated passages.
+   *
+   * `searchIndex` already returns the translation, the original text, the
+   * language, the themes and the density for every hit, which is everything the
+   * coverage and scoring below read. Hydrating all hundred examined hits from
+   * the database first meant loading embeddings, alternative translations and
+   * theme joins for the ninety that were never returned.
+   */
   const candidates = indexResult.hits
-    .map((hit) => ({ hit, passage: byKey.get(hit.document.passageKey) }))
-    .filter((c): c is { hit: typeof c.hit; passage: Passage } => Boolean(c.passage))
-    .map((c) => {
-      const lexicalCoverage = termCoverage(c.passage, terms, indexResult.provenance?.get(c.passage.passageKey));
-      const coverage = c.hit.document.matchedIn === 'semantic' ? Math.max(lexicalCoverage, 0.55) : lexicalCoverage;
+    .map((hit) => {
+      const view = viewOf(hit.document);
+      const lexicalCoverage = termCoverage(view, terms, indexResult.provenance?.get(view.passageKey));
+      const coverage = hit.document.matchedIn === 'semantic' ? Math.max(lexicalCoverage, 0.55) : lexicalCoverage;
       return {
-        ...c,
-        textScore: scoreCandidate(normalizeBm25(c.hit.score), c.hit.document.density, coverage),
+        hit,
+        view,
+        textScore: scoreCandidate(normalizeBm25(hit.score), hit.document.density, coverage),
       };
     })
     /*
@@ -265,16 +271,32 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
   const windowSize = Math.min(query.limit + query.offset + EXAMINATION_SLACK, MAX_HYDRATE);
   const total = candidates.length >= windowSize && indexResult.count > candidates.length ? indexResult.count : candidates.length;
 
-  // Last, because it re-scores the candidates and so is the step most
-  // improved by the search having gone quickly to get them.
-  const reranked = query.semantic === false || !judgeLeft() ? null : await rerankForQuery(query.query, candidates.map((c) => c.passage));
+  /*
+   * The study-signal boosts only need the candidate keys, and the re-ranked
+   * order below is a permutation of them, so this query runs alongside the
+   * judge call rather than after it. It used to be awaited once the re-rank
+   * returned, which put a database round trip on the critical path for a map
+   * that does not depend on the answer.
+   */
+  const signalBoostsPromise = getSignalBoosts(
+    query.query,
+    candidates.map((c) => c.view.passageKey)
+  );
 
-  const ordered = reranked
+  const reranked = query.semantic === false || !judgeLeft() ? null : await rerankForQuery(query.query, candidates.map((c) => c.view));
+
+  /*
+   * One Map lookup per comparison.
+   *
+   * `reranked.order.indexOf(key)` inside the comparator made this quadratic in
+   * the candidate count: the order is a linear scan, and a sort calls the
+   * comparator O(n log n) times.
+   */
+  const rerankRank = reranked ? new Map(reranked.order.map((key, i) => [key, i])) : null;
+  const ordered = rerankRank
     ? [...candidates].sort((a, b) => {
-        const keyA = a.passage.passageKey;
-        const keyB = b.passage.passageKey;
-        const rankA = reranked.order.indexOf(keyA);
-        const rankB = reranked.order.indexOf(keyB);
+        const rankA = rerankRank.get(a.view.passageKey) ?? -1;
+        const rankB = rerankRank.get(b.view.passageKey) ?? -1;
         // Anything Jev did not see keeps its full-text position, after the rest.
         if (rankA === -1 || rankB === -1) return rankA === -1 ? 1 : -1;
         return rankA - rankB;
@@ -286,16 +308,26 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
 
   // Fetch bounded, anonymized aggregate study-signal boosts for these candidates.
   // Never overrides an `unaddressed` verdict and never saturates scores to 1.00.
-  const signalBoosts = await getSignalBoosts(
-    query.query,
-    ordered.map((c) => c.passage.passageKey)
-  );
+  const signalBoosts = await signalBoostsPromise;
 
-  const results: SearchResult[] = ordered.map(({ passage, textScore }) => {
+  /*
+   * Hydrate the page, not the ranking window.
+   *
+   * Ranking above is done from the retrieval documents, so the only rows that
+   * need their full shape are the ones the reader will actually see.
+   */
+  const page = ordered.slice(query.offset, query.offset + query.limit);
+  const pagePassages = await getPassagesByKeys(page.map((c) => c.hit.document.passageKey));
+  const pageByKey = new Map(pagePassages.map((p) => [p.passageKey, p]));
+
+  const results: SearchResult[] = [];
+  for (const { hit, textScore } of page) {
+    const passage = pageByKey.get(hit.document.passageKey);
+    if (!passage) continue;
     const semanticScore = reranked?.relevance[passage.passageKey];
     const baseScore = semanticScore === undefined ? textScore : blendSearchScore(semanticScore, textScore);
     const boost = signalBoosts.get(passage.passageKey) ?? 0;
-    return {
+    results.push({
       passage,
       score: applyBrainBoost(baseScore, boost, verdict),
       matchedFields: matchedFields(passage, query.query),
@@ -307,8 +339,8 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
       ...(indexResult.provenance?.get(passage.passageKey)
         ? { widenedVia: indexResult.provenance.get(passage.passageKey) }
         : {}),
-    };
-  });
+    });
+  }
 
   // Persist neural reranking judgments asynchronously into Central Brain memory.
   if (reranked && (rerankSource === 'jev' || rerankSource === 'laya' || rerankSource === 'local')) {
@@ -316,16 +348,16 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
       query: query.query,
       verdict,
       source: rerankSource,
-      passages: ordered.slice(0, 20).map(({ passage }) => ({
-        passageKey: passage.passageKey,
-        textId: passage.textId,
-        score: reranked.relevance[passage.passageKey] ?? 0,
+      passages: ordered.slice(0, 20).map(({ hit }) => ({
+        passageKey: hit.document.passageKey,
+        textId: hit.document.textId,
+        score: reranked.relevance[hit.document.passageKey] ?? 0,
       })),
     });
   }
 
   return {
-    results: results.slice(query.offset, query.offset + query.limit),
+    results,
     total,
     query,
     tookMs: Date.now() - startedAt,
@@ -366,6 +398,26 @@ function queryTerms(query: string): string[] {
 }
 
 /**
+ * The judge-facing view of a retrieval document, without a database round trip.
+ *
+ * Every field here is one `searchIndex` already returned, which is what lets
+ * ranking stay on documents and hydration happen only for the returned page.
+ */
+function viewOf(doc: PassageDoc): PassageViewInput {
+  return {
+    passageKey: doc.passageKey,
+    textId: doc.textId,
+    book: doc.book,
+    chapter: doc.chapter,
+    verse: doc.verse,
+    originalText: doc.originalText,
+    translation: doc.translation,
+    themes: doc.themes.map((theme) => ({ theme })),
+    language: doc.language,
+  };
+}
+
+/**
  * How much of the query a passage actually contains.
  *
  * The original text counts, not just the translation, and that is the whole
@@ -379,7 +431,7 @@ function queryTerms(query: string): string[] {
  * match a vocalised corpus is compared the same way rather than against a spelling
  * it can never contain.
  */
-function termCoverage(passage: Passage, terms: string[], widenedVia?: WidenedLabel | null): number {
+function termCoverage(passage: Pick<Passage, 'translation' | 'originalText'>, terms: string[], widenedVia?: WidenedLabel | null): number {
   /*
    * A passage found through a widened term counts as covered.
    *

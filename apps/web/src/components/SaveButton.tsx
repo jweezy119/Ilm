@@ -29,9 +29,11 @@ export function SaveButton({
   optimistic?: boolean;
 }) {
   const t = useTranslations('library');
-  const keys = useLibraryStore((s) => s.keys);
+  // Selected per field: subscribing to the whole `keys` array re-rendered every
+  // save button on the page whenever one passage was saved.
+  const saved = useLibraryStore((s) => s.keys.includes(passageKey));
   const loaded = useLibraryStore((s) => s.loaded);
-  const saving = useLibraryStore((s) => s.saving);
+  const busy = useLibraryStore((s) => s.saving === passageKey);
   const load = useLibraryStore((s) => s.load);
   const toggle = useLibraryStore((s) => s.toggle);
   const [pending, setPending] = useState(false);
@@ -39,9 +41,6 @@ export function SaveButton({
   useEffect(() => {
     if (!loaded) void load();
   }, [loaded, load]);
-
-  const saved = keys.includes(passageKey);
-  const busy = saving === passageKey;
 
   const onClick = async (event: React.MouseEvent) => {
     event.preventDefault();

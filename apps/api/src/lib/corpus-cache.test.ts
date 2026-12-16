@@ -59,6 +59,17 @@ describe('LruCache', () => {
     expect(c.stats.size).toBeLessThanOrEqual(3);
   });
 
+  it('evicts by bytes as well as count, so one large entry cannot blow the memory cap', () => {
+    // The count cap alone is not a memory bound: a 286-verse chapter is one
+    // entry and can be hundreds of kilobytes.
+    const c = new LruCache<string>({ ttlMs: 10_000, max: 100, maxBytes: 10, weigh: (v) => v.length });
+    c.set('small', '1234'); // 4 bytes
+    c.set('big', '12345678'); // 8 bytes, total 12 > 10
+    expect(c.get('small')).toBeUndefined();
+    expect(c.get('big')).toBe('12345678');
+    expect(c.stats.bytes).toBe(8);
+  });
+
   it('counts hits and misses, so an operator can see whether it is working', () => {
     const c = new LruCache<string>({ ttlMs: 10_000, max: 10 });
     c.set('a', 'one');

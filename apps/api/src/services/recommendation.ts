@@ -14,7 +14,9 @@ import {
   scoreCandidates,
   scoreAffinity,
   localAffinity,
+  localTextFeatures,
   embeddingSimilarity,
+  embeddingNorm,
   sharedThemes,
   sharedTerms,
   properNouns,
@@ -156,10 +158,14 @@ export async function rankCandidates(
 
   // Stage 1: local ranking, no AI. Embeddings help when they exist; themes and
   // terms always do.
+  // The source is fixed across the loop, so its tokenised features and embedding
+  // norm are computed once instead of once per candidate.
+  const sourceFeatures = localTextFeatures(source);
+  const sourceNorm = embeddingNorm(source);
   const locally = candidates
     .map((candidate) => ({
       candidate,
-      local: 0.7 * localAffinity(source, candidate) + 0.3 * embeddingSimilarity(source, candidate),
+      local: 0.7 * localAffinity(source, candidate, sourceFeatures) + 0.3 * embeddingSimilarity(source, candidate, sourceNorm),
     }))
     .filter((c) => c.local > 0)
     .sort((a, b) => b.local - a.local);
@@ -243,32 +249,47 @@ async function retrieveCandidateKeys(
 
   const seedThemes = source.themes.slice(0, 4).map((t) => t.theme);
 
-  if (seedThemes.length > 0) {
-    // Cap per corpus so one large text cannot monopolise the shortlist.
-    const perText = Math.ceil(CANDIDATES_PER_TEXT / allowedTexts.length);
+  // Cap per corpus so one large text cannot monopolise the shortlist.
+  const perText = Math.ceil(CANDIDATES_PER_TEXT / allowedTexts.length);
 
-    for (const textId of allowedTexts) {
-      const rows = await prisma.passageTheme.findMany({
-        where: { themeId: { in: seedThemes }, passage: { textId, passageKey: { not: source.passageKey } } },
-        select: { passage: { select: { passageKey: true } } },
-        orderBy: { score: 'desc' },
-        take: perText,
-      });
-      for (const row of rows) keys.add(row.passage.passageKey);
-    }
-  }
-
-  // Lexical neighbours, for passages whose themes are too sparse to match on.
+  /*
+   * One wave, not one query per corpus.
+   *
+   * The per-corpus theme lookups and the lexical search have no dependency on
+   * each other, yet they were awaited in series: up to five round trips and then
+   * a sixth. The merge below keeps the same insertion order, so the candidate set
+   * is unchanged.
+   */
   const term = [...source.themes.map((t) => t.theme), ...sharedTermSample(source.translation)].slice(0, 3).join(' ');
-  if (term) {
-    const byTerm = await searchIndex({
-      term,
-      textIds: allowedTexts,
-      limit: CANDIDATES_PER_TEXT,
-      properties: ['translation', 'themes'],
-    });
-    for (const hit of byTerm.hits) keys.add(hit.document.passageKey);
+
+  const [themeLists, byTerm] = await Promise.all([
+    seedThemes.length > 0
+      ? Promise.all(
+          allowedTexts.map((textId) =>
+            prisma.passageTheme.findMany({
+              where: { themeId: { in: seedThemes }, passage: { textId, passageKey: { not: source.passageKey } } },
+              select: { passage: { select: { passageKey: true } } },
+              orderBy: { score: 'desc' },
+              take: perText,
+            })
+          )
+        )
+      : Promise.resolve([]),
+    // Lexical neighbours, for passages whose themes are too sparse to match on.
+    term
+      ? searchIndex({
+          term,
+          textIds: allowedTexts,
+          limit: CANDIDATES_PER_TEXT,
+          properties: ['translation', 'themes'],
+        })
+      : Promise.resolve(null),
+  ]);
+
+  for (const rows of themeLists) {
+    for (const row of rows) keys.add(row.passage.passageKey);
   }
+  for (const hit of byTerm?.hits ?? []) keys.add(hit.document.passageKey);
 
   keys.delete(source.passageKey);
 
@@ -453,7 +474,23 @@ export async function getThematicJourney(
 
   const rows = await prisma.passageTheme.findMany({
     where: { themeId: theme, passage: { textId: { in: targetTexts } } },
-    include: { passage: true },
+    // Only the fields the step reads. `include: { passage: true }` pulled the
+    // embeddings vector and every other column for limit * 4 rows.
+    select: {
+      score: true,
+      passage: {
+        select: {
+          id: true,
+          passageKey: true,
+          textId: true,
+          bookSlug: true,
+          chapterNum: true,
+          verseNum: true,
+          primaryTranslation: true,
+          verseOrder: true,
+        },
+      },
+    },
     orderBy: { score: 'desc' },
     take: limit * 4,
   });

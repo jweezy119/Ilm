@@ -118,11 +118,32 @@ const AFFINITY_QUESTION: Record<AffinityDimension, (a: Passage, b: Passage) => E
   }),
 };
 
-export function passageView(p: Passage) {
+/**
+ * The fields a judge view needs.
+ *
+ * A full `Passage` satisfies this, and so does the lighter document the search
+ * index already returns: ranking should not have to hydrate a hundred rows from
+ * the database just to hand the judge their text.
+ */
+export interface PassageViewInput {
+  passageKey: string;
+  textId: TextId;
+  book: string;
+  chapter: number;
+  verse: number;
+  originalText: string;
+  translation: string;
+  themes: Array<{ theme: string }>;
+  /** Full passages carry the language here; index documents carry it directly. */
+  metadata?: { language: string };
+  language?: string;
+}
+
+export function passageView(p: PassageViewInput) {
   return {
     text: p.textId,
     reference: `${p.book} ${p.chapter}:${p.verse}`,
-    originalLanguage: p.metadata.language,
+    originalLanguage: p.metadata?.language ?? p.language ?? 'english',
     original: p.originalText,
     translation: p.translation,
     themes: p.themes.map((t) => t.theme),
@@ -175,27 +196,52 @@ export function sharedThemes(a: Passage, b: Passage): string[] {
   return b.themes.map((t) => t.theme).filter((t) => ta.has(t));
 }
 
+/** The derived text features of one passage, so they can be reused across pairs. */
+export interface LocalTextFeatures {
+  themes: Set<string>;
+  terms: Set<string>;
+  nouns: Set<string>;
+}
+
+/** Tokenise once; a source passage is compared against many candidates. */
+export function localTextFeatures(p: Passage): LocalTextFeatures {
+  return {
+    themes: new Set(p.themes.map((t) => t.theme)),
+    terms: significantTerms(p.translation),
+    nouns: properNouns(p.translation),
+  };
+}
+
 /** Coarse local estimate, used to rank candidates before spending Jev calls. */
-export function localAffinity(a: Passage, b: Passage): number {
-  const themes = jaccard(new Set(a.themes.map((t) => t.theme)), new Set(b.themes.map((t) => t.theme)));
-  const terms = jaccard(significantTerms(a.translation), significantTerms(b.translation));
-  const names = jaccard(properNouns(a.translation), properNouns(b.translation));
+export function localAffinity(a: Passage, b: Passage, aFeatures: LocalTextFeatures = localTextFeatures(a)): number {
+  const bFeatures = localTextFeatures(b);
+  const themes = jaccard(aFeatures.themes, bFeatures.themes);
+  const terms = jaccard(aFeatures.terms, bFeatures.terms);
+  const names = jaccard(aFeatures.nouns, bFeatures.nouns);
   const sameText = a.textId === b.textId ? 0.1 : 0;
   return Math.min(1, 0.55 * themes + 0.3 * terms + 0.15 * names + sameText);
 }
 
+/** Squared norm of a passage's embedding, so a shared source is measured once. */
+export function embeddingNorm(p: Passage): number {
+  const e = p.embeddings;
+  if (!e?.length) return 0;
+  let norm = 0;
+  for (let i = 0; i < e.length; i += 1) norm += e[i] * e[i];
+  return norm;
+}
+
 /** 0-1 similarity between two passages from vector embeddings, when present. */
-export function embeddingSimilarity(a: Passage, b: Passage): number {
+export function embeddingSimilarity(a: Passage, b: Passage, aNorm?: number): number {
   const ea = a.embeddings;
   const eb = b.embeddings;
   if (!ea?.length || !eb?.length || ea.length !== eb.length) return 0;
 
   let dot = 0;
-  let na = 0;
   let nb = 0;
+  const na = aNorm ?? embeddingNorm(a);
   for (let i = 0; i < ea.length; i += 1) {
     dot += ea[i] * eb[i];
-    na += ea[i] * ea[i];
     nb += eb[i] * eb[i];
   }
   if (na === 0 || nb === 0) return 0;
@@ -295,6 +341,9 @@ export async function scoreCandidates(
 
   const result = await askJev(state, questions);
 
+  // The source is the same for every candidate, so its features are computed once.
+  const sourceFeatures = localTextFeatures(source);
+
   return candidates.map((candidate, i) => {
     if (result) {
       const scores = { composite: 0 } as AffinityScores;
@@ -315,7 +364,7 @@ export async function scoreCandidates(
 
     return {
       candidate,
-      scores: localAffinityScores(source, candidate, weights),
+      scores: localAffinityScores(source, candidate, weights, sourceFeatures),
       source: 'derived' as const,
       confidence: 0,
     };
@@ -330,11 +379,13 @@ function composite(scores: Omit<AffinityScores, 'composite'>, weights: Record<Af
 export function localAffinityScores(
   a: Passage,
   b: Passage,
-  weights: Record<AffinityDimension, number>
+  weights: Record<AffinityDimension, number>,
+  aFeatures: LocalTextFeatures = localTextFeatures(a)
 ): AffinityScores {
-  const themeJaccard = jaccard(new Set(a.themes.map((t) => t.theme)), new Set(b.themes.map((t) => t.theme)));
-  const termJaccard = jaccard(significantTerms(a.translation), significantTerms(b.translation));
-  const nameJaccard = jaccard(properNouns(a.translation), properNouns(b.translation));
+  const bFeatures = localTextFeatures(b);
+  const themeJaccard = jaccard(aFeatures.themes, bFeatures.themes);
+  const termJaccard = jaccard(aFeatures.terms, bFeatures.terms);
+  const nameJaccard = jaccard(aFeatures.nouns, bFeatures.nouns);
   const cognates = cognateOverlap(a, b);
 
   const sameText = a.textId === b.textId;
@@ -1207,7 +1258,7 @@ export interface RerankedSearch {
  *
  * Returns null when Jev is unavailable, so callers keep their full-text order.
  */
-export async function rerankForQuery(query: string, candidates: Passage[]): Promise<RerankedSearch | null> {
+export async function rerankForQuery(query: string, candidates: PassageViewInput[]): Promise<RerankedSearch | null> {
   if (candidates.length === 0) return null;
 
   const shortlist = candidates.slice(0, RERANK_LIMIT);

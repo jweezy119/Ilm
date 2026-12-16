@@ -249,21 +249,39 @@ interface LibraryState {
   has: (passageKey: string) => boolean;
 }
 
+/**
+ * One library load per page.
+ *
+ * Every SaveButton mounts at once and sees `loaded === false`, so without this
+ * they each fired their own `/api/library/keys` request: a search page with
+ * forty result cards made forty identical calls. The promise is module-level
+ * rather than store state because it is an implementation detail of loading,
+ * not something the UI reads.
+ */
+let libraryLoad: Promise<void> | null = null;
+
 export const useLibraryStore = create<LibraryState>()((set, get) => ({
   keys: [],
   loaded: false,
   saving: null,
 
   load: async () => {
+    if (get().loaded) return;
+    if (libraryLoad) return libraryLoad;
     // A failed load is not an error state: the reader can still use the app, and
     // a save button that shows "unavailable" is worse than one that quietly
     // re-tries. `loaded` stays true so the UI does not spin forever.
-    try {
-      const { keys } = await api.libraryKeys();
-      set({ keys, loaded: true });
-    } catch {
-      set({ loaded: true });
-    }
+    libraryLoad = (async () => {
+      try {
+        const { keys } = await api.libraryKeys();
+        set({ keys, loaded: true });
+      } catch {
+        set({ loaded: true });
+      } finally {
+        libraryLoad = null;
+      }
+    })();
+    return libraryLoad;
   },
 
   toggle: async (passageKey) => {

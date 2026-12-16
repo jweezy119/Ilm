@@ -46,7 +46,7 @@ describe('mobile performance', () => {
 
   it('prefetches the next chapter only when idle', () => {
     expect(reader).toContain('runWhenIdle(');
-    expect(reader).toContain('chapterCache.set(key, result)');
+    expect(reader).toContain('rememberChapter(key, result)');
     expect(read('src/lib/idle.ts')).toContain('requestIdleCallback');
   });
 

@@ -35,7 +35,6 @@ function LibraryView() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useLibraryStore((s) => s.load);
-  const keys = useLibraryStore((s) => s.keys);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -55,10 +54,9 @@ function LibraryView() {
     void Promise.all([load(), fetchAll()]);
   }, [load, fetchAll]);
 
-  useEffect(() => {
-    if (entries) void fetchAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keys.length]);
+  // There used to be a second effect refetching whenever `keys.length` changed.
+  // It fired on mount (right after the effect above) and again after every
+  // removal, even though `remove` already updates `entries` locally.
 
   const remove = async (passageKey: string) => {
     await useLibraryStore.getState().toggle(passageKey);

@@ -115,10 +115,10 @@ function passageHref(key: string): string {
 
 function EvidenceRow({ item }: { item: WeighEvidence }) {
   const t = useTranslations('weigh');
-  const { toggle, has } = useComparisonStore();
+  const toggle = useComparisonStore((s) => s.toggle);
+  const inTray = useComparisonStore((s) => s.passageKeys.includes(item.passageKey));
   const [copied, setCopied] = useState(false);
   const [picking, setPicking] = useState(false);
-  const inTray = has(item.passageKey);
 
   const copyQuote = async () => {
     try {

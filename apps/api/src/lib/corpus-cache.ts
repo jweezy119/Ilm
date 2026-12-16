@@ -34,20 +34,43 @@
 interface Entry<T> {
   value: T;
   at: number;
+  /** Approximate cost of this entry, in whatever unit `weigh` reports. */
+  size: number;
 }
 
-export interface CorpusCacheOptions {
+export interface CorpusCacheOptions<T = unknown> {
   ttlMs: number;
+  /** Hard cap on entry count. */
   max: number;
+  /**
+   * Optional cap on the sum of `weigh` across entries.
+   *
+   * The count cap alone is not a memory bound: one chapter of 286 verses is a
+   * single entry and can be hundreds of kilobytes, so fifteen hundred of them
+   * are not fifteen hundred verses. When this is set, the least-recently-used
+   * entries are dropped until both caps hold.
+   */
+  maxBytes?: number;
+  /**
+   * Approximate cost of one entry. Defaults to 1, i.e. count-only sizing.
+   *
+   * Method syntax on purpose: it is bivariant, so a cache of concrete values is
+   * still assignable where a cache of `unknown` is expected.
+   */
+  weigh?(value: T): number;
 }
 
 /** Least-recently-used, so the books people are actually reading stay resident. */
 export class LruCache<T> {
   private readonly store = new Map<string, Entry<T>>();
+  private readonly options: CorpusCacheOptions<T>;
+  private bytes = 0;
   private hits = 0;
   private misses = 0;
 
-  constructor(private readonly options: CorpusCacheOptions) {}
+  constructor(options: CorpusCacheOptions<T>) {
+    this.options = options;
+  }
 
   get(key: string): T | undefined {
     const hit = this.store.get(key);
@@ -57,6 +80,7 @@ export class LruCache<T> {
     }
     if (Date.now() - hit.at > this.options.ttlMs) {
       this.store.delete(key);
+      this.bytes -= hit.size;
       this.misses += 1;
       return undefined;
     }
@@ -68,22 +92,35 @@ export class LruCache<T> {
   }
 
   set(key: string, value: T): void {
-    this.store.set(key, { value, at: Date.now() });
-    while (this.store.size > this.options.max) {
+    const previous = this.store.get(key);
+    if (previous) {
+      this.store.delete(key);
+      this.bytes -= previous.size;
+    }
+    const size = this.options.weigh ? this.options.weigh(value) : 1;
+    this.store.set(key, { value, at: Date.now(), size });
+    this.bytes += size;
+
+    const overBytes = () => this.options.maxBytes !== undefined && this.bytes > this.options.maxBytes;
+    while (this.store.size > this.options.max || overBytes()) {
       const oldest = this.store.keys().next();
       if (oldest.done) break;
+      const evicted = this.store.get(oldest.value);
       this.store.delete(oldest.value);
+      this.bytes -= evicted?.size ?? 0;
     }
   }
 
   clear(): void {
     this.store.clear();
+    this.bytes = 0;
   }
 
   get stats() {
     const total = this.hits + this.misses;
     return {
       size: this.store.size,
+      bytes: this.bytes,
       hits: this.hits,
       misses: this.misses,
       hitRate: total === 0 ? 0 : Math.round((100 * this.hits) / total),
@@ -95,16 +132,35 @@ const TEN_MINUTES = 10 * 60_000;
 const ONE_HOUR = 60 * 60_000;
 
 /**
+ * Approximate bytes, from the JSON length in UTF-16 code units.
+ *
+ * It is an estimate, not a measurement: the point is to stop one long chapter
+ * from counting the same as one short verse. It is only paid on a miss, when the
+ * database round trip that produced the value already dominates the cost.
+ */
+function approximateBytes(value: unknown): number {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Sized by what the corpus actually holds.
  *
  * A chapter of 286 verses is the largest thing cached, so the ceiling is counted
- * in bytes rather than entries: 64 MB holds a few thousand of the longest
+ * in bytes as well as entries: 64 MB holds a few thousand of the longest
  * chapters and costs nothing on an instance with room to spare, whereas an entry
- * cap would either waste memory on short verses or evict chapters.
+ * cap alone would either waste memory on short verses or evict chapters. Both
+ * caps hold at once, so the entry count still bounds the per-entry overhead and
+ * the Map bookkeeping.
  */
 export const corpusCache = new LruCache<unknown>({
   ttlMs: Number(process.env.CORPUS_CACHE_TTL_MS ?? TEN_MINUTES),
   max: 1500,
+  maxBytes: Number(process.env.CORPUS_CACHE_MAX_BYTES ?? 64 * 1024 * 1024),
+  weigh: approximateBytes,
 });
 
 /** Books and translation lists change only with a re-ingest, so they last longer. */

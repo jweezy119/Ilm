@@ -13,7 +13,7 @@ import type { CrossRef, Passage, TextId } from '@ilm/shared';
 import { LruCache } from '../lib/corpus-cache';
 import { isPackStorageEnabled } from '../lib/pack-store';
 import { detectCrossReferences } from './typesafe';
-import { addCrossReference, getPassagesByKeys, hasStoredCrossReferences, prisma } from './passage';
+import { addCrossReference, getPassagesByKeys, prisma } from './passage';
 import { NotFoundError } from '../lib/errors';
 
 /** Neighbours considered per source passage. */
@@ -53,26 +53,36 @@ const crossReferenceCache = new LruCache<CrossRef[]>({
 });
 
 export async function getCrossReferencesForPassage(passageId: string, options: { refresh?: boolean } = {}): Promise<CrossReferenceResult> {
-  const source = await prisma.passage.findUnique({ where: { id: passageId }, select: { id: true, passageKey: true } });
-  if (!source) throw new NotFoundError(`Passage not found: ${passageId}`);
-
   /*
-   * Stored references, cached.
+   * Cache first, before the passage row.
    *
-   * This runs on every passage-page open, and once a passage has been seen its
-   * references are read back from the database rather than recomputed — so they
-   * are exactly as stable as the verse text, which is already cached, and were
-   * being looked up anyway.
-   *
-   * `refresh: 1` deliberately bypasses this: that is the reader asking for them
-   * to be detected again, and answering from memory would ignore the request.
+   * This runs on every passage-page open, and a hit needs neither the row nor any
+   * query. The row is read below only when something has to be computed or stored.
    */
   if (!options.refresh) {
     const cachedRefs = crossReferenceCache.get(passageId);
     if (cachedRefs) return { references: cachedRefs, computed: false };
+  }
 
-    if (await hasStoredCrossReferences(passageId)) {
-      const references = await readStored(passageId);
+  const source = await prisma.passage.findUnique({ where: { id: passageId }, select: { id: true, passageKey: true } });
+  if (!source) throw new NotFoundError(`Passage not found: ${passageId}`);
+
+  if (!options.refresh) {
+    /*
+     * Stored references, cached.
+     *
+     * Once a passage has been seen its references are read back from the database
+     * rather than recomputed — so they are exactly as stable as the verse text,
+     * which is already cached.
+     *
+     * One read rather than a count followed by a read: an empty list is the same
+     * answer as "nothing stored", and the caller does not care which it was.
+     *
+     * `refresh: 1` deliberately bypasses this: that is the reader asking for them
+     * to be detected again, and answering from memory would ignore the request.
+     */
+    const references = await readStored(passageId);
+    if (references.length > 0) {
       crossReferenceCache.set(passageId, references);
       return { references, computed: false };
     }

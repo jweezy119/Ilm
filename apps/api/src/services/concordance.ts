@@ -57,33 +57,41 @@ export async function getWordConcordance(
   // Postgres 'simple' tsvector does not segment unspaced Classical Chinese clauses,
   // so single-character or compound CJK lookups query the Chinese corpus directly.
   if (CJK_CHAR.test(word)) {
-    const matches = await prisma.passage.findMany({
-      where: {
-        language: 'chinese',
-        originalText: { contains: word },
-      },
-      orderBy: { verseOrder: 'asc' },
-      select: {
-        passageKey: true,
-        textId: true,
-        bookSlug: true,
-        chapterNum: true,
-        verseNum: true,
-        originalText: true,
-        primaryTranslation: true,
-      },
-    });
-    if (matches.length === 0) {
+    /*
+     * Counted in the database, sampled with a limit.
+     *
+     * A common character like 道 appears in hundreds of passages, and this used
+     * to load every one of them with its full original text and translation just
+     * to compute a count and show six. The counts are a grouped aggregate and
+     * the samples are one bounded read.
+     */
+    const where = { language: 'chinese', originalText: { contains: word } };
+    const [groups, matches] = await Promise.all([
+      prisma.passage.groupBy({ by: ['textId'], where, _count: { _all: true } }),
+      prisma.passage.findMany({
+        where,
+        orderBy: { verseOrder: 'asc' },
+        take: clampedLimit,
+        select: {
+          passageKey: true,
+          textId: true,
+          bookSlug: true,
+          chapterNum: true,
+          verseNum: true,
+          originalText: true,
+          primaryTranslation: true,
+        },
+      }),
+    ]);
+
+    const totalOccurrences = groups.reduce((sum, group) => sum + group._count._all, 0);
+    if (totalOccurrences === 0) {
       return { word, totalOccurrences: 0, countsByCorpus: [], samples: [] };
     }
-    const byCorpus = new Map<string, number>();
-    for (const row of matches) {
-      byCorpus.set(row.textId, (byCorpus.get(row.textId) ?? 0) + 1);
-    }
-    const countsByCorpus = [...byCorpus.entries()]
-      .map(([textId, count]) => ({ textId, count }))
+    const countsByCorpus = groups
+      .map((group) => ({ textId: group.textId, count: group._count._all }))
       .sort((a, b) => b.count - a.count);
-    const samples: ConcordanceSample[] = matches.slice(0, clampedLimit).map((row) => ({
+    const samples: ConcordanceSample[] = matches.map((row) => ({
       passageKey: row.passageKey,
       textId: row.textId as TextId,
       reference: `${row.bookSlug} ${row.chapterNum}:${row.verseNum}`,
@@ -92,7 +100,7 @@ export async function getWordConcordance(
     }));
     return {
       word,
-      totalOccurrences: matches.length,
+      totalOccurrences,
       countsByCorpus,
       samples,
     };

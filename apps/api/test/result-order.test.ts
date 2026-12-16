@@ -42,7 +42,9 @@ describe('search result ordering', () => {
      * rendered next to a list it did not sort.
      */
     expect(source).toContain('blendSearchScore(semanticScore, textScore)');
-    // The order is the model's, taken from its order array.
-    expect(source).toMatch(/reranked\.order\.indexOf\(keyA\)/);
+    // The order is the model's, taken from its order array. The rank is built
+    // once into a Map; scanning the array inside the comparator was quadratic.
+    expect(source).toMatch(/new Map\(reranked\.order\.map\(\(key, i\) => \[key, i\]\)\)/);
+    expect(source).toMatch(/rerankRank\.get\(a\.view\.passageKey\)/);
   });
 });

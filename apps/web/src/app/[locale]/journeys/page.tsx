@@ -220,10 +220,7 @@ function Journeys() {
       setLaunchingSlug(starter.slug);
       setError(null);
       try {
-        const created = await createJourney(uniqueName(starter.title), starter.blurb);
-        for (const k of starter.passageKeys) {
-          await api.addJourneyNode(created.id, k);
-        }
+        const created = await createJourney(uniqueName(starter.title), starter.blurb, starter.passageKeys);
         router.push(`/journeys/${encodeURIComponent(created.id)}?mode=walk`);
       } catch (caught) {
         setError(caught instanceof ApiError ? caught.message : 'Could not start that journey.');

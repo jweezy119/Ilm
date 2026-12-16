@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { TextId } from '@ilm/shared';
 
 export interface SpeechSegment {
@@ -16,7 +16,7 @@ export interface PlayQueueOptions {
   startIndex?: number;
 }
 
-interface PodcastContextType {
+interface PodcastQueueContextType {
   queueId: string | null;
   title: string;
   segments: SpeechSegment[];
@@ -26,9 +26,6 @@ interface PodcastContextType {
   playToken: number;
   /** Incremented when an external page button wants to toggle play/pause on the loaded queue. */
   togglePlaySignal: number;
-  /** Current verse index & playing flag reported back by the unified media player. */
-  activeIndex: number;
-  isPlaying: boolean;
   playQueue: (segments: SpeechSegment[], textId: TextId, options?: PlayQueueOptions | number) => void;
   togglePlayback: () => void;
   reportPlaybackState: (activeIndex: number, isPlaying: boolean) => void;
@@ -47,7 +44,24 @@ interface PodcastContextType {
   setNavigationUrls: (next: string | null, prev: string | null) => void;
 }
 
-const PodcastContext = createContext<PodcastContextType | null>(null);
+/**
+ * The fast-changing half, kept in its own context.
+ *
+ * `reportPlaybackState` fires on every verse advance. While it shared a context
+ * with the queue, every consumer re-rendered on each tick — including the search
+ * page and the AI sidebar, which only read `segments`. Two contexts mean a
+ * component re-renders for the state it actually reads.
+ */
+interface PodcastPlaybackState {
+  /** Current verse index & playing flag reported back by the unified media player. */
+  activeIndex: number;
+  isPlaying: boolean;
+}
+
+interface PodcastContextType extends PodcastQueueContextType, PodcastPlaybackState {}
+
+const PodcastQueueContext = createContext<PodcastQueueContextType | null>(null);
+const PodcastPlaybackContext = createContext<PodcastPlaybackState | null>(null);
 
 export function PodcastProvider({ children }: { children: React.ReactNode }) {
   const [queueId, setQueueId] = useState<string | null>(null);
@@ -145,35 +159,83 @@ export function PodcastProvider({ children }: { children: React.ReactNode }) {
     setPrevChapterUrl(prev);
   }, []);
 
+  /*
+   * Memoised so the queue's identity changes only when the queue changes.
+   * Without this the object is rebuilt on every render, and a context consumer
+   * re-renders whenever the provider does, memo or not.
+   */
+  const queueValue = useMemo<PodcastQueueContextType>(
+    () => ({
+      queueId,
+      title,
+      segments,
+      textId,
+      startIndex,
+      playToken,
+      togglePlaySignal,
+      playQueue,
+      togglePlayback,
+      reportPlaybackState,
+      syncChapter,
+      clearQueue,
+      nextChapterUrl,
+      prevChapterUrl,
+      setNavigationUrls,
+    }),
+    [
+      queueId,
+      title,
+      segments,
+      textId,
+      startIndex,
+      playToken,
+      togglePlaySignal,
+      playQueue,
+      togglePlayback,
+      reportPlaybackState,
+      syncChapter,
+      clearQueue,
+      nextChapterUrl,
+      prevChapterUrl,
+      setNavigationUrls,
+    ]
+  );
+
+  const playbackValue = useMemo<PodcastPlaybackState>(
+    () => ({ activeIndex, isPlaying }),
+    [activeIndex, isPlaying]
+  );
+
   return (
-    <PodcastContext.Provider
-      value={{
-        queueId,
-        title,
-        segments,
-        textId,
-        startIndex,
-        playToken,
-        togglePlaySignal,
-        activeIndex,
-        isPlaying,
-        playQueue,
-        togglePlayback,
-        reportPlaybackState,
-        syncChapter,
-        clearQueue,
-        nextChapterUrl,
-        prevChapterUrl,
-        setNavigationUrls,
-      }}
-    >
-      {children}
-    </PodcastContext.Provider>
+    <PodcastQueueContext.Provider value={queueValue}>
+      <PodcastPlaybackContext.Provider value={playbackValue}>
+        {children}
+      </PodcastPlaybackContext.Provider>
+    </PodcastQueueContext.Provider>
   );
 }
 
-export function usePodcast() {
-  const ctx = useContext(PodcastContext);
+function useQueueContext(): PodcastQueueContextType {
+  const ctx = useContext(PodcastQueueContext);
   if (!ctx) throw new Error('usePodcast must be used within PodcastProvider');
   return ctx;
+}
+
+/** The queue and its controls, without subscribing to playback progress. */
+export function usePodcastQueue(): PodcastQueueContextType {
+  return useQueueContext();
+}
+
+/** Just the current verse index and playing flag. */
+export function usePodcastPlayback(): PodcastPlaybackState {
+  const ctx = useContext(PodcastPlaybackContext);
+  if (!ctx) throw new Error('usePodcast must be used within PodcastProvider');
+  return ctx;
+}
+
+/** Everything, for components that genuinely read both halves. */
+export function usePodcast(): PodcastContextType {
+  const queue = useQueueContext();
+  const playback = usePodcastPlayback();
+  return { ...queue, ...playback };
 }

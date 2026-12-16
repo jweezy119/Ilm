@@ -27,7 +27,7 @@ import { SearchResultSkeleton } from '@/components/Skeletons';
 const PassageCard = dynamic(() => import('@/components/PassageCard').then((m) => m.PassageCard), { ssr: false });
 const VerdictPanel = dynamic(() => import('@/components/VerdictPanel').then((m) => m.VerdictPanel), { ssr: false });
 import { useComparisonStore, useSearchStore } from '@/store';
-import { usePodcast } from '@/components/PodcastContext';
+import { usePodcastQueue } from '@/components/PodcastContext';
 import { fetchCoverage } from '@/lib/coverage';
 import { useSlowConnection } from '@/lib/useSlowConnection';
 import { useInView } from '@/lib/useInView';
@@ -176,7 +176,7 @@ function SearchInner() {
     };
   }, []);
   const { passageKeys, toggle, has } = useComparisonStore();
-  const { segments: podcastSegments } = usePodcast();
+  const { segments: podcastSegments } = usePodcastQueue();
 
   /*
    * Searches can be started from four places: submit, the ?q= deep link, the text

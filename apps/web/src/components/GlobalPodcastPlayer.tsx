@@ -1,6 +1,6 @@
 'use client';
 
-import { usePodcast } from './PodcastContext';
+import { usePodcastQueue } from './PodcastContext';
 import { PodcastPlayer } from './PodcastPlayer';
 import { useRouter } from 'next/navigation';
 import { useComparisonStore } from '@/store';
@@ -20,7 +20,7 @@ export function GlobalPodcastPlayer() {
     prevChapterUrl,
     reportPlaybackState,
     clearQueue,
-  } = usePodcast();
+  } = usePodcastQueue();
   const router = useRouter();
   // The tray occupies the bottom edge when a comparison is being assembled.
   // Raise the player instead of covering the bar that owns the primary action.

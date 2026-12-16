@@ -66,30 +66,55 @@ export async function getFigure(slug: string, limit = SAMPLE): Promise<FigureDet
   const figure = await prisma.figure.findUnique({ where: { slug } });
   if (!figure) return null;
 
-  const mentions = await prisma.figureMention.findMany({
-    where: { figureId: figure.id },
-    select: {
-      form: true,
-      stance: true,
-      passage: {
-        select: {
-          passageKey: true,
-          textId: true,
-          bookSlug: true,
-          chapterNum: true,
-          verseNum: true,
-          primaryTranslation: true,
-        },
-      },
-    },
-  });
+  /*
+   * Counts in SQL, not by loading every mention.
+   *
+   * A figure like Jesus has around a thousand mentions, and the page shows four
+   * per corpus. Selecting them all, each with its full translation, just to read
+   * `list.length` was most of the payload for none of the answer.
+   */
+  const counts = await prisma.$queryRaw<Array<{ text_id: string; mentions: number; forms: string[] | null }>>`
+    SELECT p.text_id, count(*)::int AS mentions, array_agg(DISTINCT m.form) AS forms
+    FROM figure_mentions m
+    JOIN passages p ON p.id = m.passage_id
+    WHERE m.figure_id = ${figure.id}
+    GROUP BY p.text_id
+  `;
+  const countByText = new Map(counts.map((row) => [row.text_id as TextId, row]));
 
-  const byCorpus = new Map<TextId, typeof mentions>();
-  for (const m of mentions) {
-    const key = m.passage.textId as TextId;
-    const list = byCorpus.get(key) ?? [];
-    list.push(m);
-    byCorpus.set(key, list);
+  /*
+   * One query for the samples, windowed per corpus: the first `limit` mentions of
+   * each corpus in reading order. A global LIMIT would let the largest corpus fill
+   * every column.
+   */
+  const samples = await prisma.$queryRaw<
+    Array<{
+      text_id: string;
+      passage_key: string;
+      book_slug: string;
+      chapter_num: number;
+      verse_num: number;
+      primary_translation: string;
+      stance: string;
+    }>
+  >`
+    SELECT text_id, passage_key, book_slug, chapter_num, verse_num, primary_translation, stance
+    FROM (
+      SELECT p.text_id, p.passage_key, p.book_slug, p.chapter_num, p.verse_num,
+             p.primary_translation, m.stance,
+             row_number() OVER (PARTITION BY p.text_id ORDER BY p.verse_order) AS rn
+      FROM figure_mentions m
+      JOIN passages p ON p.id = m.passage_id
+      WHERE m.figure_id = ${figure.id}
+    ) ranked
+    WHERE rn <= ${limit}
+  `;
+  const samplesByText = new Map<TextId, typeof samples>();
+  for (const row of samples) {
+    const textId = row.text_id as TextId;
+    const list = samplesByText.get(textId) ?? [];
+    list.push(row);
+    samplesByText.set(textId, list);
   }
 
   // Corpus order is the reading order of the product: scripture, then traditions
@@ -98,24 +123,25 @@ export async function getFigure(slug: string, limit = SAMPLE): Promise<FigureDet
   const corpora: FigureCorpus[] = [];
 
   for (const textId of order) {
-    const list = byCorpus.get(textId);
-    if (!list || list.length === 0) continue;
+    const count = countByText.get(textId);
+    if (!count || count.mentions === 0) continue;
     const meta = TEXT_METADATA[textId];
+    const list = samplesByText.get(textId) ?? [];
 
     corpora.push({
       textId,
       name: meta.name,
       direction: meta.direction,
       unit: unitFor(textId),
-      mentions: list.length,
-      forms: [...new Set(list.map((m) => m.form))],
-      stance: list[0].stance,
-      sample: list.slice(0, limit).map((m) => ({
-        passageKey: m.passage.passageKey,
-        book: m.passage.bookSlug,
-        chapter: m.passage.chapterNum,
-        verse: m.passage.verseNum,
-        text: m.passage.primaryTranslation,
+      mentions: count.mentions,
+      forms: (count.forms ?? []).filter(Boolean),
+      stance: list[0]?.stance ?? 'attesting',
+      sample: list.map((m) => ({
+        passageKey: m.passage_key,
+        book: m.book_slug,
+        chapter: m.chapter_num,
+        verse: m.verse_num,
+        text: m.primary_translation,
       })),
     });
   }
@@ -139,7 +165,7 @@ export async function getFigure(slug: string, limit = SAMPLE): Promise<FigureDet
     basis: figure.basis as FigureDetail['basis'],
     corpora,
     absent,
-    totalMentions: mentions.length,
+    totalMentions: counts.reduce((sum, row) => sum + row.mentions, 0),
   };
 }
 

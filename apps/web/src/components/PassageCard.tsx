@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { Link } from '@/i18n/navigation';
 import { SaveButton } from '@/components/SaveButton';
 import { CopyQuoteButton } from '@/components/CopyQuoteButton';
@@ -15,7 +16,7 @@ import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { sendQuerySignal } from '@/lib/signals';
 import { prefetchPassageByKey } from '@/lib/api';
 
-export function PassageCard({
+export const PassageCard = memo(function PassageCard({
   passage,
   matchedIn,
   score,
@@ -173,7 +174,7 @@ export function PassageCard({
       </div>
     </article>
   );
-}
+});
 
 export function SearchResultCard({
   result,

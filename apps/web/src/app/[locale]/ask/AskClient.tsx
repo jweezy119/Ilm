@@ -164,10 +164,9 @@ function AskInner() {
     setLaunchingJourney(true);
     try {
       const title = `Ask: ${result.query}`.slice(0, 76);
-      const created = await createJourney(title, `Cross-examined across ${keys.length} traditions.`);
-      for (const k of keys) {
-        await api.addJourneyNode(created.id, k);
-      }
+      // One batch call, not one request per passage: the store's create already
+      // sends the initial keys through the batch endpoint.
+      const created = await createJourney(title, `Cross-examined across ${keys.length} traditions.`, keys);
       router.push(`/journeys/${encodeURIComponent(created.id)}?mode=walk`);
     } catch {
       setError('Could not create a Journey from these results.');

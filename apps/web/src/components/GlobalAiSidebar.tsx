@@ -8,7 +8,7 @@ import type { CrossExaminationResponse, TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { useComparisonStore } from '@/store';
 import { ScoreExplainer } from '@/components/ScoreExplainer';
-import { usePodcast } from '@/components/PodcastContext';
+import { usePodcastQueue } from '@/components/PodcastContext';
 import { pickTopCrossExamineKeys } from '@/lib/share-export';
 
 const TEXT_COLORS: Record<TextId, string> = {
@@ -59,7 +59,7 @@ export function GlobalAiSidebar() {
   const t = useTranslations('crossExamine');
   const tc = useTranslations('common');
   const trayCount = useComparisonStore((s) => s.passageKeys.length);
-  const { segments: podcastSegments } = usePodcast();
+  const { segments: podcastSegments } = usePodcastQueue();
   const launcherRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
