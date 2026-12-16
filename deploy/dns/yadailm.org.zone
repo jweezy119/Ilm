@@ -1,0 +1,17 @@
+; yadailm.org - DNS records for the Ilm web app on Fly.io
+;
+; Import: Cloudflare dashboard -> yadailm.org -> DNS -> Records
+;         -> Import and Export -> Import DNS records -> choose this file.
+;
+; Remove any existing A/AAAA/CNAME records for @ or www first, or the
+; import will sit beside them and the origin becomes ambiguous.
+;
+; Keep these DNS-only (grey cloud) until Fly has issued the certificate.
+; The orange-cloud proxy hides the origin and is not needed in front of
+; a Next.js app that already runs on Fly. If you do enable it, the
+; _fly-ownership TXT record below is required for validation.
+
+yadailm.org.                 300 IN A     66.241.125.196
+yadailm.org.                 300 IN AAAA  2a09:8280:1::224:1b31:0
+www.yadailm.org.             300 IN CNAME 585rj0w.ilm-web.fly.dev.
+_fly-ownership.yadailm.org.  300 IN TXT   "app-585rj0w"
