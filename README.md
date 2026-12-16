@@ -247,7 +247,7 @@ npm run laya:serve -w @ilm/api  # standalone Laya System-1 HTTP sidecar
 
 - **Production Deployment (Fly.io):** [DEPLOY.md](./DEPLOY.md)
 - **Free 16 GB Laya Sidecar (Hugging Face Spaces):** [deploy/hf-laya/README.md](./deploy/hf-laya/README.md)
-- **MCP Registry Manifests:** [deploy/mcp-registry/](./deploy/mcp-registry/)
+- **MCP Registry Manifests:** [`server.json`](./server.json) and [`smithery.yaml`](./smithery.yaml)
 - **Local Docker + Free Cloudflare Tunnel:** [deploy/README.md](./deploy/README.md#local-docker--a-free-cloudflare-tunnel)
 - **Streaming Playbook:** [STREAMING.md](./STREAMING.md)
 - **Launch & Distribution Kit (Show HN, Reddit, Shorts):** [LAUNCH.md](./LAUNCH.md)
