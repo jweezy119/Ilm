@@ -80,7 +80,7 @@ that first request.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | `postgresql://user:pass@host:5432/ilm?schema=public` |
+| `DATABASE_URL` | yes | `postgresql://user:***@host:5432/ilm?schema=public`. For Fly Managed Postgres behind pgbouncer, include `pgbouncer=true&connection_limit=3` (append with `&` after `schema=public`); without it Prisma can use prepared statements against transaction-mode pgbouncer and requests can hang. |
 | `PORT` | no | defaults to 4000 |
 | `HOST` | no | defaults to `0.0.0.0` |
 | `LOG_LEVEL` | no | defaults to `info` |
@@ -208,6 +208,14 @@ volumes and Postgres needs org-level permissions.
    need it: `/api/*` is proxied to the API on the same origin. The managed
    cluster's generated user/database are fine; Prisma migrations create the
    schema in whatever database the URL names.
+
+   Managed Postgres sits behind pgbouncer. After attaching, verify the API's
+   `DATABASE_URL` includes `pgbouncer=true&connection_limit=3` (add them with
+   `&` if `schema=public` is already present). If the URL only has
+   `?schema=public`, Prisma may default to prepared statements, which
+   transaction-mode pgbouncer can mishandle; requests can queue or hang while
+   `/health` still answers because it is liveness-only. Update the secret and
+   restart the API machine.
 
 3. **Secrets and settings**:
 
