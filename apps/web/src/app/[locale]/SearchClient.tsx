@@ -107,9 +107,6 @@ function SearchInner() {
   // second bordered promo box competing with the search field.
   const [mode, setMode] = useState<'search' | 'deepRead'>('search');
   const [deepScope, setDeepScope] = useState('eastern-enoch');
-  // The install prompt is deferred past arrival: on first load it used to sit
-  // between the headline and the input.
-  const [showInstall, setShowInstall] = useState(false);
   const [shortcutLabel, setShortcutLabel] = useState<'⌘K' | 'Ctrl+K'>('Ctrl+K');
   const [semantic, setSemantic] = useState(true);
   const [semanticOverridden, setSemanticOverridden] = useState(false);
@@ -370,28 +367,6 @@ function SearchInner() {
     setShortcutLabel(getShortcutLabel());
   }, []);
 
-  /*
-   * Install is offered after the reader has done something, not on arrival.
-   *
-   * The banner used to sit between the headline and the search field on first
-   * load. A dwell timer covers a reader who stops to read, and the first
-   * pointer, key or scroll covers one who is already moving.
-   */
-  useEffect(() => {
-    if (showInstall) return;
-    const reveal = () => setShowInstall(true);
-    const timer = window.setTimeout(reveal, 20_000);
-    window.addEventListener('pointerdown', reveal, { once: true });
-    window.addEventListener('keydown', reveal, { once: true });
-    window.addEventListener('scroll', reveal, { once: true, passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('pointerdown', reveal);
-      window.removeEventListener('keydown', reveal);
-      window.removeEventListener('scroll', reveal);
-    };
-  }, [showInstall]);
-
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     void runSearch(input, activeTexts);
@@ -603,7 +578,7 @@ function SearchInner() {
               <div
                 role="tablist"
                 aria-label={t('modeLabel')}
-                className="mx-auto mb-3 inline-flex rounded-full border border-line bg-panel p-1"
+                className="mx-auto mb-3 flex w-fit rounded-full border border-line bg-panel p-1"
               >
                 <button
                   type="button"
@@ -693,13 +668,6 @@ function SearchInner() {
             >
               {t('howItWorks')}
             </Link>
-
-            {/* Offered only after the reader has done something, never on arrival. */}
-            {showInstall ? (
-              <div className="relative mt-6 w-full text-start">
-                <InstallApp />
-              </div>
-            ) : null}
 
 
             {/*
@@ -1009,6 +977,7 @@ function SearchInner() {
           </div>
         </div>
       ) : null}
+      <InstallApp />
     </Shell>
   );
 }
