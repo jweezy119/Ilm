@@ -405,6 +405,21 @@ export function renderPrometheusMetrics(): string {
   lines.push('# TYPE ilm_process_uptime_seconds gauge');
   lines.push(`ilm_process_uptime_seconds ${Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000))}`);
 
+  // Memory gauges make an OOM or a leak visible before the container is killed.
+  const memory = process.memoryUsage();
+  lines.push('# HELP ilm_process_memory_rss_bytes Resident set size, including native/allocated memory.');
+  lines.push('# TYPE ilm_process_memory_rss_bytes gauge');
+  lines.push(`ilm_process_memory_rss_bytes ${memory.rss}`);
+  lines.push('# HELP ilm_process_memory_heap_used_bytes V8 heap currently in use.');
+  lines.push('# TYPE ilm_process_memory_heap_used_bytes gauge');
+  lines.push(`ilm_process_memory_heap_used_bytes ${memory.heapUsed}`);
+  lines.push('# HELP ilm_process_memory_heap_total_bytes V8 heap size limit.');
+  lines.push('# TYPE ilm_process_memory_heap_total_bytes gauge');
+  lines.push(`ilm_process_memory_heap_total_bytes ${memory.heapTotal}`);
+  lines.push('# HELP ilm_process_memory_external_bytes External memory held by the process.');
+  lines.push('# TYPE ilm_process_memory_external_bytes gauge');
+  lines.push(`ilm_process_memory_external_bytes ${memory.external}`);
+
   lines.push('# HELP ilm_mcp_calls_total MCP tool calls by bucket (read-only vs Savant/deep-read).');
   lines.push('# TYPE ilm_mcp_calls_total counter');
   lines.push(`ilm_mcp_calls_total{kind="read_only"} ${mcpCallState.readOnly}`);

@@ -143,6 +143,24 @@ These are `NEXT_PUBLIC_` values, so they are inlined into the web bundle at
 build time. Set them in the web app's environment before `fly deploy` for the
 web, not after.
 
+### API database watchdog
+
+In production the API runs a `SELECT 1` probe every 30 seconds. After five
+consecutive failures (2.5 minutes), it exits with status 1 so Fly restarts the
+machine with a fresh connection pool. This turns a silent database hang into a
+recoverable restart. `/health` is liveness-only, so without this a hung database
+could keep the process alive and the site down.
+
+Override `DB_WATCHDOG_INTERVAL_MS`, `DB_WATCHDOG_FAILURES`, or
+`DB_WATCHDOG_TIMEOUT_MS`; set `DB_WATCHDOG=0` to disable it for a planned
+outage.
+
+The API VM is 1536 MB (`shared-cpu-6x`). `/metrics` exposes
+`ilm_process_memory_rss_bytes`, `ilm_process_memory_heap_used_bytes`, and
+`ilm_process_memory_external_bytes`; the watchdog handles database hangs, not
+an RSS OOM. If RSS approaches the VM limit, lower request concurrency or find
+the allocation rather than raising the limit indefinitely.
+
 In production the API refuses to reindex without a valid `ADMIN_TOKEN`, so if you
 plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 `npm run index` directly.

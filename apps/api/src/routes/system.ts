@@ -13,7 +13,7 @@ import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, layaHealth 
 import { getSavantClient } from '../services/savant';
 import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
-import { corpusCache, catalogueCache } from '../lib/corpus-cache';
+import { corpusCache, catalogueCache, searchCache } from '../lib/corpus-cache';
 import { getObservabilitySnapshot, renderPrometheusMetrics } from '../services/observability';
 import { recordTraffic, trafficStats } from '../services/traffic';
 import { getBrainStats, recordQuerySignal, recordCoStudyPair } from '../services/brain';
@@ -86,7 +86,7 @@ app.get('/health', async () => {
      * this route is: it is here because an operator will want it and nowhere
      * else would look, and it costs nothing to read.
      */
-    cache: { corpus: corpusCache.stats, catalogue: catalogueCache.stats },
+    cache: { corpus: corpusCache.stats, catalogue: catalogueCache.stats, search: searchCache.stats },
   });
 });
 // ---------------------------------------------------------------- observability

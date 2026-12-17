@@ -23,6 +23,12 @@ primary_region = "iad"
   PUBLIC_SITE_URL = "https://yadailm.org"
   SEARCH_ENGINE = "postgres"
   API_HEAP_MB = "512"
+  # If the database stops answering, exit after N consecutive probes so Fly
+  # restarts the machine with a fresh connection pool. /health alone cannot
+  # catch a hung database because it is liveness-only.
+  DB_WATCHDOG_INTERVAL_MS = "30000"
+  DB_WATCHDOG_FAILURES = "5"
+  DB_WATCHDOG_TIMEOUT_MS = "3000"
   SEFARIA_DELAY_MS = "750"
   # Default budget is 4 GB; this volume is 1 GB. Keep the audio cache well
   # inside it so a busy deployment cannot fill the disk.
@@ -71,5 +77,5 @@ primary_region = "iad"
   initial_size = "1gb"
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "1gb"
+  size = "shared-cpu-6x"
+  memory = "1536mb"

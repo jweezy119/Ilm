@@ -15,6 +15,7 @@
  * open.
  */
 import { PrismaClient } from '@prisma/client';
+import { startDbWatchdog } from './db-watchdog';
 
 const globalForPrisma = globalThis as unknown as { __ilmPrisma?: PrismaClient };
 
@@ -27,5 +28,15 @@ export const prisma =
   new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
+
+if (process.env.NODE_ENV === 'production' && process.env.DB_WATCHDOG !== '0') {
+  startDbWatchdog({
+    check: () => prisma.$queryRaw`SELECT 1`,
+    intervalMs: Number(process.env.DB_WATCHDOG_INTERVAL_MS ?? 30_000),
+    failuresRequired: Number(process.env.DB_WATCHDOG_FAILURES ?? 5),
+    timeoutMs: Number(process.env.DB_WATCHDOG_TIMEOUT_MS ?? 3_000),
+    onExhausted: () => process.exit(1),
+  });
+}
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.__ilmPrisma = prisma;
