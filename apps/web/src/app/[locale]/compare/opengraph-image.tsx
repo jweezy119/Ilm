@@ -18,7 +18,7 @@ export default function Image() {
           padding: 72,
         }}
       >
-        <div style={{ display: 'flex', fontSize: 24, color: '#065f46', letterSpacing: 4, fontWeight: 700 }}>
+        <div style={{ display: 'flex', fontSize: 24, color: '#1a73e8', letterSpacing: 4, fontWeight: 700 }}>
           ILM · SIDE-BY-SIDE COMPARISON
         </div>
 

@@ -18,12 +18,12 @@ describe('Signature Ilm OG branding & font loader (PR 2: R2, R4)', () => {
     vi.restoreAllMocks();
   });
 
-  it('encodes the official Ilm emerald open-book SVG as a Satori-safe base64 data URL (R2)', () => {
+  it('encodes the official Ilm blue open-book SVG as a Satori-safe base64 data URL (R2)', () => {
     expect(ILM_LOGO_DATA_URL.startsWith('data:image/svg+xml;base64,')).toBe(true);
     const decoded = Buffer.from(ILM_LOGO_DATA_URL.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8');
-    expect(decoded).toContain('fill="#065f46"');
+    expect(decoded).toContain('fill="#1a73e8"');
     expect(decoded).toContain('stroke="#ecfdf5"');
-    expect(decoded).toContain('stroke="#a7f3d0"');
+    expect(decoded).toContain('stroke="#bfdbfe"');
   });
 
   it('fetches Latin, Arabic, and Hebrew TTF ArrayBuffers in loadOgFonts (R2)', async () => {

@@ -18,16 +18,16 @@ fallbacks can be deleted.
 
 ## Crop rules
 
-- **Mark** (the emerald badge): the left content cluster, up to the first empty
+- **Mark** (the blue badge): the left content cluster, up to the first empty
   column gap of at least 20 px before the wordmark. The white background is
   removed by a border flood fill, not a global white key, so light strokes
   *inside* the badge stay opaque. The result is square-padded (6% margin) and
   downscaled to 1024/512/192/180/32.
-- **Maskable launcher icon**: the mark inset to 72% on a full-bleed `#065f46`
+- **Maskable launcher icon**: the mark inset to 72% on a full-bleed `#1a73e8`
   field, because Android crops to its own shape.
 - **Lockup**: the same flood-fill cut-out over the whole image, trimmed to its
   content box. A dark-surface variant lifts dark neutral text to near-white while
-  leaving the emerald badge untouched.
+  leaving the blue badge untouched.
 - **Legacy PWA/TWA icons**: `apps/web/scripts/generate-pwa-icons.ts` rasterises
   `yada-ilm-mark.png` into `public/icon-192.png`, `icon-512.png`,
   `icon-maskable-512.png` and `apple-touch-icon.png`, so the service-worker shell

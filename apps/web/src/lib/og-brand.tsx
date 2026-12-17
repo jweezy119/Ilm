@@ -7,7 +7,7 @@ import { getSiteHost } from './site';
  * - R2: Loads Noto Sans (Latin 400/700), Noto Sans Arabic, and Noto Sans Hebrew
  *   TTF subsets as ArrayBuffers so `علم` and `דַּעַת` (and Arabic/Hebrew queries)
  *   render cleanly without tofu.
- * - R2: Renders the official Ilm emerald open-book mark from `src/app/icon.svg`
+ * - R2: Renders the official Ilm blue open-book mark from `src/app/icon.svg`
  *   as a Satori-safe base64 `data:image/svg+xml` image.
  * - R4: Exports a shared deterministic `OG_CACHE_CONTROL` header for every OG route.
  */
@@ -17,10 +17,10 @@ export const OG_CACHE_CONTROL =
 
 export const ILM_LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">' +
-  '<rect width="32" height="32" rx="7" fill="#065f46"/>' +
+  '<rect width="32" height="32" rx="7" fill="#1a73e8"/>' +
   '<path d="M6 8.5c3.2-1 6.3-1 9.2.2v15c-2.9-1.2-6-1.2-9.2-.2z" fill="none" stroke="#ecfdf5" stroke-width="1.7" stroke-linejoin="round"/>' +
   '<path d="M26 8.5c-3.2-1-6.3-1-9.2.2v15c2.9-1.2 6-1.2 9.2-.2z" fill="none" stroke="#ecfdf5" stroke-width="1.7" stroke-linejoin="round"/>' +
-  '<path d="M16.2 8.7v15" stroke="#a7f3d0" stroke-width="1.4" stroke-linecap="round"/>' +
+  '<path d="M16.2 8.7v15" stroke="#bfdbfe" stroke-width="1.4" stroke-linecap="round"/>' +
   '</svg>';
 
 export const ILM_LOGO_DATA_URL = `data:image/svg+xml;base64,${Buffer.from(ILM_LOGO_SVG, 'utf8').toString('base64')}`;
@@ -164,7 +164,7 @@ export function IlmOgHeader({
           style={{
             display: 'flex',
             fontSize: compact ? 14 : 16,
-            color: '#a7f3d0',
+            color: '#bfdbfe',
             backgroundColor: '#064e3b',
             border: '1px solid #059669',
             padding: compact ? '6px 14px' : '8px 18px',

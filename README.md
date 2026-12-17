@@ -6,7 +6,7 @@
 
 *Search, cross-examine, and compare **47,669 passages across nine sacred traditions** — with calibrated System-1 scoring, Search v2 concept bridging, a Zero-Prose Central Brain, an MCP v2 server, published multi-script lexicons, and **zero generated prose**.*
 
-[![Live App](https://img.shields.io/badge/Live%20App-yadailm.org-065f46?style=flat-square)](https://yadailm.org)
+[![Live App](https://img.shields.io/badge/Live%20App-yadailm.org-1a73e8?style=flat-square)](https://yadailm.org)
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
 [![MCP Server](https://img.shields.io/badge/MCP%20v2-ilm--mcp%402.2.0-7c3aed?style=flat-square)](https://ilm-api.fly.dev/.well-known/mcp/server-card.json)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE)

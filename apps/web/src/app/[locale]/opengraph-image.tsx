@@ -22,7 +22,7 @@ export default function Image() {
           padding: 80,
         }}
       >
-        <div style={{ display: 'flex', fontSize: 26, color: '#065f46', letterSpacing: 4 }}>ILM</div>
+        <div style={{ display: 'flex', fontSize: 26, color: '#1a73e8', letterSpacing: 4 }}>ILM</div>
         <div
           style={{
             display: 'flex',

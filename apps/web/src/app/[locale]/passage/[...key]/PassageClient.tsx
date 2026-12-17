@@ -383,7 +383,7 @@ export default function PassagePage({ initialPassage = null }: { initialPassage?
                   <li key={theme.theme}>
                     <Link
                       href={`/explore?theme=${theme.theme}`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-ink-300 px-2.5 py-1 text-xs hover:border-emerald-700 hover:text-emerald-800 dark:border-ink-700 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-ink-300 px-2.5 py-1 text-xs hover:border-accent hover:text-accent dark:border-ink-700"
                     >
                       {theme.theme.replace(/_/g, ' ')}
                       <span className="font-mono text-ink-500">{percent(theme.score)}</span>
@@ -653,7 +653,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
                   <button
                     type="button"
                     onClick={() => setExpanded(expanded === rec.passageId ? null : rec.passageId)}
-                    className="text-[11px] text-emerald-800 underline dark:text-emerald-400"
+                    className="text-[11px] text-accent underline"
                   >
                     {expanded === rec.passageId ? t('hideEvidence') : t('whyThisPassage')}
                   </button>

@@ -248,7 +248,7 @@ function LanguageSwitcher({ collapsed, compact = false }: { collapsed: boolean; 
         onChange={change}
         aria-label={t('label')}
         title={t('switchTo', { language: LOCALE_NAMES[locale] })}
-        className="h-8 rounded-lg border border-line bg-panel px-1.5 text-xs uppercase text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="h-8 rounded-lg border border-line bg-panel px-1.5 text-xs uppercase text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         {routing.locales.map((l) => (
           <option key={l} value={l} lang={l}>
@@ -650,7 +650,7 @@ export function Shell({ children, landing = false }: { children: React.ReactNode
                 onClick={() => setQuickJumpOpen(true)}
                 aria-label={`${t('jump')} (${shortcutLabel})`}
                 title={`${t('jump')} (${shortcutLabel})`}
-                className="glass-surface inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-brand/50 hover:text-fg"
+                className="glass-surface inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs text-fg-muted transition-colors hover:border-accent/50 hover:text-fg"
               >
                 <Search className="h-3.5 w-3.5" aria-hidden />
                 <span className="hidden sm:inline">{t('jump')}</span>

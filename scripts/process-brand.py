@@ -21,17 +21,19 @@ apps/web/public/brand/README.md so the mapping is never a guess.
 What is derived
 ---------------
   apps/web/public/brand/yada-ilm-mark.png          1024 square, transparent
-  apps/web/public/brand/yada-ilm-mark-512.png
-  apps/web/public/brand/yada-ilm-mark-192.png
+  apps/web/public/brand/yada-ilm-mark-512.png       512
+  apps/web/public/brand/yada-ilm-mark-192.png       192
   apps/web/public/brand/yada-ilm-apple-touch.png   180
-  apps/web/public/brand/yada-ilm-favicon.png       32
+  apps/web/public/brand/yada-ilm-favicon.png        32
   apps/web/public/brand/yada-ilm-lockup-light.png  full lockup, transparent
-  apps/web/public/brand/yada-ilm-seal.png          central calligraphic emblem
-  apps/web/public/brand/yada-ilm-editorial.webp    paper artwork, "Made with AI" removed
+  apps/web/public/brand/yada-ilm-seal.png           central calligraphic emblem
+  apps/web/public/brand/yada-ilm-editorial.webp     paper artwork, "Made with AI" removed
 
-Every output is printed with its size. The script also asserts the pill is gone
-by re-running the detector that found it, so a future re-run cannot silently
-regress.
+Every output is printed with its size. The badge is drawn in the app's blue
+(#1a73e8) rather than the emerald of the source artwork, so the mark matches
+the interface; `recolour_badge_to_blue` does that after the cut-out. The script
+also asserts the pill is gone by re-running the detector that found it, so a
+future re-run cannot silently regress.
 """
 
 from __future__ import annotations
@@ -47,6 +49,13 @@ import colorsys
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "apps" / "web" / "public" / "brand"
+
+# The interface accent, from the `--accent` token in globals.css (#1a73e8).
+# The badge used to be emerald; it is drawn in this blue so the mark matches
+# the rest of the app instead of reading green next to the blue workspace.
+APP_BLUE = (26, 115, 232)
+EMERALD_HUE_RANGE = (0.20, 0.55)  # 72deg..198deg, in 0..1 hue
+BLUE_HUE = 215 / 360
 
 # Canonical names first; the repository-root JPEGs are the same artwork.
 LOCKUP_SOURCES = [
@@ -152,6 +161,33 @@ def cut_out_on_white(img: Image.Image, tolerance: int = 12) -> Image.Image:
                 dst[x, y] = (r, g, b, 255)
 
     return out
+
+
+def recolour_badge_to_blue(img: Image.Image) -> Image.Image:
+    """Draw the badge in the app blue, leaving the artwork intact.
+
+    The badge is a flat, saturated emerald; its pages are white and its spine a
+    pale green. Saturated greens become the exact app blue; paler greens (the
+    spine and anti-aliased edges) keep their lightness so the bookmark shape
+    survives the swap. Everything else — dark lockup text, transparent
+    background — is untouched.
+    """
+    img = img.convert("RGBA")
+    px = img.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            if not (EMERALD_HUE_RANGE[0] <= h <= EMERALD_HUE_RANGE[1]):
+                continue
+            if s > 0.6:
+                px[x, y] = (*APP_BLUE, a)
+                continue
+            nr, ng, nb = colorsys.hsv_to_rgb(BLUE_HUE, s, v)
+            px[x, y] = (round(nr * 255), round(ng * 255), round(nb * 255), a)
+    return img
 
 
 def square_pad(img: Image.Image, size: int, pad_ratio: float = 0.06) -> Image.Image:
@@ -297,6 +333,7 @@ def main() -> None:
     print(f"badge box: {box}")
     mark_crop = lockup.crop(box)
     mark = cut_out_on_white(mark_crop)
+    mark = recolour_badge_to_blue(mark)
     outputs: list[Path] = []
     for name, px in [
         ("yada-ilm-mark.png", 1024),
@@ -309,9 +346,9 @@ def main() -> None:
         square_pad(mark, px).save(target, optimize=True)
         outputs.append(target)
 
-    # Maskable launcher icon: full-bleed emerald with the mark inside the safe
+    # Maskable launcher icon: full-bleed app blue with the mark inside the safe
     # zone, because Android crops to its own shape and loses anything near the edge.
-    maskable = Image.new("RGBA", (512, 512), (6, 95, 70, 255))
+    maskable = Image.new("RGBA", (512, 512), (*APP_BLUE, 255))
     inner = square_pad(mark, int(512 * 0.72), pad_ratio=0)
     maskable.alpha_composite(inner, ((512 - inner.width) // 2, (512 - inner.height) // 2))
     maskable_path = OUT / "yada-ilm-maskable-512.png"
@@ -320,13 +357,14 @@ def main() -> None:
 
     # --- the full lockup, on transparency --------------------------------
     lockup_out = cut_out_on_white(lockup)
+    lockup_out = recolour_badge_to_blue(lockup_out)
     lockup_out = lockup_out.crop(lockup_out.getbbox())
     lockup_path = OUT / "yada-ilm-lockup-light.png"
     lockup_out.save(lockup_path, optimize=True)
     outputs.append(lockup_path)
 
-    # Dark surfaces: keep the emerald, lift the dark neutral text to near-white.
-    # The light strokes inside the badge and the emerald itself are untouched.
+    # Dark surfaces: keep the blue, lift the dark neutral text to near-white.
+    # The light strokes inside the badge and the blue itself are untouched.
     dark = lockup_out.copy()
     dp = dark.load()
     for y in range(dark.height):

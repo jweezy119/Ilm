@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatCostUsd, formatCount, formatPercent } from './format';
@@ -156,5 +156,50 @@ describe('Ilm Design System tokens & a11y contracts', () => {
       // Never stack both on one JSX tag
       expect(/<[^>]*aria-live="polite"[^>]*aria-live="assertive"|<[^>]*aria-live="assertive"[^>]*aria-live="polite"/.test(src)).toBe(false);
     }
+  });
+});
+
+describe('No emerald brand token left in the UI', () => {
+  const UI_DIRS = ['src/app', 'src/components'];
+
+  function uiSources(): string[] {
+    const out: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+      }
+    };
+    for (const dir of UI_DIRS) walk(join(WEB_ROOT, dir));
+    return out;
+  }
+
+  function accentRgb(block: string): [number, number, number] | undefined {
+    const m = /--accent:\s*(\d+)\s+(\d+)\s+(\d+)/.exec(block);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+  }
+
+  it('does not define the removed --brand tokens', () => {
+    expect(globalsCss).not.toMatch(/--brand/);
+    const tailwind = readFileSync(join(WEB_ROOT, 'tailwind.config.ts'), 'utf8');
+    for (const key of ["brand:", "'brand-fg'", "'brand-text'", "'brand-soft'"]) {
+      expect(tailwind).not.toContain(key);
+    }
+  });
+
+  it('does not use brand colour utilities in components or pages', () => {
+    const files = uiSources();
+    expect(files.length).toBeGreaterThan(50);
+    for (const file of files) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, file).not.toMatch(/\b(bg|text|border|ring|from|via|to)-brand/);
+      expect(src, file).not.toMatch(/\bbrand-(fg|soft|text)\b/);
+    }
+  });
+
+  it('keeps the interface accent on the blue token in both themes', () => {
+    expect(accentRgb(lightBlock)).toEqual([26, 115, 232]);
+    expect(accentRgb(darkBlock)).toEqual([138, 180, 248]);
   });
 });

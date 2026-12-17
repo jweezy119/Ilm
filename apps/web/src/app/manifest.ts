@@ -45,7 +45,7 @@ export default function manifest(): MetadataRoute.Manifest {
     },
     orientation: 'portrait',
     background_color: '#fdfcfa',
-    theme_color: '#065f46',
+    theme_color: '#1a73e8',
     categories: ['books', 'education', 'lifestyle'],
     icons: [
       { src: '/brand/yada-ilm-mark-192.png', sizes: '192x192', type: 'image/png' },

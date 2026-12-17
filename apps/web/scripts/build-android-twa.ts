@@ -179,7 +179,7 @@ function main(): void {
         '--appName', name,
         '--host', HOST,
         '--path', path,
-        '--navigationColor', '#065f46',
+        '--navigationColor', '#1a73e8',
         '--backgroundColor', '#fdfcfa',
         '--enableNotifications', 'false',
         // A URL bar inside the app is what makes a TWA feel like a webpage. This is

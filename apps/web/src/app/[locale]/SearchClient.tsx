@@ -445,7 +445,7 @@ function SearchInner() {
         type="submit"
         disabled={loading || !input.trim()}
         aria-label={t('searchAction')}
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand text-brand-fg transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-40"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-fg transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40"
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
       </button>
@@ -587,7 +587,7 @@ function SearchInner() {
                   onClick={() => setMode('search')}
                   className={cn(
                     'rounded-full px-4 py-1.5 text-xs font-medium transition-colors',
-                    mode === 'search' ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg'
+                    mode === 'search' ? 'bg-accent text-accent-fg' : 'text-fg-muted hover:text-fg'
                   )}
                 >
                   {t('modeSearch')}
@@ -599,7 +599,7 @@ function SearchInner() {
                   onClick={() => setMode('deepRead')}
                   className={cn(
                     'rounded-full px-4 py-1.5 text-xs font-medium transition-colors',
-                    mode === 'deepRead' ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg'
+                    mode === 'deepRead' ? 'bg-accent text-accent-fg' : 'text-fg-muted hover:text-fg'
                   )}
                 >
                   {t('modeDeepRead')}
@@ -612,7 +612,7 @@ function SearchInner() {
                   <button
                     type="button"
                     onClick={() => setMode('deepRead')}
-                    className="mt-2 inline-flex items-center gap-1 text-xs text-brand-text hover:underline"
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
                   >
                     {t('tryDeepRead')}
                     <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden />
@@ -625,7 +625,7 @@ function SearchInner() {
                     id="deep-read-scope"
                     value={deepScope}
                     onChange={(event) => setDeepScope(event.target.value)}
-                    className="h-10 shrink-0 rounded-xl border border-line bg-bg px-3 text-sm text-fg outline-none focus:border-brand"
+                    className="h-10 shrink-0 rounded-xl border border-line bg-bg px-3 text-sm text-fg outline-none focus:border-accent"
                   >
                     {DEEP_READ_SCOPES.map((option) => (
                       <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
@@ -644,7 +644,7 @@ function SearchInner() {
                   <button
                     type="button"
                     onClick={launchDeepRead}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-medium text-brand-fg transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   >
                     <Sparkles className="h-4 w-4" aria-hidden />
                     {t('runDeepRead')}
@@ -664,7 +664,7 @@ function SearchInner() {
             </ul>
             <Link
               href="/developers"
-              className="relative mt-2 text-xs text-fg-muted underline underline-offset-4 hover:text-brand-text"
+              className="relative mt-2 text-xs text-fg-muted underline underline-offset-4 hover:text-accent"
             >
               {t('howItWorks')}
             </Link>

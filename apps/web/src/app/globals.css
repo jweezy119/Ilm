@@ -27,13 +27,6 @@
     --accent-soft: 232 240 254;
     --accent-fg: 255 255 255;
 
-    /* Yada Ilm emerald. Solid actions keep the deep tone in both modes; text
-       and links switch to a lighter emerald on dark where it stays readable. */
-    --brand: 6 95 70;
-    --brand-fg: 255 255 255;
-    --brand-text: 6 95 70;
-    --brand-soft: 236 253 245;
-
     /* Semantic status & role tokens (WCAG 2.2 AA >= 4.5:1) */
     --status-ok-bg: 230 244 234;
     --status-ok-fg: 13 101 45;
@@ -83,11 +76,6 @@
     --accent-hover: 190 210 252;
     --accent-soft: 32 58 92;
     --accent-fg: 24 30 40;
-
-    --brand: 6 95 70;
-    --brand-fg: 255 255 255;
-    --brand-text: 110 231 183;
-    --brand-soft: 6 78 59;
 
     /* Semantic status & role tokens (dark mode, WCAG 2.2 AA >= 4.5:1) */
     --status-ok-bg: 19 48 31;
@@ -400,11 +388,11 @@ mark {
  * The landing composer: the page's one centrepiece.
  *
  * Larger, squarer and higher contrast than the sticky one used over results,
- * with the brand emerald focus ring rather than the blue accent. The submit
- * arrow is the primary action and is the only filled control in the hero.
+ * with the blue accent focus ring. The submit arrow is the primary action and
+ * is the only filled control in the hero.
  */
 .composer-hero {
-  @apply rounded-2xl border-line px-4 py-2.5 shadow-sm focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15;
+  @apply rounded-2xl border-line px-4 py-2.5 shadow-sm focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15;
 }
 
 .composer-hero .composer-input {

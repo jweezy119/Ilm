@@ -72,3 +72,20 @@ Enforced by `ilm-design-system/logical-properties` (ESLint error on governed com
 - Skeleton containers carry `aria-busy="true"` and an `sr-only` loading announcement.
 - `.skeleton-shimmer` collapses to a static flat fill (no animation) under `prefers-reduced-motion: reduce`.
 - Long card lists apply `.cv-auto` (`content-visibility: auto; contain-intrinsic-size: auto 220px`) to skip off-screen layout/paint on mobile.
+
+---
+
+## 5. Brand Mark, Accent & Source Hues
+
+The interface accent and the logo mark are one colour: `--accent` (`#1a73e8` in
+light, `#8ab4f8` in dark) and the mark is drawn in solid `#1a73e8` in both
+themes. The old emerald `--brand` tokens were removed — along with their Tailwind
+entries — so an action, link, or focus ring cannot quietly drift back to green.
+`design-tokens.test.ts` fails if the tokens return or if a `-brand*` utility
+appears in `src/app` or `src/components`.
+
+Source hues are categorical, not the accent. Each tradition keeps its own hue in
+text chips and the journey graph (Quran emerald, Torah blue, Talmud brown, and
+so on); those are deliberate encodings and should not be "corrected" to the
+accent. Success and neutral states use the `status-*` tokens rather than a
+hardcoded emerald, so there is one green per meaning.

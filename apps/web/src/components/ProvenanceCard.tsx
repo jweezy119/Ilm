@@ -66,7 +66,7 @@ export function ProvenanceFlip({
           aria-expanded={flipped}
           // Always the face being revealed: that is what expanded describes.
           aria-controls={backId}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 px-2.5 py-1 text-xs font-medium text-ink-600 transition-colors hover:border-emerald-700 hover:text-emerald-800 dark:border-ink-700 dark:text-ink-400 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-300 px-2.5 py-1 text-xs font-medium text-ink-600 transition-colors hover:border-accent hover:text-accent dark:border-ink-700 dark:text-ink-400"
         >
           {flipped ? <RotateCw className="h-3.5 w-3.5" aria-hidden /> : <History className="h-3.5 w-3.5" aria-hidden />}
           {flipped ? t('showFacts') : t('showHistory')}
