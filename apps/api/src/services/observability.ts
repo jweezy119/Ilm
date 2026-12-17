@@ -191,6 +191,19 @@ const routeMetrics = new Map<string, RouteMetricState>();
 const rateLimitHits = new Map<string, number>();
 const savantByScope = new Map<string, SavantScopeState>();
 
+interface McpCallState {
+  readOnly: number;
+  savant: number;
+}
+
+const mcpCallState: McpCallState = { readOnly: 0, savant: 0 };
+
+/** Count MCP tool calls by bucket for cost-per-1k observability. */
+export function recordMcpCallKind(kind: 'read_only' | 'savant'): void {
+  if (kind === 'read_only') mcpCallState.readOnly += 1;
+  else mcpCallState.savant += 1;
+}
+
 function getOrCreateRoute(route: string): RouteMetricState {
   const label = normalizeRouteLabel(route);
   const existing = routeMetrics.get(label);
@@ -391,6 +404,23 @@ export function renderPrometheusMetrics(): string {
   lines.push('# HELP ilm_process_uptime_seconds Process uptime in seconds.');
   lines.push('# TYPE ilm_process_uptime_seconds gauge');
   lines.push(`ilm_process_uptime_seconds ${Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000))}`);
+
+  lines.push('# HELP ilm_mcp_calls_total MCP tool calls by bucket (read-only vs Savant/deep-read).');
+  lines.push('# TYPE ilm_mcp_calls_total counter');
+  lines.push(`ilm_mcp_calls_total{kind="read_only"} ${mcpCallState.readOnly}`);
+  lines.push(`ilm_mcp_calls_total{kind="savant"} ${mcpCallState.savant}`);
+
+  // Savant spend is reported by the existing savant cost metric. This derived
+  // gauge is the cost per 1,000 model-backed calls; read-only calls are free.
+  const savantCost = [...savantByScope.values()].reduce((sum, s) => sum + s.totalCostUsd, 0);
+  lines.push('# HELP ilm_mcp_cost_usd_per_1k_calls Estimated cost per 1,000 calls by bucket.');
+  lines.push('# TYPE ilm_mcp_cost_usd_per_1k_calls gauge');
+  lines.push('ilm_mcp_cost_usd_per_1k_calls{kind="read_only"} 0');
+  lines.push(
+    `ilm_mcp_cost_usd_per_1k_calls{kind="savant"} ${
+      mcpCallState.savant > 0 ? (savantCost / mcpCallState.savant * 1000).toFixed(6) : '0'
+    }`
+  );
 
   lines.push('# HELP ilm_http_requests_total Total HTTP requests by route and status class.');
   lines.push('# TYPE ilm_http_requests_total counter');

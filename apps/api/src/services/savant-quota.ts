@@ -34,7 +34,7 @@ export const PRESSURE_VALVE_BONUS = 15;
 export const SAVANT_ALLOWANCE: Record<SavantTier, { limit: number; lifetime: boolean }> = {
   anonymous: { limit: 3, lifetime: false },
   scholar: { limit: 30, lifetime: false },
-  developer: { limit: 150, lifetime: false },
+  developer: { limit: 50, lifetime: false },
   researcher: { limit: 600, lifetime: true },
 };
 
@@ -50,6 +50,28 @@ export function tierForLicense(tier: string): SavantTier {
       return 'scholar';
     default:
       return 'scholar';
+  }
+}
+
+/**
+ * The per-key Savant cap. Free developer keys get a small evaluation pool;
+ * paid developer keys get 50; Scholar gets 30; Researchers keep their lifetime
+ * 600; institutions get the larger institutional pool. The key's tier/free
+ * flag, not a shared tier constant, decides the cap so a free key cannot
+ * inherit a paid allowance.
+ */
+export function savantLimitForLicense(tier: string, isFree = false): number {
+  switch (tier) {
+    case 'researcher':
+      return 600;
+    case 'scholar':
+      return 30;
+    case 'developer':
+      return isFree ? 3 : 50;
+    case 'institution':
+      return 150;
+    default:
+      return 3;
   }
 }
 
@@ -77,8 +99,9 @@ export function decideQuota(input: {
   used: number;
   bonus: number;
   enforced: boolean;
+  limit?: number;
 }): SavantQuota {
-  const limit = SAVANT_ALLOWANCE[input.tier].limit;
+  const limit = input.limit ?? SAVANT_ALLOWANCE[input.tier].limit;
   const remaining = Math.max(0, limit + input.bonus - Math.max(0, input.used));
   return {
     tier: input.tier,
@@ -117,6 +140,8 @@ export interface SavantSubject {
   subjectKey: string;
   tier: SavantTier;
   licenseId?: string;
+  /** Per-key override, so a free developer key cannot use the paid limit. */
+  savantLimit?: number;
 }
 
 export class SavantQuotaError extends Error {
@@ -139,11 +164,19 @@ export async function getSavantQuota(subject: SavantSubject, at: Date = new Date
       used: row?.used ?? 0,
       bonus: row?.bonus ?? 0,
       enforced: true,
+      limit: subject.savantLimit ?? SAVANT_ALLOWANCE[subject.tier].limit,
     });
   } catch {
     // No database (pack-only) or a transient outage: the global budget still
     // applies, so report the nominal allowance rather than blocking the reader.
-    return decideQuota({ tier: subject.tier, period, used: 0, bonus: 0, enforced: false });
+    return decideQuota({
+      tier: subject.tier,
+      period,
+      used: 0,
+      bonus: 0,
+      enforced: false,
+      limit: subject.savantLimit ?? SAVANT_ALLOWANCE[subject.tier].limit,
+    });
   }
 }
 
@@ -151,13 +184,22 @@ export async function getSavantQuota(subject: SavantSubject, at: Date = new Date
  * Record one read.
  *
  * The conditional `updateMany` is the check and the increment in one statement,
- * so two concurrent reads cannot both take the last slot. It is called after a
- * successful model call rather than before: a fallback to deterministic search
- * spends nothing and must not consume the allowance.
+ * so two concurrent reads cannot both take the last slot. Callers that can
+ * know the model call is happening (the API research tool) consume before the
+ * call; callers that must not spend allowance on a fallback consume after the
+ * model call succeeds. Either way, a deterministic fallback spends nothing.
  */
-export async function consumeSavantQuota(subject: SavantSubject, at: Date = new Date()): Promise<boolean> {
+export async function consumeSavantQuota(
+  subject: SavantSubject,
+  at: Date = new Date(),
+  cost = 1
+): Promise<boolean> {
+  if (cost <= 0) return true;
+  const safeCost = Math.floor(cost);
+  if (!Number.isFinite(safeCost) || safeCost <= 0) return false;
+
   const period = periodFor(subject.tier, at);
-  const limit = SAVANT_ALLOWANCE[subject.tier].limit;
+  const limit = subject.savantLimit ?? SAVANT_ALLOWANCE[subject.tier].limit;
   try {
     const row = await prisma.savantUsage.upsert({
       where: { subjectKey_period: { subjectKey: subject.subjectKey, period } },
@@ -165,8 +207,8 @@ export async function consumeSavantQuota(subject: SavantSubject, at: Date = new 
       update: {},
     });
     const updated = await prisma.savantUsage.updateMany({
-      where: { id: row.id, used: { lt: limit + row.bonus } },
-      data: { used: { increment: 1 } },
+      where: { id: row.id, used: { lte: limit + row.bonus - safeCost } },
+      data: { used: { increment: safeCost } },
     });
     return updated.count > 0;
   } catch {

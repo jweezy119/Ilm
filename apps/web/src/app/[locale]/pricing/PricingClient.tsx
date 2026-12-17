@@ -42,8 +42,8 @@ export function PricingClient() {
 
   const monthlyScholarUrl = scholarUrl();
   const annualScholarUrl = scholarAnnualUrl();
-  // No annual checkout yet: show contact rather than silently charging the
-  // monthly price for a $60 annual plan.
+  // Monthly checkout by default; the yearly toggle uses the separate
+  // annual link so it never silently charges the monthly price.
   const scholarCheckout = billing === 'annual' ? annualScholarUrl || undefined : monthlyScholarUrl;
   const apiCheckout = apiTierUrl();
   const packCheckout = studyPackUrl();
@@ -84,6 +84,14 @@ export function PricingClient() {
         ? t('usageDaily', { quota: activeLicense.dailyQuota.toLocaleString() })
         : t('usageUnlimited')
     : '';
+
+  const savantUsage =
+    activeLicense?.savantQuota != null
+      ? t('usageSavant', {
+          used: activeLicense.savantUsage ?? 0,
+          quota: activeLicense.savantQuota.toLocaleString(),
+        })
+      : '';
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,6 +151,7 @@ export function PricingClient() {
                 usage: usageLabel,
               })}
             </span>
+            {savantUsage ? <span className="text-xs opacity-80">{savantUsage}</span> : null}
           </div>
           <Link href="/library" className="text-xs font-medium underline underline-offset-4">
             {t('openLibrary')}
@@ -213,7 +222,7 @@ export function PricingClient() {
             </div>
 
             <h2 className="mt-3 text-2xl font-bold">
-              {billing === 'annual' ? '$60' : '$7'}{' '}
+              {billing === 'annual' ? '$60' : '$9'}{' '}
               <span className="text-sm font-normal text-fg-muted">
                 {billing === 'annual' ? t('perYear') : t('perMonth')}
               </span>
@@ -295,13 +304,23 @@ export function PricingClient() {
               </Link>
             )}
             <p className="text-center text-[11px] text-fg-faint">{t('apiNote')}</p>
-            <FreeApiKeyForm onActivated={setActiveLicense} />
             <Link href="/developers" className="text-center text-xs text-accent hover:underline">
               {t('apiDocs')}
             </Link>
           </div>
         </section>
       </div>
+
+      {/* Free developer tier: self-serve key, separate from the reader tier. */}
+      <section className="mt-6 rounded-2xl border border-dashed border-line bg-panel/30 p-6">
+        <h3 className="flex items-center gap-2 text-base font-semibold">
+          <KeyRound className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+          {t('freeApiTitle')}
+        </h3>
+        <p className="mt-1 text-sm text-fg-muted">{t('freeApiBody')}</p>
+        <p className="mt-1 text-xs text-fg-faint">{t('freeApiNote')}</p>
+        <FreeApiKeyForm onActivated={setActiveLicense} />
+      </section>
 
       <ClaimKeyForm onActivated={setActiveLicense} />
 

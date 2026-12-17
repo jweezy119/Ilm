@@ -41,8 +41,8 @@ find it. This is the order to work in, not a schedule.
    script/query set so others can reproduce it.
 3. 2–3 curated study packs (figures/themes/traditions) as PDF + Markdown/
    Obsidian bundles. The $9 checkout exists; the bundles still need curation
-   and a fulfillment note. A Class Pass ($99, up to 30 readers) is the same
-   content with a class code.
+   and a fulfillment note. A Class Pass ($149/quarter, recurring, up to 30
+   seats/quarter) is the same content with a class code.
 4. A one-page "free key vs paid key vs x402" table for developers, linking to
    `/pricing` and `/developers`.
 
@@ -51,7 +51,10 @@ find it. This is the order to work in, not a schedule.
 - `license_free_issued` and free-key activation rate.
 - Checkout clicks by tier (scholar monthly/annual, API, pack, class).
 - `license_paid_issued`, key → first call → paid upgrade, monthly quota usage.
-- `quota_exceeded` by daily/monthly; 429 responses by tier.
+- `quota_exceeded` by daily/monthly and by read-only vs Savant bucket; 429
+  responses by tier and quota kind.
+- Savant quota exhaustion, x402 pay-per-call challenges, and Scholar
+  upsell/checkout attempts.
 - Class Pass inquiries and codes issued; pack orders.
 - Anonymous vs keyed MCP calls and paid-tool x402 challenges.
 

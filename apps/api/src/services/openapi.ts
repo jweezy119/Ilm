@@ -20,11 +20,11 @@ export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 - Central Brain Telemetry (zero-prose memory stats): https://ilm-api.fly.dev/api/brain/stats
 - Health & Judge Telemetry: https://ilm-api.fly.dev/health
 - Developer Docs, Connect Guides & Live MCP Playground: https://yadailm.org/en/developers
-- Pricing & Developer API Keys ($29/mo, 1,200 req/min): https://yadailm.org/en/pricing
+- Pricing & Developer API Keys ($29/mo, 1,200 req/min, 100,000 read-only + 50 Savant/month): https://yadailm.org/en/pricing
 
 ## MCP Capabilities (v2.2.0)
 - 10 Free Read-Only Annotated Tools (zero account / zero OAuth, 600 req/min): ilm_audit_text (one-shot document/transcript citation auditor supporting verse ranges, Arabic & Hebrew citations), ilm_verify_citation (anti-hallucination fact-checker), ilm_search_passages (with excludeKeys pagination), ilm_cross_examine_corpora, ilm_compare_passages, ilm_get_passage, ilm_lookup_lexicon, ilm_get_figure, ilm_get_chapter_context (±N verse window), ilm_find_related_passages (cross-corpus graph walker)
-- 2 Advanced Research Tools (Developer API key or per-call x402 payment): ilm_weigh (per-passage stance + strength against chosen traditions), ilm_research (long-context verdict + evidence keys, no prose)
+- 2 Advanced Research Tools (Developer API key, free developer key with 3/month, or per-call x402 payment): ilm_weigh (per-passage stance + strength against chosen traditions), ilm_research (long-context verdict + evidence keys, no prose)
 - Direct Resources & Templates: ilm://corpora, ilm://brain/stats, ilm://figures, ilm://passage/{passageKey}, ilm://figure/{slug}, ilm://lexicon/{word}
 - 5 Scholarly Prompts: cross_examine_topic, verify_scripture_claims, audit_scripture_draft, trace_semitic_root, compare_shared_figure
 
@@ -42,8 +42,8 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 
 ## Authentication & Rate Limits
 - Anonymous (Zero Account / Zero OAuth): 600 req/min (shared IP) for all 10 free read-only tools
-- Self-serve free developer key: 500 MCP calls/month, 600 req/min, read-only tools; no account or email
-- Paid developer key ($29/mo): 1,200 req/min, 100,000 MCP calls/month, including \`ilm_weigh\` & \`ilm_research\`
+- Self-serve free developer key: 500 read-only + 3 Savant deep-reads/month, 600 req/min; no account or email
+- Paid developer key ($29/mo): 1,200 req/min, 100,000 read-only + 50 Savant deep-reads/month
 - Per-Call Agent Payments (x402): autonomous agents without a key can pay per call for \`ilm_weigh\` and \`ilm_research\` (EVM & Solana, advertised to the Bazaar). Free keys also pay per call for those two tools.
 - Institutional API Key: 2,400 req/min
 
@@ -58,7 +58,7 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - GET  /api/figures and GET /api/figures/:slug — 11 shared figures across Arabic, Hebrew & Greek
 - GET  /api/lexicon?word= — published Hebrew/Aramaic, Arabic, Greek & English definitions + Semitic cognates
 - GET  /api/license/me — check active API key tier, rate limit & usage
-- POST /api/license/dev-free — mint a free developer key (500 MCP calls/month)
+- POST /api/license/dev-free — mint a free developer key (500 read-only + 3 Savant/month)
 `;
 
 export const LLMS_FULL_TXT = `${LLMS_TXT}

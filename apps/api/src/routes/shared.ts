@@ -13,7 +13,7 @@ import { HttpError } from '../lib/errors';
 import { resolveIdentity, cookieOptions, LIBRARY_COOKIE } from '../services/library';
 import { extractApiKey } from '../lib/security';
 import { getActiveLicenseForWorkspace, verifyLicenseKey } from '../services/licenses';
-import { deviceSubject, ipSubject, tierForLicense, type SavantSubject } from '../services/savant-quota';
+import { deviceSubject, ipSubject, tierForLicense, savantLimitForLicense, type SavantSubject } from '../services/savant-quota';
 
 export const ok = (data: unknown) => ({ success: true as const, data });
 
@@ -86,7 +86,7 @@ export async function savantSubjectOf(request: FastifyRequest, reply: FastifyRep
   if (rawKey) {
     const license = await verifyLicenseKey(rawKey);
     if (license && license.status === 'active') {
-      return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id };
+      return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id, savantLimit: savantLimitForLicense(license.tier, license.isFree) };
     }
   }
 
@@ -95,7 +95,7 @@ export async function savantSubjectOf(request: FastifyRequest, reply: FastifyRep
 
   const license = await getActiveLicenseForWorkspace(deviceId);
   if (license) {
-    return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id };
+    return { subjectKey: `license:${license.id}`, tier: tierForLicense(license.tier), licenseId: license.id, savantLimit: savantLimitForLicense(license.tier, license.isFree) };
   }
 
   if (existing) return { subjectKey: deviceSubject(existing), tier: 'anonymous' };

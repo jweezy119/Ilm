@@ -123,7 +123,7 @@ apply migration `22_monthly_quota_free` (`prisma migrate deploy`).
 
 Web-only public envs for the new offers:
 
-- `NEXT_PUBLIC_SCHOLAR_URL` — $7/month checkout; unset, the button links to
+- `NEXT_PUBLIC_SCHOLAR_URL` — $9/month checkout; unset, the button links to
   `/contact`.
 - `NEXT_PUBLIC_SCHOLAR_ANNUAL_URL` — $60/year checkout; if unset, the yearly
   toggle links to `/contact` instead of charging the monthly price.
@@ -131,12 +131,13 @@ Web-only public envs for the new offers:
   button links to `/contact`.
 - `NEXT_PUBLIC_STUDY_PACK_URL` — $9 pack checkout; unset, the pack card links
   to `/contact`.
-- `NEXT_PUBLIC_CLASS_PASS_URL` — $99 Class Pass checkout; if unset, the card
-  links to `/contact`.
+- `NEXT_PUBLIC_CLASS_PASS_URL` — $149/quarter recurring Class Pass checkout
+  (up to 30 seats/quarter); if unset, the card links to `/contact`.
 
-Create one Square/Stripe payment link per product ($7, $60, $9, $99) and put
-each URL in its environment. The checkout links are external; the webhook
-mints the key only after Square confirms the subscription or payment.
+Create one Square payment link per product ($9 study pack, $60 annual,
+$9 Scholar monthly, $149 Class Pass) and put each URL in its environment. The
+checkout links are external; the webhook mints the key only after Square
+confirms the subscription or payment.
 
 These are `NEXT_PUBLIC_` values, so they are inlined into the web bundle at
 build time. Set them in the web app's environment before `fly deploy` for the
@@ -153,7 +154,7 @@ plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 | `NEXT_INTERNAL_API_URL` | **yes on the web service** | API origin for the server-side rewrite, e.g. `http://ilm-api.internal:4000` on Fly.io. Must be set in the **build** environment, not just at runtime. |
 | `NEXT_PUBLIC_SITE_URL` | no | used for metadata URLs; defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | **yes on a deployed web service** | a real address for corrections and search-log deletion requests. The privacy policy promises that mechanism, so a build with `ILM_DEPLOY=true` or `CI=true` fails if it is missing or still `hello@example.com`. Local development builds without it and the contact page says plainly that contact is not configured. |
-| `NEXT_PUBLIC_SUPPORT_URL` | no | HTTPS donation link (Square Payment Link, GitHub Sponsors, Ko-fi, Stripe…) shown by `/[locale]/support` when no richer rails are configured. Optional: with no link the page says so plainly. Inlined at build time, so set it before building the web image. |
+| `NEXT_PUBLIC_SUPPORT_URL` | no | HTTPS Square payment link (custom amount or a product) shown by `/[locale]/support` when no richer rails are configured. Optional: with no link the page says so plainly. Inlined at build time, so set it before building the web image. |
 | `NEXT_PUBLIC_DONATION_FIAT` | no | JSON map of ISO 4217 code to an https checkout URL, e.g. `{"USD":"https://square.link/u/…","EUR":"https://square.link/u/…"}`. Each becomes a donate button; invalid entries are dropped. Inlined at build time. |
 | `NEXT_PUBLIC_DONATION_CRYPTO` | no | JSON map of network to `{ "symbol", "address" }`, e.g. `{"ethereum":{"symbol":"ETH","address":"0x…"},"solana":{"symbol":"SOL","address":"…"}}`. Rendered with a locally encoded QR and a copy button. Inlined at build time. |
 | `NEXT_PUBLIC_X402_ENABLED` | no | `1` advertises agent payments over x402 on the support page. Only set it where `X402_PAY_TO` is configured on the API. |

@@ -1,16 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { aggregate } = vi.hoisted(() => ({ aggregate: vi.fn() }));
+const { aggregate, findMany, savantFindUnique } = vi.hoisted(() => ({
+  aggregate: vi.fn(),
+  findMany: vi.fn(),
+  savantFindUnique: vi.fn(),
+}));
 
 vi.mock('../src/services/passage', () => ({
-  prisma: { mcpUsageDaily: { aggregate } },
+  prisma: {
+    mcpUsageDaily: { aggregate, findMany },
+    savantUsage: { findUnique: savantFindUnique },
+  },
 }));
 
 import {
   consumeMcpQuota,
+  getLicenseUsage,
   quotaAllows,
   resetMcpQuotaCache,
 } from '../src/services/mcp-usage';
+import { dayKey } from '../src/services/traffic';
 
 describe('quotaAllows', () => {
   it('allows calls below the limit', () => {
@@ -58,5 +67,33 @@ describe('consumeMcpQuota', () => {
     for (let i = 0; i < 5; i += 1) {
       expect(await consumeMcpQuota('lic-unlimited', 1000, 0, 1)).toEqual({ allowed: true });
     }
+  });
+});
+
+describe('getLicenseUsage', () => {
+  beforeEach(() => {
+    resetMcpQuotaCache();
+    findMany.mockReset();
+    savantFindUnique.mockReset();
+    findMany.mockResolvedValue([
+      { day: dayKey(), tool: 'ilm_search_passages', calls: 3 },
+      { day: dayKey(), tool: 'ilm_research', calls: 2 },
+    ]);
+    savantFindUnique.mockResolvedValue({ used: 5 });
+  });
+
+  it('reports read-only and Savant usage in separate buckets', async () => {
+    const usage = await getLicenseUsage('lic-1', { tier: 'developer', isFree: false });
+    expect(usage.readOnlyUsed).toBe(3);
+    expect(usage.savantUsed).toBe(5);
+    expect(usage.savantQuota).toBe(50);
+    expect(usage.savantRemaining).toBe(45);
+    expect(usage.monthlyUsed).toBe(5);
+  });
+
+  it('falls back to MCP research counts when the Savant row is missing', async () => {
+    savantFindUnique.mockResolvedValue(null);
+    const usage = await getLicenseUsage('lic-1', { tier: 'developer', isFree: false });
+    expect(usage.savantUsed).toBe(2);
   });
 });

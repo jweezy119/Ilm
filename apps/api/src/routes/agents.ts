@@ -21,8 +21,10 @@ import { getSavantQuota, SavantQuotaError } from '../services/savant-quota';
 import { recordSavantObservation } from '../services/observability';
 import { buildOpenApiSpec, LLMS_FULL_TXT, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
+import { isSavantTool } from '../services/mcp/tools';
 import { verifyLicenseKey } from '../services/licenses';
 import { consumeMcpQuota } from '../services/mcp-usage';
+import { savantLimitForLicense } from '../services/savant-quota';
 import { recordTraffic } from '../services/traffic';
 
 export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
@@ -262,9 +264,17 @@ app.post('/mcp', {
   const toolCalls = items.filter(
     (item) => (item as { method?: string } | null)?.method === 'tools/call'
   ).length;
+  const toolNames = items.map(
+    (item) => (item as { params?: { name?: string } } | null)?.params?.name
+  );
+  const savantCalls = toolNames.filter((name): name is string => typeof name === 'string' && isSavantTool(name)).length;
+  const readOnlyCalls = toolCalls - savantCalls;
 
-  if (license) {
-    const quota = await consumeMcpQuota(license.id, license.dailyQuota, license.monthlyQuota, toolCalls);
+  if (license && readOnlyCalls > 0) {
+    // `monthlyQuota` is the read-only bucket. Savant calls are metered by the
+    // research handler so an exhausted allowance can offer x402 instead of
+    // failing the whole batch here.
+    const quota = await consumeMcpQuota(license.id, license.dailyQuota, license.monthlyQuota, readOnlyCalls);
     if (!quota.allowed) {
       recordTraffic('api', 'quota_exceeded', 0);
       const monthly = quota.limit === 'monthly';
@@ -273,15 +283,28 @@ app.post('/mcp', {
         429,
         monthly ? 'MONTHLY_QUOTA_EXCEEDED' : 'QUOTA_EXCEEDED',
         monthly
-          ? `Monthly MCP quota reached for this key (${license.monthlyQuota} calls/month).`
-          : `Daily MCP quota reached for this key (${license.dailyQuota} calls).`
+          ? `Monthly read-only MCP quota reached for this key (${license.monthlyQuota} calls/month).`
+          : `Daily read-only MCP quota reached for this key (${license.dailyQuota} calls).`,
+        {
+          quota: {
+            readOnly: { bucket: 'read_only', limit: monthly ? license.monthlyQuota : license.dailyQuota },
+            savant: { bucket: 'savant', limit: license.savantQuota ?? savantLimitForLicense(license.tier, license.isFree) },
+          },
+          hint: 'Upgrade for a larger read-only allowance, or use x402 pay-per-call for model-backed tools.',
+        }
       );
     }
   }
 
   const response = await handleMcpPayload(
     request.body ?? {},
-    license ? { licenseId: license.id, licenseIsFree: license.isFree } : undefined
+    license
+      ? {
+          licenseId: license.id,
+          licenseIsFree: license.isFree,
+          savantQuota: license.savantQuota ?? savantLimitForLicense(license.tier, license.isFree),
+        }
+      : undefined
   );
   if (response === null) {
     return reply.status(202).send();

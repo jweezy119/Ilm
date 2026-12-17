@@ -13,7 +13,10 @@ import { MCP_TOOLS, executeTool } from './tools';
 import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readResource } from './resources';
 import { MCP_PROMPTS, renderPrompt } from './prompts';
 import { recordTraffic } from '../traffic';
+import { recordMcpCallKind } from '../observability';
 import { recordMcpUsage } from '../mcp-usage';
+import { getSavantQuota, savantLimitForLicense, SavantQuotaError } from '../savant-quota';
+import { isSavantTool } from '../mcp/tools';
 import { getPaidToolWrapper, isPaymentRequiredError, PAID_TOOLS } from '../x402';
 
 /**
@@ -77,6 +80,8 @@ export interface McpContext {
   licenseId?: string;
   /** Free keys may use read-only tools but not the paid research tools. */
   licenseIsFree?: boolean;
+  /** Per-key Savant/deep-read monthly cap, when the caller has a license. */
+  savantQuota?: number;
 }
 
 export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContext): Promise<JsonRpcResponse | null> {
@@ -134,54 +139,100 @@ export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContex
 
     const startedAt = Date.now();
 
-    const execute = async (callArgs: Record<string, unknown>) => {
-      const result = await executeTool(toolName, callArgs);
-      recordTraffic('mcp', toolName, Date.now() - startedAt, !result);
-      recordMcpUsage(context?.licenseId, toolName, !result);
-      return result;
-    };
+    const execute = async (callArgs: Record<string, unknown>, allowOverage = false) => {
+          const result = await executeTool(toolName, callArgs, {
+            licenseId: context?.licenseId,
+            savantLimit: context?.savantQuota,
+            allowOverage,
+          });
+          recordTraffic('mcp', toolName, Date.now() - startedAt, !result);
+                recordMcpUsage(context?.licenseId, toolName, !result);
+                recordMcpCallKind(isSavantTool(toolName) ? 'savant' : 'read_only');
+                return result;
+        };
 
-    try {
-      /*
-       * Only the two paid tools are wrapped. A paid key bypasses x402; an
-       * anonymous caller or a free key pays per call for those tools. Read-only
-       * tools stay free for everyone, including free keys.
-       */
-      const paidTool = PAID_TOOLS[toolName];
-      const paid =
-        paidTool && (!context?.licenseId || context.licenseIsFree)
-          ? await getPaidToolWrapper(toolName, paidTool)
-          : null;
+        try {
+          /*
+           * `ilm_weigh` is a read-only tool: keyed free/paid callers get it from
+           * their read-only quota; only anonymous callers pay per call.
+           * `ilm_research` is Savant-metered. A keyed caller with remaining
+           * allowance executes free; an exhausted allowance gets x402 pay-per-call
+           * (or a structured quota error when x402 is not configured).
+           */
+          const paidTool = PAID_TOOLS[toolName];
+          const savantLimit = context?.savantQuota ??
+            (context?.licenseId ? savantLimitForLicense('developer', Boolean(context.licenseIsFree)) : 0);
+          let savantRemaining = 0;
+          if (toolName === 'ilm_research' && context?.licenseId) {
+            const quota = await getSavantQuota({
+              subjectKey: `license:${context.licenseId}`,
+              tier: 'developer',
+              licenseId: context.licenseId,
+              savantLimit,
+            });
+            savantRemaining = quota.remaining;
+          }
+          const requiresPayment = Boolean(paidTool) && (
+            (toolName === 'ilm_weigh' && !context?.licenseId) ||
+            (toolName === 'ilm_research' && (!context?.licenseId || savantRemaining <= 0))
+          );
+          const paid = requiresPayment ? await getPaidToolWrapper(toolName, paidTool ?? '') : null;
 
-      if (paid) {
-        const handler = paid(async (callArgs) => {
-          const result = await execute(callArgs);
-          if (!result) throw new Error(`Unknown tool: ${toolName}`);
-          return result as unknown as { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
-        });
-        const meta = (params._meta && typeof params._meta === 'object' ? params._meta : {}) as Record<string, unknown>;
-        return rpcOk(id, await handler(args, { _meta: meta }));
-      }
+          if (requiresPayment && !paid) {
+            if (toolName === 'ilm_research' && context?.licenseId) {
+              const quota = await getSavantQuota({
+                subjectKey: `license:${context.licenseId}`,
+                tier: 'developer',
+                licenseId: context.licenseId,
+                savantLimit,
+              });
+              return rpcErr(id, -32002,
+                          `Savant deep-read allowance exhausted (${quota.used}/${quota.limit} this month).`,
+                          { code: 'SAVANT_QUOTA_EXHAUSTED', quota, hint: 'Enable x402 pay-per-call or upgrade for a larger allowance.' });
+            }
+            return rpcErr(id, -32002, 'This tool requires a one-time payment.',
+              { code: 'PAYMENT_REQUIRED', hint: 'Configure x402 or use an API key with an active allowance.' });
+          }
 
-      const result = await execute(args);
-      if (!result) {
-        return rpcErr(id, -32602, `Unknown tool: ${toolName}`);
-      }
-      return rpcOk(id, result);
-    } catch (error) {
-      // A payment challenge is a normal reply, not a failed tool call.
-      if (isPaymentRequiredError(error)) {
-        return rpcErr(id, error.code, error.message, error.data);
-      }
-      recordTraffic('mcp', toolName, Date.now() - startedAt, true);
-      recordMcpUsage(context?.licenseId, toolName, true);
-      const message = error instanceof Error ? error.message : 'Tool execution failed';
-      return rpcOk(id, {
-        content: [{ type: 'text', text: JSON.stringify({ error: message }) }],
-        structuredContent: { error: message },
-        isError: true,
-      });
-    }
+          if (paid) {
+            const handler = paid(async (callArgs) => {
+                      // The x402 payment is the overage charge; do not also spend an
+                      // included allowance for this call.
+                      const result = await execute(callArgs, true);
+                      if (!result) throw new Error(`Unknown tool: ${toolName}`);
+                      return result;
+                    });
+            const meta = (params._meta && typeof params._meta === 'object' ? params._meta : {}) as Record<string, unknown>;
+            return rpcOk(id, await handler(args, { _meta: meta }));
+          }
+
+          const result = await execute(args);
+          if (!result) {
+            return rpcErr(id, -32602, `Unknown tool: ${toolName}`);
+          }
+          return rpcOk(id, result);
+        } catch (error) {
+          // A payment challenge is a normal reply, not a failed tool call.
+          if (isPaymentRequiredError(error)) {
+            return rpcErr(id, error.code, error.message, error.data);
+          }
+          if (error instanceof SavantQuotaError) {
+                    return rpcErr(id, -32002, error.message, {
+                      code: 'SAVANT_QUOTA_EXHAUSTED',
+                      quota: error.quota,
+                      hint: 'Enable x402 pay-per-call or upgrade for a larger allowance.',
+                    });
+                  }
+          recordTraffic('mcp', toolName, Date.now() - startedAt, true);
+          recordMcpUsage(context?.licenseId, toolName, true);
+          recordMcpCallKind(isSavantTool(toolName) ? 'savant' : 'read_only');
+          const message = error instanceof Error ? error.message : 'Tool execution failed';
+          return rpcOk(id, {
+            content: [{ type: 'text', text: JSON.stringify({ error: message }) }],
+            structuredContent: { error: message },
+            isError: true,
+          });
+        }
   }
 
   if (method === 'resources/list') {

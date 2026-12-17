@@ -24,6 +24,7 @@ import { getFigure, listFigures } from '../figures';
 import { recordCoStudyPair } from '../brain';
 import { boundedString } from '../../lib/security';
 import { getSavantClient } from '../savant';
+import { consumeSavantQuota, getSavantQuota, SavantQuotaError } from '../savant-quota';
 import { verifyCitation } from './verify-citation';
 import { auditText, MAX_AUDIT_TEXT_CHARS } from '../audit';
 import { getHistoricalContext } from '../historical-context';
@@ -527,13 +528,34 @@ export function filterResearchEvidence(
 
 function toolResult(data: Record<string, unknown>, isError = false) {
   return {
-    content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+    content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
     structuredContent: data,
     ...(isError ? { isError: true } : {}),
   };
 }
 
-export async function executeTool(name: string, args: Record<string, unknown>) {
+/** The one MCP tool that runs through Savant and has its own quota. */
+export function isSavantTool(name: string): boolean {
+  return name === 'ilm_research';
+}
+
+export interface ToolExecutionOptions {
+  /** License key subject for quota metering; absent for anonymous callers. */
+  licenseId?: string;
+  /** Per-key Savant/deep-read monthly cap. */
+  savantLimit?: number;
+  /**
+   * True when the caller paid per call via x402. The Savant allowance is then
+   * intentionally not consumed: the payment is the charge.
+   */
+  allowOverage?: boolean;
+}
+
+export async function executeTool(
+  name: string,
+  args: Record<string, unknown>,
+  options: ToolExecutionOptions = {}
+) {
   switch (name) {
     case 'ilm_search_passages': {
       const query = boundedString(args.query, 500);
@@ -853,6 +875,16 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
         });
       }
 
+      const savantSubject = options.licenseId
+        ? {
+            subjectKey: `license:${options.licenseId}`,
+            tier: 'developer' as const,
+            licenseId: options.licenseId,
+            savantLimit: options.savantLimit,
+          }
+        : null;
+      let savantQuotaError: SavantQuotaError | null = null;
+
       try {
         const result = await savant.generateJson({
           schemaName: 'ilm_research',
@@ -867,6 +899,19 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
 
         const evidence = filterResearchEvidence(passages, result.data.evidence);
 
+        // Consume only after the model answer exists, and only for a keyed
+        // caller that did not pay per call. The conditional increment is the
+        // hard cap; a failed consume surfaces as a quota error rather than
+        // silently spending past the allowance.
+        if (savantSubject && !options.allowOverage) {
+          const consumed = await consumeSavantQuota(savantSubject, new Date(), 1);
+          if (!consumed) {
+            const quota = await getSavantQuota(savantSubject);
+            savantQuotaError = new SavantQuotaError(quota);
+            throw savantQuotaError;
+          }
+        }
+
         return toolResult({
           query,
           // A verdict of addressed with no valid key would be an unsupported claim.
@@ -877,6 +922,7 @@ export async function executeTool(name: string, args: Record<string, unknown>) {
           usage: result.usage,
         });
       } catch {
+        if (savantQuotaError) throw savantQuotaError;
         return toolResult({
           query,
           verdict: search.verdict,

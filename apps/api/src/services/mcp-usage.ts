@@ -10,6 +10,7 @@
 
 import { prisma } from './passage';
 import { dayKey } from './traffic';
+import { savantLimitForLicense } from './savant-quota';
 
 const FLUSH_MS = 15_000;
 
@@ -113,22 +114,67 @@ export interface LicenseUsage {
   month: string;
   dailyUsed: number;
   monthlyUsed: number;
+  /** Calls to tools other than the Savant-backed research tool. */
+  readOnlyUsed: number;
+  /** Savant/deep-read calls used this month (MCP research + web deep reads). */
+  savantUsed: number;
+  savantQuota: number;
+  savantRemaining: number;
 }
 
-/** Current-day and current-month MCP call counts for one key. */
-export async function getLicenseUsage(licenseId: string): Promise<LicenseUsage> {
+/**
+ * Current-day and current-month usage for one key.
+ *
+ * Read-only and Savant are separate buckets. `SavantUsage` is the source of
+ * truth for Savant because it also covers web deep reads; `McpUsageDaily`
+ * supplies read-only counts and the all-tools total. The monthly total includes
+ * both, for dashboards that still use the old single number.
+ */
+export async function getLicenseUsage(
+  licenseId: string,
+  license?: { tier: string; isFree: boolean }
+): Promise<LicenseUsage> {
   const month = currentMonth();
-  const [daily, monthly] = await Promise.all([
-    prisma.mcpUsageDaily.aggregate({
-      where: { licenseId, day: dayKey() },
-      _sum: { calls: true },
-    }),
-    prisma.mcpUsageDaily.aggregate({
-      where: { licenseId, day: { gte: monthStart(month) } },
-      _sum: { calls: true },
-    }),
-  ]);
-  return { month, dailyUsed: daily._sum.calls ?? 0, monthlyUsed: monthly._sum.calls ?? 0 };
+  const today = dayKey();
+  const rows = await prisma.mcpUsageDaily.findMany({
+    where: { licenseId, day: { gte: monthStart(month) } },
+    select: { day: true, tool: true, calls: true },
+  });
+
+  let dailyUsed = 0;
+  let monthlyUsed = 0;
+  let readOnlyUsed = 0;
+  let savantMcpUsed = 0;
+  for (const row of rows) {
+    monthlyUsed += row.calls;
+    if (row.day === today) dailyUsed += row.calls;
+    if (row.tool === 'ilm_research') savantMcpUsed += row.calls;
+    else readOnlyUsed += row.calls;
+  }
+
+  let savantUsed = savantMcpUsed;
+  let savantQuota = license ? savantLimitForLicense(license.tier, license.isFree) : 0;
+  if (license) {
+    const savantRow = await prisma.savantUsage.findUnique({
+      where: { subjectKey_period: { subjectKey: `license:${licenseId}`, period: month } },
+      select: { used: true },
+    });
+    // SavantUsage includes MCP research and web deep reads; do not add the MCP
+    // rows again or the same calls would be counted twice. If the row is
+    // missing but MCP usage exists, fall back to the MCP count rather than
+    // silently reporting zero.
+    savantUsed = Math.max(savantMcpUsed, savantRow?.used ?? 0);
+  }
+
+  return {
+    month,
+    dailyUsed,
+    monthlyUsed,
+    readOnlyUsed,
+    savantUsed,
+    savantQuota,
+    savantRemaining: Math.max(0, savantQuota - savantUsed),
+  };
 }
 
 export type QuotaResult =

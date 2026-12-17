@@ -552,8 +552,8 @@ export function DevelopersClient() {
             <h3 className="mb-2 text-sm font-semibold text-fg">Why Ilm MCP</h3>
             <ul className="space-y-1.5">
               <li>• <strong>9 sacred traditions</strong> (47,669 passages) — not locked to one corpus or language.</li>
-              <li>• <strong>11 grounded tools</strong> including anti-hallucination citation verification (<code className="font-mono">ilm_verify_citation</code>) and statement weighing (<code className="font-mono">ilm_weigh</code>).</li>
-              <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall. A free key adds 500 MCP calls/month.</li>
+              <li>• <strong>12 grounded tools</strong> including anti-hallucination citation verification (<code className="font-mono">ilm_verify_citation</code>) and statement weighing (<code className="font-mono">ilm_weigh</code>).</li>
+              <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall. A free key adds 500 read-only calls + 3 Savant deep-reads/month.</li>
               <li>• <strong>Honest silence</strong> — corpus-level verdicts report <code className="font-mono">unaddressed</code> instead of forcing weak matches.</li>
               <li>• <strong>Agent-native x402</strong> — autonomous agents without a key, or on a free key, can pay per call for <code className="font-mono">ilm_weigh</code> and <code className="font-mono">ilm_research</code>.</li>
             </ul>
@@ -563,8 +563,8 @@ export function DevelopersClient() {
             <h3 className="mb-2 text-sm font-semibold text-fg">Rate Limits &amp; Provenance</h3>
             <ul className="space-y-1.5">
               <li>• Free anonymous: 600 req/min (shared IP)</li>
-              <li>• Free key: 500 MCP calls/month, 600 req/min</li>
-              <li>• Developer API ($29/mo): 1,200 req/min, 100,000 MCP calls/month</li>
+              <li>• Free key: 500 read-only + 3 Savant deep-reads/month, 600 req/min</li>
+              <li>• Developer API ($29/mo): 1,200 req/min, 100,000 read-only + 50 Savant deep-reads/month</li>
               <li>• Institutional: 2,400 req/min</li>
               <li>• MCP calls per key are capped per day and per UTC month (<code className="font-mono">dailyQuota</code>/<code className="font-mono">monthlyQuota</code>); over-quota calls return 429.</li>
               <li>• Every response carries explicit <code className="font-mono">source</code> provenance (<code className="font-mono">jev</code>, <code className="font-mono">laya</code>, <code className="font-mono">local</code>, or <code className="font-mono">derived</code>).</li>

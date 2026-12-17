@@ -166,6 +166,23 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(badTool?.error?.code).toBe(-32602);
   });
 
+  it('rejects an exhausted Savant allowance with a structured quota error and upgrade hint', async () => {
+    const res = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 30,
+        method: 'tools/call',
+        params: { name: 'ilm_research', arguments: { query: 'mercy and justice' } },
+      },
+      { licenseId: 'lic-test', licenseIsFree: false, savantQuota: 0 }
+    );
+    expect(res?.error?.code).toBe(-32002);
+    expect(res?.error?.data).toMatchObject({
+      code: 'SAVANT_QUOTA_EXHAUSTED',
+      hint: expect.stringContaining('x402'),
+    });
+  });
+
   it('emits a valid /.well-known/mcp.json Server Card', () => {
     const card = buildMcpServerCard('https://ilm-api.fly.dev');
     expect(card.name).toBe('ilm-mcp');

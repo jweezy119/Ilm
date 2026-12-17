@@ -20,10 +20,10 @@ the API, and the admin console should not drift apart.
 | Tier | Price | MCP quota | Rate | Tools | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Free Reader | $0 | anonymous 600 req/min | shared IP | 10 read-only tools + web | No key; all 9 corpora |
-| Free Developer | $0 | 500 calls/month | 600/min | 10 read-only tools | Self-serve key; advanced tools require x402 |
-| Ilm Scholar | $7/mo or $60/yr | n/a (web sync) | n/a | web workspace, sync, JSON backup, BibTeX/PDF | License key activates Library/Collections/Journeys |
-| Developer API | $29/mo | 100,000 calls/month | 1,200/min | all 12 tools incl. `ilm_weigh`/`ilm_research` | Key issued after Square payment; monthly cap |
-| Class Pass | $99 one-time | per reader key | 600/min | read-only + reader workflow | Up to 30 readers; self-serve code, no SSO/LMS |
+| Free Developer | $0 | 500 read-only + 3 Savant/month | 600/min | 10 read-only tools + 3 deep-reads | Self-serve key; `ilm_weigh`/research overage via x402 |
+| Ilm Scholar | $9/mo or $60/yr | n/a (web sync) | n/a | web workspace, sync, JSON backup, BibTeX/PDF, Reading Lenses, Saved Journeys, 30 Savant deep-reads | License key activates Library/Collections/Journeys |
+| Developer API | $29/mo | 100,000 read-only + 50 Savant/month | 1,200/min | all 12 tools incl. `ilm_weigh`/`ilm_research` | API-only; no Scholar bundle. Key issued after Square payment; monthly caps |
+| Class Pass | $149/quarter, recurring | per reader key | 600/min | read-only + reader workflow | Up to 30 seats/quarter; renews quarterly; self-serve code or mailto inquiry, no SSO/LMS |
 | Institutional / Commercial | quote | 2,400+/min or custom | custom | custom journeys, institutional API, AGPL commercial license | Contact; procurement/legal as needed |
 
 `0` in a quota column means unlimited. Daily and monthly caps both apply; the
@@ -31,17 +31,26 @@ stricter one gates the request.
 
 ## Enforcement
 
-- Every licensed MCP request resolves the key, then checks the daily quota and
-  the UTC-month quota before executing tool calls. A JSON-RPC batch costs one
-  quota unit per tool call, not per HTTP request.
-- Over-quota returns HTTP 429 with `QUOTA_EXCEEDED` (daily) or
-  `MONTHLY_QUOTA_EXCEEDED` (monthly) and a message naming the allowance.
-- `ilm_weigh` and `ilm_research` are paid tools. Anonymous agents and free keys
-  must pay per call via x402; a paid Developer key bypasses x402. A free key
-  cannot use them just by presenting a key.
+- Every licensed MCP request resolves the key, then checks the daily read-only
+  quota and the UTC-month read-only quota before executing read-only tool
+  calls. `ilm_research` is metered separately against the key's Savant/
+  deep-read allowance; the count is incremented with a conditional update so
+  concurrent calls cannot both take the last slot. A JSON-RPC batch costs one
+  quota unit per tool call in the correct bucket, not per HTTP request.
+- Over-quota returns HTTP 429 with `QUOTA_EXCEEDED` (daily read-only) or
+  `MONTHLY_QUOTA_EXCEEDED` (monthly read-only), or
+  `SAVANT_QUOTA_EXHAUSTED` (model-backed). The JSON-RPC error data includes the
+  quota and a hint to upgrade or use x402 pay-per-call.
+- `ilm_weigh` is a read-only tool for keyed callers; anonymous callers pay per
+  call via x402. `ilm_research` is Savant-metered: a keyed caller with remaining
+  allowance executes free; an exhausted allowance can use x402 pay-per-call
+  (with a hard per-key monthly cap) or returns the structured quota error when
+  x402 is not configured. A free key cannot use paid tools just by presenting
+  a key.
 - Usage is recorded per key per tool per UTC day in `mcp_usage_daily`; the
-  monthly total is the sum of that month's rows. Counters are soft (a restart
-  or brief database blip can undercount by a few calls) but never lock a paying
+  monthly total is the sum of that month's rows. Savant use is recorded in
+  `savant_usage` and includes web deep reads. Counters are soft (a restart or
+  brief database blip can undercount by a few calls) but never lock a paying
   caller out on a database error.
 - `requestsUsed` remains a throttled lifetime counter for dashboards and the
   `/api/license/me` display; it is not the quota.
@@ -49,19 +58,25 @@ stricter one gates the request.
 ## Key issuance
 
 - **Free developer key:** `POST /api/license/dev-free` (rate-limited per IP,
-  5/min). Mints an `ilm_dev_` key with 500/month, 600/min, `is_free = true`.
-  The raw key is returned once. No email, no Square, no account.
+  5/min). Mints an `ilm_dev_` key with 500 read-only calls/month, 3 Savant
+  deep-reads/month, 600/min, `is_free = true`. The raw key is returned once.
+  No email, no Square, no account.
 - **Paid Developer key:** Square checkout, then `POST /api/license/claim` with
   the subscription id and the Square customer email. The webhook can also apply
-  subscription state and set expiry. Mints 100,000/month, 1,200/min,
-  `is_free = false`. If the operator has not configured Square, the key is
-  issued manually to the receipt email.
+  subscription state and set expiry. Mints 100,000 read-only calls/month, 50
+  Savant deep-reads/month, 1,200/min, `is_free = false`. If the operator has
+  not configured Square, the key is issued manually to the receipt email.
 - **Scholar:** same key-claim mechanics with a Scholar license; the web app
-  uses it for cross-device Library/Collections/Journeys sync, JSON backup, and
-  BibTeX/PDF exports. Scholar does not by itself grant the Developer API quota.
+  uses it for cross-device Library/Collections/Journeys sync, JSON backup,
+  BibTeX/PDF exports, Reading Lenses, Saved Journeys, and 30 Savant deep-reads
+  per month. Scholar does not by itself grant the Developer API quota. A
+  separate $9/mo Scholar subscription is the normal path; it does not change
+  the Developer API quotas.
 - **Class Pass:** instructor purchases; an operator or fulfillment flow mints
   up to 30 reader keys (or one class code redeemable by readers) and emails the
-  code. No SSO, no LMS, no contract.
+  code. $149 per quarter, renewing every quarter, up to 30 seats/quarter.
+  Self-serve checkout/code redemption or a mailto inquiry; no SSO, no LMS,
+  no contract.
 - **Admin:** `POST /api/admin/licenses` mints any tier with explicit
   `dailyQuota`, `monthlyQuota`, `isFree`, and rate limit. `ADMIN_TOKEN` gates it.
 
@@ -71,10 +86,10 @@ Web (Next.js public env):
 
 - `NEXT_PUBLIC_SCHOLAR_URL` — monthly Scholar checkout.
 - `NEXT_PUBLIC_SCHOLAR_ANNUAL_URL` — $60/year checkout. If unset, the yearly
-  toggle falls back to the monthly link; set it when the annual product exists.
+  toggle falls back to contact; set it when the annual product exists.
 - `NEXT_PUBLIC_API_TIER_URL` — $29/month API checkout.
 - `NEXT_PUBLIC_STUDY_PACK_URL` — $9 study pack checkout.
-- `NEXT_PUBLIC_CLASS_PASS_URL` — $99 Class Pass checkout.
+- `NEXT_PUBLIC_CLASS_PASS_URL` — $149/quarter recurring checkout.
 
 API:
 
@@ -104,6 +119,9 @@ queries, or passage text in the event stream.
 - Migration `22_monthly_quota_free` must apply to the deployed database before
   new code reads `monthly_quota`.
 - Smoke: issue a free key, call `/api/license/me`, confirm
-  `monthlyQuota=500`, `isFree=true`, and `monthlyUsage` increments after MCP
-  calls; confirm a 501st call returns `MONTHLY_QUOTA_EXCEEDED`; confirm a paid
-  key gets 100,000/month and bypasses x402 for `ilm_weigh`/`ilm_research`.
+  `monthlyQuota=500`, `savantQuota=3`, `isFree=true`, and `readOnlyUsage` /
+  `savantUsage` increment after MCP calls; confirm the 501st read-only call
+  returns `MONTHLY_QUOTA_EXCEEDED` and the 4th Savant call returns
+  `SAVANT_QUOTA_EXHAUSTED` with an upgrade/x402 hint; confirm a paid Developer
+  key gets 100,000 read-only + 50 Savant/month and bypasses x402 for
+  `ilm_weigh`/`ilm_research` within those buckets.

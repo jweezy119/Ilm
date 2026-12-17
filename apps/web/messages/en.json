@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yada Ilm — Cross-Tradition Scripture Search",
-    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together, in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
+    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 47,669 passages across 9 traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
     "jump": "Jump",
@@ -1105,9 +1105,9 @@
   },
   "pricing": {
     "title": "Ilm Scholar, API & Study Packs",
-    "intro": "Reading, search, comparison, and lexicons stay free forever — with zero ads and zero generated prose. Paid tiers fund independent hosting and unlock cross-device sync, academic exports, and high-rate API access.",
+    "intro": "Reading, search, comparison, and lexicons stay free forever — with zero ads and zero generated prose. Paid tiers unlock cross-device sync, academic exports, and high-rate API access.",
     "freeForever": "Search, Weigh and Verify are free forever. Scholar adds convenience and higher limits.",
-    "donationNote": "Prefer to support without subscribing? One-time donations of $9.99, $29.99 or $99.99 are welcome, and $9.99 unlocks 15 extra deep reads for the month.",
+    "donationNote": "Prefer to support without subscribing? One-time donations of $9.99, $29.99 or $99.99 are welcome, and $9.99 unlocks 15 extra deep reads for the month. Your support keeps ad-free hosting and independent development running.",
     "purchased": "Payment received. Your API key is issued manually after checkout and sent to the email on the Square receipt. If it has not arrived, reply to that receipt or contact",
     "active": "Active {tier} license ({prefix}…) · {rate} req/min · {usage} · Workspace synced",
     "openLibrary": "Open synced Library →",
@@ -1132,23 +1132,25 @@
       "Cross-device Workspace Sync via license key (phone + desktop)",
       "Full JSON Workspace Backup & Restore",
       "BibTeX (.bib) academic citations & Print/PDF study guides",
-      "Directly funds ad-free, open-source hosting"
+      "Reading Lenses and Saved Journeys",
+      "30 Savant deep-reads per month"
     ],
     "getScholar": "Get Ilm Scholar",
     "requestScholar": "Request Scholar Key",
     "apiLabel": "Developer & Research API",
     "apiTagline": "For apps, researchers & content pipelines",
     "apiFeatures": [
-      "Everything in Ilm Scholar",
+      "API-only: JSON access to /search, /cross-examine, /compare, /figures & /lexicon",
+      "100,000 read-only API/MCP calls per month",
+      "50 Savant/deep-read calls per month",
       "Dedicated X-API-Key (1,200 req/min sustained)",
-      "JSON access to /search, /cross-examine, /compare, /figures & /lexicon",
-      "Explicit provenance tags (jev / laya / local / derived) on every score",
+      "Commercial use and explicit provenance tags (jev / laya / local / derived) on every score",
       "Usage telemetry via GET /api/license/me"
     ],
     "subscribe": "Subscribe · $29/mo",
-    "apiNote": "Monthly subscription · key issued after payment",
+    "apiNote": "API-only, no Scholar included. Add Ilm Scholar for +$9/mo, or start with the free developer tier below. Monthly subscription · key issued after payment.",
     "apiDocs": "Read API documentation →",
-    "packsTitle": "Curated Primary-Source Study Packs · $9 one-time",
+    "packsTitle": "Curated Primary-Source Study Packs · $9 each",
     "packsBody": "Printable PDF + Markdown/Obsidian study bundles assembled directly from Ilm’s corpus (11 Shared Figures Across 3 Scripts, 30 KJV Words That Changed Meaning, and Comparative Themes) — zero commentary, citation-verified.",
     "orderPack": "Order Study Pack",
     "contactOrder": "Contact to order →",
@@ -1166,10 +1168,10 @@
     "billingMonthly": "Monthly",
     "billingYearly": "Yearly",
     "perYear": "/ year",
-    "annualNote": "$60/year · about $5/month",
-    "freeApiTitle": "Free developer key",
-    "freeApiBody": "500 MCP calls per month, 600 req/min, read-only tools. No account.",
-    "freeApiCta": "Get a free key",
+    "annualNote": "$60/year · about $5/month · annual recommended",
+    "freeApiTitle": "Free Developer",
+    "freeApiBody": "500 read-only API/MCP calls per month + 3 Savant deep-reads. Rate-limited; no account.",
+    "freeApiCta": "Get a free developer key",
     "freeApiIssuing": "Issuing…",
     "freeApiCopy": "Copy",
     "freeApiCopied": "Copied",
@@ -1178,13 +1180,15 @@
     "freeApiActivated": "Activated",
     "freeApiStoreKey": "Keep this key private; it is shown once.",
     "freeApiError": "Could not issue a free key. Try again shortly.",
-    "classPassTitle": "Class Pass · $99",
-    "classPassBody": "Up to 30 readers for one semester. A self-serve code, no SSO, no LMS.",
+    "classPassTitle": "Class Pass · $149 per quarter",
+    "classPassBody": "Up to 30 seats per quarter; renews quarterly. Self-serve checkout/code redemption; email hello@yadailm.org for institutional codes.",
     "classPassCta": "Get a Class Pass",
     "classPassNote": "Code emailed after payment. Using it in a classroom or library? Email hello@yadailm.org for a free pilot code.",
     "usageMonthly": "{used}/{quota} calls/month",
     "usageDaily": "{quota} calls/day",
-    "usageUnlimited": "Unlimited"
+    "usageUnlimited": "Unlimited",
+    "freeApiNote": "Free for MCP/agent adoption. Read-only tools and 3 model-backed deep-reads; see the Developer plan for 100,000 read-only + 50 Savant calls.",
+    "usageSavant": "{used}/{quota} Savant reads/month"
   },
   "claim": {
     "title": "Already subscribed? Claim your API key",

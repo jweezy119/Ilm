@@ -15,6 +15,7 @@ import type { LicenseInfo, LicenseStatus, LicenseTier, WorkspaceBundle } from '@
 import { prisma } from './passage';
 import { LruCache } from '../lib/corpus-cache';
 import { getLicenseUsage } from './mcp-usage';
+import { savantLimitForLicense } from './savant-quota';
 
 const PREFIX_BY_TIER: Record<LicenseTier, string> = {
   scholar: 'ilm_sch_',
@@ -84,6 +85,8 @@ function toLicenseInfo(row: {
     requestsUsed: row.requestsUsed,
     dailyQuota: row.dailyQuota,
     monthlyQuota: row.monthlyQuota,
+    readOnlyQuota: row.monthlyQuota,
+    savantQuota: savantLimitForLicense(row.tier, row.isFree),
     isFree: row.isFree,
     squareSubscriptionId: row.squareSubscriptionId,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
@@ -164,8 +167,15 @@ export async function getActiveLicenseForWorkspace(workspaceUserId: string): Pro
 
 /** Attach current-month usage to a license for dashboards and the pricing page. */
 export async function withUsage(license: LicenseInfo): Promise<LicenseInfo> {
-  const usage = await getLicenseUsage(license.id);
-  return { ...license, monthlyUsage: usage.monthlyUsed };
+  const usage = await getLicenseUsage(license.id, license);
+  return {
+    ...license,
+    monthlyUsage: usage.monthlyUsed,
+    readOnlyUsage: usage.readOnlyUsed,
+    savantUsage: usage.savantUsed,
+    savantQuota: usage.savantQuota,
+    savantRemaining: usage.savantRemaining,
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * Configured Square / Stripe checkout URLs, accepting HTTPS only.
+ * Configured Square checkout URLs, accepting HTTPS only.
  *
  * Tier links deliberately do NOT fall back to the donation link: a donation
  * delivers no license and no study pack, so sending a buyer there would take
