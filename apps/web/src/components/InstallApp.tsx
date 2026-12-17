@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download, X } from 'lucide-react';
 import { useSearchStore } from '@/store';
+import { track } from '@/lib/events';
 
 /** Chromium's beforeinstallprompt is not in the DOM typings. */
 interface BeforeInstallPromptEvent extends Event {
@@ -47,6 +48,7 @@ export function InstallApp() {
       setPrompt(event as BeforeInstallPromptEvent);
     };
     const onInstalled = () => {
+      track('install_installed');
       setPrompt(null);
       setDismissed(true);
     };
@@ -63,8 +65,12 @@ export function InstallApp() {
   const install = async () => {
     await prompt.prompt();
     const { outcome } = await prompt.userChoice;
-    if (outcome === 'accepted') setPrompt(null);
-    else setDismissed(true);
+    if (outcome === 'accepted') {
+      track('install_accepted');
+      setPrompt(null);
+    } else {
+      setDismissed(true);
+    }
   };
 
   return (

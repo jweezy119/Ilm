@@ -56,6 +56,7 @@ find it. This is the order to work in, not a schedule.
 - Savant quota exhaustion, x402 pay-per-call challenges, and Scholar
   upsell/checkout attempts.
 - Class Pass inquiries and codes issued; pack orders.
+- Workspace export/backup counts and PWA install acceptance/installed counts.
 - Anonymous vs keyed MCP calls and paid-tool x402 challenges.
 
 Do not add third-party analytics or identity; the existing counters are

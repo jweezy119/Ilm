@@ -6,6 +6,12 @@ describe('isWebEvent', () => {
     for (const event of WEB_EVENTS) expect(isWebEvent(event)).toBe(true);
   });
 
+  it('accepts the workspace-export and install funnel events', () => {
+    for (const event of ['workspace_export', 'install_accepted', 'install_installed']) {
+      expect(isWebEvent(event)).toBe(true);
+    }
+  });
+
   it('rejects anything else, so the public counter cannot be filled with noise', () => {
     expect(isWebEvent('search-with-query')).toBe(false);
     expect(isWebEvent('')).toBe(false);

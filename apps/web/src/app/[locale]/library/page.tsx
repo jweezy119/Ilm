@@ -9,6 +9,7 @@ import { CopyCitation } from '@/components/CopyCitation';
 import { AddToJourney } from '@/components/AddToJourney';
 import { SupportBanner } from '@/components/SupportBanner';
 import { api } from '@/lib/api';
+import { track } from '@/lib/events';
 import { useLibraryStore } from '@/store';
 import { getTextLabel } from '@/lib/utils';
 
@@ -182,6 +183,7 @@ function LibraryView() {
       a.href = url;
       a.download = `ilm-workspace-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
+      track('workspace_export');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setSyncNotice('Downloaded portable workspace backup.');
     } catch {

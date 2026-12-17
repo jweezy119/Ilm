@@ -35,6 +35,9 @@ export const WEB_EVENTS = [
   'free_key_claimed',
   'free_key_activated',
   'license_activated',
+  'workspace_export',
+  'install_accepted',
+  'install_installed',
 ] as const;
 
 export type WebEvent = (typeof WEB_EVENTS)[number];
