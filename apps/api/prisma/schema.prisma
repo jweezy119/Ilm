@@ -543,6 +543,10 @@ model License {
   requestsUsed    Int       @default(0) @map("requests_used")
   /// MCP tool calls allowed per UTC day. Zero means unlimited.
   dailyQuota      Int       @default(10000) @map("daily_quota")
+  /// MCP tool calls allowed per UTC month. Zero means unlimited.
+  monthlyQuota    Int       @default(0) @map("monthly_quota")
+  /// True for self-serve free developer keys (500 calls/month).
+  isFree          Boolean   @default(false) @map("is_free")
   /// Square subscription that pays for this key, once the operator links it.
   squareSubscriptionId String? @unique @map("square_subscription_id")
   squareCustomerId     String? @map("square_customer_id")

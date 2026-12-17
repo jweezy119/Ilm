@@ -244,6 +244,8 @@ export async function claimSquareLicense(input: {
       squareSubscriptionId: input.subscriptionId,
       rateLimitPerMin: 1200,
       dailyQuota: 10_000,
+      monthlyQuota: 100_000,
+      isFree: false,
       expiresAt,
     });
     await prisma.license.update({

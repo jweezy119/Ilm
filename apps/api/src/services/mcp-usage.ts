@@ -93,46 +93,113 @@ export async function flushMcpUsage(): Promise<void> {
  * soft quota.
  */
 const quotaCache = new Map<string, { day: string; used: number }>();
+const monthlyQuotaCache = new Map<string, { month: string; used: number }>();
 
 export function resetMcpQuotaCache(): void {
   quotaCache.clear();
+  monthlyQuotaCache.clear();
 }
 
+/** UTC calendar month, the bucket every monthly allowance shares. */
+export function currentMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function monthStart(month: string): string {
+  return `${month}-01`;
+}
+
+export interface LicenseUsage {
+  month: string;
+  dailyUsed: number;
+  monthlyUsed: number;
+}
+
+/** Current-day and current-month MCP call counts for one key. */
+export async function getLicenseUsage(licenseId: string): Promise<LicenseUsage> {
+  const month = currentMonth();
+  const [daily, monthly] = await Promise.all([
+    prisma.mcpUsageDaily.aggregate({
+      where: { licenseId, day: dayKey() },
+      _sum: { calls: true },
+    }),
+    prisma.mcpUsageDaily.aggregate({
+      where: { licenseId, day: { gte: monthStart(month) } },
+      _sum: { calls: true },
+    }),
+  ]);
+  return { month, dailyUsed: daily._sum.calls ?? 0, monthlyUsed: monthly._sum.calls ?? 0 };
+}
+
+export type QuotaResult =
+  | { allowed: true }
+  | { allowed: false; limit: 'daily' | 'monthly' };
+
 /**
- * Reserve `cost` calls against today's quota. False means the caller is over it.
+ * Reserve `cost` calls against today's daily quota and this UTC month's
+ * monthly quota. Resolves to the limit that blocked the call, or allowed.
  *
  * A JSON-RPC batch can carry several tool calls in one HTTP request, so the
- * unit is the tool call, not the request.
+ * unit is the tool call, not the request. Both checks use the same soft,
+ * in-memory-plus-database pattern as the daily quota: a restart or a database
+ * blip may undercount by a few calls, but must not lock a paying caller out.
  */
-export async function consumeMcpQuota(licenseId: string, limit: number, cost = 1): Promise<boolean> {
-  if (!Number.isFinite(limit) || limit <= 0) return true;
-  if (cost <= 0) return true;
+
+export async function consumeMcpQuota(
+  licenseId: string,
+  dailyLimit: number,
+  monthlyLimit: number,
+  cost = 1
+): Promise<QuotaResult> {
+  if (cost <= 0) return { allowed: true };
 
   const day = dayKey();
-  const cached = quotaCache.get(licenseId);
-  let used: number;
+  const month = currentMonth();
 
-  if (cached?.day === day) {
-    used = cached.used;
+  let dailyUsed: number;
+  const dailyCached = quotaCache.get(licenseId);
+  if (dailyCached?.day === day) {
+    dailyUsed = dailyCached.used;
   } else {
     try {
       const aggregate = await prisma.mcpUsageDaily.aggregate({
         where: { licenseId, day },
         _sum: { calls: true },
       });
-      used = aggregate._sum.calls ?? 0;
+      dailyUsed = aggregate._sum.calls ?? 0;
     } catch {
       // A database hiccup must not lock a paying caller out.
-      used = 0;
+      dailyUsed = 0;
     }
   }
 
-  // used + cost must fit inside the limit.
-  if (!quotaAllows(used + cost - 1, limit)) {
-    quotaCache.set(licenseId, { day, used });
-    return false;
+  if (!quotaAllows(dailyUsed + cost - 1, dailyLimit)) {
+    quotaCache.set(licenseId, { day, used: dailyUsed });
+    return { allowed: false, limit: 'daily' };
   }
 
-  quotaCache.set(licenseId, { day, used: used + cost });
-  return true;
+  let monthlyUsed: number;
+  const monthlyCached = monthlyQuotaCache.get(licenseId);
+  if (monthlyCached?.month === month) {
+    monthlyUsed = monthlyCached.used;
+  } else {
+    try {
+      const aggregate = await prisma.mcpUsageDaily.aggregate({
+        where: { licenseId, day: { gte: monthStart(month) } },
+        _sum: { calls: true },
+      });
+      monthlyUsed = aggregate._sum.calls ?? 0;
+    } catch {
+      monthlyUsed = 0;
+    }
+  }
+
+  if (!quotaAllows(monthlyUsed + cost - 1, monthlyLimit)) {
+    monthlyQuotaCache.set(licenseId, { month, used: monthlyUsed });
+    return { allowed: false, limit: 'monthly' };
+  }
+
+  quotaCache.set(licenseId, { day, used: dailyUsed + cost });
+  monthlyQuotaCache.set(licenseId, { month, used: monthlyUsed + cost });
+  return { allowed: true };
 }

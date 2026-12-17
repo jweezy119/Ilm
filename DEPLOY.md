@@ -115,6 +115,19 @@ that first request.
 | `TTS_CACHE_DIR` | no | where spoken audio is cached; default `<cwd>/data/tts-cache` |
 | `TTS_CACHE_MAX_BYTES` | no | stop writing past this and prune the oldest; default 4 GB, `0` disables |
 
+Self-serve free developer keys are always available at `POST /api/license/dev-free`
+(5 requests/min per IP; 500 MCP calls/month, read-only tools). No environment
+variable is required. Paid keys claimed through Square now carry a
+100,000-call/month cap. Before deploying the code that reads those columns,
+apply migration `22_monthly_quota_free` (`prisma migrate deploy`).
+
+Web-only public envs for the new offers:
+
+- `NEXT_PUBLIC_SCHOLAR_ANNUAL_URL` — $60/year checkout; if unset, the yearly
+  toggle falls back to the monthly link.
+- `NEXT_PUBLIC_CLASS_PASS_URL` — $99 Class Pass checkout; if unset, the card
+  links to `/contact`.
+
 In production the API refuses to reindex without a valid `ADMIN_TOKEN`, so if you
 plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 `npm run index` directly.

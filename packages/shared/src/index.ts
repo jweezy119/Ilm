@@ -1512,6 +1512,12 @@ export const LicenseInfoSchema = z.object({
   requestsUsed: z.number().int().nonnegative(),
   /** MCP tool calls allowed per UTC day; zero means unlimited. */
   dailyQuota: z.number().int().nonnegative(),
+  /** MCP tool calls allowed per UTC month; zero means unlimited. */
+  monthlyQuota: z.number().int().nonnegative().default(0),
+  /** True for self-serve free developer keys. */
+  isFree: z.boolean().default(false),
+  /** Current-month usage, when the client enriched the license. */
+  monthlyUsage: z.number().int().nonnegative().optional(),
   /** Square subscription linked to this key, if any. */
   squareSubscriptionId: z.string().nullable(),
   expiresAt: z.string().nullable(),

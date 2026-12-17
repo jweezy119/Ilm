@@ -42,8 +42,9 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 
 ## Authentication & Rate Limits
 - Anonymous (Zero Account / Zero OAuth): 600 req/min (shared IP) for all 10 free read-only tools
-- Per-Call Agent Payments (x402): autonomous agents without a key can pay per call for \`ilm_weigh\` and \`ilm_research\` (EVM & Solana, advertised to the Bazaar)
-- Developer API Key ($29/mo): pass \`X-API-Key: ilm_dev_...\` or \`Authorization: Bearer ilm_dev_...\` for 1,200 req/min + daily MCP quota including \`ilm_weigh\` & \`ilm_research\`
+- Self-serve free developer key: 500 MCP calls/month, 600 req/min, read-only tools; no account or email
+- Paid developer key ($29/mo): 1,200 req/min, 100,000 MCP calls/month, including \`ilm_weigh\` & \`ilm_research\`
+- Per-Call Agent Payments (x402): autonomous agents without a key can pay per call for \`ilm_weigh\` and \`ilm_research\` (EVM & Solana, advertised to the Bazaar). Free keys also pay per call for those two tools.
 - Institutional API Key: 2,400 req/min
 
 ## Core Endpoints
@@ -102,6 +103,8 @@ codex mcp add ilm --url https://ilm-api.fly.dev/mcp
 ## Complete MCP Tool Reference (11 Tools)
 
 Every tool carries \`readOnlyHint: true\`, returns both \`content\` (JSON text) and \`structuredContent\` (typed JSON), and attaches canonical clickable \`url\` links on returned passages.
+
+Read-only tools are free at 600/min anonymously and 500/month on a free key. The paid key raises this to 100,000/month. \`ilm_weigh\` and \`ilm_research\` require a paid key or an x402 payment; a free key pays per call for those two.
 
 | Tool | Required Args | Optional Args | Access | What It Returns |
 | --- | --- | --- | --- | --- |

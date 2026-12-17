@@ -14,6 +14,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { LicenseInfo, LicenseStatus, LicenseTier, WorkspaceBundle } from '@ilm/shared';
 import { prisma } from './passage';
 import { LruCache } from '../lib/corpus-cache';
+import { getLicenseUsage } from './mcp-usage';
 
 const PREFIX_BY_TIER: Record<LicenseTier, string> = {
   scholar: 'ilm_sch_',
@@ -66,6 +67,8 @@ function toLicenseInfo(row: {
   rateLimitPerMin: number;
   requestsUsed: number;
   dailyQuota: number;
+  monthlyQuota: number;
+  isFree: boolean;
   squareSubscriptionId: string | null;
   expiresAt: Date | null;
   createdAt: Date;
@@ -80,6 +83,8 @@ function toLicenseInfo(row: {
     rateLimitPerMin: row.rateLimitPerMin,
     requestsUsed: row.requestsUsed,
     dailyQuota: row.dailyQuota,
+    monthlyQuota: row.monthlyQuota,
+    isFree: row.isFree,
     squareSubscriptionId: row.squareSubscriptionId,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -92,6 +97,8 @@ export async function mintLicense(input: {
   workspaceUserId?: string;
   rateLimitPerMin?: number;
   dailyQuota?: number;
+  monthlyQuota?: number;
+  isFree?: boolean;
   squareSubscriptionId?: string | null;
   expiresAt?: Date | null;
 }): Promise<{ rawKey: string; license: LicenseInfo }> {
@@ -109,6 +116,8 @@ export async function mintLicense(input: {
       status: 'active',
       rateLimitPerMin,
       ...(input.dailyQuota !== undefined ? { dailyQuota: input.dailyQuota } : {}),
+      ...(input.monthlyQuota !== undefined ? { monthlyQuota: input.monthlyQuota } : {}),
+      ...(input.isFree !== undefined ? { isFree: input.isFree } : {}),
       ...(input.squareSubscriptionId ? { squareSubscriptionId: input.squareSubscriptionId } : {}),
       expiresAt: input.expiresAt ?? null,
     },
@@ -151,6 +160,12 @@ export async function getActiveLicenseForWorkspace(workspaceUserId: string): Pro
   if (!row) return null;
   const info = toLicenseInfo(row);
   return info.status === 'active' ? info : null;
+}
+
+/** Attach current-month usage to a license for dashboards and the pricing page. */
+export async function withUsage(license: LicenseInfo): Promise<LicenseInfo> {
+  const usage = await getLicenseUsage(license.id);
+  return { ...license, monthlyUsage: usage.monthlyUsed };
 }
 
 /**

@@ -23,6 +23,7 @@ import { buildOpenApiSpec, LLMS_FULL_TXT, LLMS_TXT } from '../services/openapi';
 import { buildMcpServerCard, handleMcpPayload } from '../services/mcp';
 import { verifyLicenseKey } from '../services/licenses';
 import { consumeMcpQuota } from '../services/mcp-usage';
+import { recordTraffic } from '../services/traffic';
 
 export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
 const auditCache = new LruCache<Awaited<ReturnType<typeof auditText>>>({
@@ -263,20 +264,24 @@ app.post('/mcp', {
   ).length;
 
   if (license) {
-    const allowed = await consumeMcpQuota(license.id, license.dailyQuota, toolCalls);
-    if (!allowed) {
+    const quota = await consumeMcpQuota(license.id, license.dailyQuota, license.monthlyQuota, toolCalls);
+    if (!quota.allowed) {
+      recordTraffic('api', 'quota_exceeded', 0);
+      const monthly = quota.limit === 'monthly';
       return fail(
         reply,
         429,
-        'QUOTA_EXCEEDED',
-        `Daily MCP quota reached for this key (${license.dailyQuota} calls)`
+        monthly ? 'MONTHLY_QUOTA_EXCEEDED' : 'QUOTA_EXCEEDED',
+        monthly
+          ? `Monthly MCP quota reached for this key (${license.monthlyQuota} calls/month).`
+          : `Daily MCP quota reached for this key (${license.dailyQuota} calls).`
       );
     }
   }
 
   const response = await handleMcpPayload(
     request.body ?? {},
-    license ? { licenseId: license.id } : undefined
+    license ? { licenseId: license.id, licenseIsFree: license.isFree } : undefined
   );
   if (response === null) {
     return reply.status(202).send();

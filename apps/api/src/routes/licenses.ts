@@ -21,6 +21,7 @@ import {
   revokeLicense,
   exportWorkspace,
   importWorkspace,
+  withUsage,
 } from '../services/licenses';
 import {
   applySquareSubscriptionEvent,
@@ -28,6 +29,7 @@ import {
   subscriptionFromEvent,
   verifySquareSignature,
 } from '../services/square';
+import { recordTraffic } from '../services/traffic';
 
 export async function registerLicenseRoutes(app: FastifyInstance): Promise<void> {
 /* ==========================================================================
@@ -39,11 +41,13 @@ app.get('/api/license/me', async (request: FastifyRequest, reply: FastifyReply) 
   const apiKey = extractApiKey(request.headers);
   if (apiKey) {
     const info = await verifyLicenseKey(apiKey);
-    return ok({ license: info, authenticatedVia: info ? 'api_key' : 'none' });
+    const license = info ? await withUsage(info) : null;
+    return ok({ license, authenticatedVia: info ? 'api_key' : 'none' });
   }
   const userId = identityOf(request, reply);
   const info = await getActiveLicenseForWorkspace(userId);
-  return ok({ license: info, authenticatedVia: info ? 'workspace' : 'none' });
+  const license = info ? await withUsage(info) : null;
+  return ok({ license, authenticatedVia: info ? 'workspace' : 'none' });
 });
 
 /*
@@ -76,6 +80,28 @@ app.post('/api/license/claim', {
   return fail(reply, status, result.reason.toUpperCase(), messages[result.reason] ?? 'Could not claim a key.');
 });
 
+/*
+ * Self-serve free developer key: 500 MCP calls per UTC month, 600 req/min,
+ * read-only tools. No Square subscription and no email; the key is minted
+ * once and returned once. The rate limit is per IP, which stops casual farming
+ * but is not a fortress -- a free key is deliberately cheap.
+ */
+app.post(
+  '/api/license/dev-free',
+  { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+  async (_request, reply) => {
+    const minted = await mintLicense({
+      tier: 'developer',
+      rateLimitPerMin: 600,
+      dailyQuota: 0,
+      monthlyQuota: 500,
+      isFree: true,
+    });
+    recordTraffic('api', 'license_free_issued', 0);
+    return ok({ rawKey: minted.rawKey, license: minted.license });
+  }
+);
+
 app.post('/api/license/activate', {
   config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
 }, async (request: FastifyRequest<{ Body: { key?: string } }>, reply: FastifyReply) => {
@@ -89,7 +115,7 @@ app.post('/api/license/activate', {
   }
 
   reply.setCookie(LIBRARY_COOKIE, activated.workspaceUserId, cookieOptions());
-  return ok({ license: activated.license, synced: true });
+  return ok({ license: await withUsage(activated.license), synced: true });
 });
 
 app.get('/api/workspace/export', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -106,19 +132,22 @@ app.post('/api/workspace/import', {
   return ok(await importWorkspace(userId, bundle));
 });
 
-app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
+app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; monthlyQuota?: number; isFree?: boolean; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
   const denied = requireAdmin(request, reply);
   if (denied) return denied;
   const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
   const days = Number(request.body?.expiresInDays);
   const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
   const dailyQuota = Number(request.body?.dailyQuota);
+  const monthlyQuota = Number(request.body?.monthlyQuota);
   const rateLimitPerMin = Number(request.body?.rateLimitPerMin);
   const minted = await mintLicense({
     tier,
     email: request.body?.email ?? null,
     expiresAt,
     ...(Number.isFinite(dailyQuota) && dailyQuota >= 0 ? { dailyQuota } : {}),
+    ...(Number.isFinite(monthlyQuota) && monthlyQuota >= 0 ? { monthlyQuota } : {}),
+    ...(typeof request.body?.isFree === 'boolean' ? { isFree: request.body.isFree } : {}),
     ...(Number.isFinite(rateLimitPerMin) && rateLimitPerMin > 0 ? { rateLimitPerMin } : {}),
     ...(request.body?.squareSubscriptionId?.trim()
       ? { squareSubscriptionId: request.body.squareSubscriptionId.trim() }
@@ -138,7 +167,11 @@ app.get('/api/admin/mcp-usage', async (request: FastifyRequest<{ Querystring: { 
     where: { day: { gte: since } },
     orderBy: [{ day: 'desc' }, { calls: 'desc' }],
     take: 2000,
-    include: { license: { select: { keyPrefix: true, tier: true, email: true, dailyQuota: true } } },
+    include: {
+      license: {
+        select: { keyPrefix: true, tier: true, email: true, dailyQuota: true, monthlyQuota: true, isFree: true },
+      },
+    },
   });
 
   return ok({
@@ -152,6 +185,8 @@ app.get('/api/admin/mcp-usage', async (request: FastifyRequest<{ Querystring: { 
       tier: row.license.tier,
       email: row.license.email,
       dailyQuota: row.license.dailyQuota,
+      monthlyQuota: row.license.monthlyQuota,
+      isFree: row.license.isFree,
     })),
   });
 });

@@ -722,6 +722,10 @@ export const api = {
   claimLicense: (body: { subscriptionId: string; email: string }) =>
     post<{ rawKey: string; license: LicenseInfo }>('/api/license/claim', body),
 
+  /** Issue a self-serve free developer key: 500 MCP calls/month, read-only. */
+  claimFreeDevKey: () =>
+    post<{ rawKey: string; license: LicenseInfo }>('/api/license/dev-free', {}),
+
   activateLicense: (key: string) => {
     invalidateCache('/api/library');
     invalidateCache('/api/library/collections');

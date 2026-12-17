@@ -75,6 +75,8 @@ function rpcErr(id: string | number | null, code: number, message: string, data?
 /** Identity carried from the HTTP layer, when the caller presented a key. */
 export interface McpContext {
   licenseId?: string;
+  /** Free keys may use read-only tools but not the paid research tools. */
+  licenseIsFree?: boolean;
 }
 
 export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContext): Promise<JsonRpcResponse | null> {
@@ -141,13 +143,15 @@ export async function handleMcpRequest(body: JsonRpcRequest, context?: McpContex
 
     try {
       /*
-       * A licensed caller has already paid by subscription, so only anonymous
-       * agents are offered the per-call x402 option. When x402 is not
-       * configured the wrapper is null and behaviour is unchanged.
+       * Only the two paid tools are wrapped. A paid key bypasses x402; an
+       * anonymous caller or a free key pays per call for those tools. Read-only
+       * tools stay free for everyone, including free keys.
        */
-      const paid = context?.licenseId
-        ? null
-        : await getPaidToolWrapper(toolName, PAID_TOOLS[toolName] ?? toolName);
+      const paidTool = PAID_TOOLS[toolName];
+      const paid =
+        paidTool && (!context?.licenseId || context.licenseIsFree)
+          ? await getPaidToolWrapper(toolName, paidTool)
+          : null;
 
       if (paid) {
         const handler = paid(async (callArgs) => {

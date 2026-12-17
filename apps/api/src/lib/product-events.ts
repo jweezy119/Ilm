@@ -20,6 +20,20 @@ export const WEB_EVENTS = [
   'journey_open',
   'tts_play',
   'donate_click',
+  'pricing_view',
+  'checkout_click_scholar',
+  'checkout_click_scholar_annual',
+  'checkout_click_scholar_contact',
+  'checkout_click_api',
+  'checkout_click_pack',
+  'checkout_click_pack_contact',
+  'checkout_click_class',
+  'checkout_click_class_contact',
+  'checkout_click_institutional',
+  'purchase_complete',
+  'free_key_claimed',
+  'free_key_activated',
+  'license_activated',
 ] as const;
 
 export type WebEvent = (typeof WEB_EVENTS)[number];

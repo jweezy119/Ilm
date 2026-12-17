@@ -286,7 +286,10 @@ export function DevelopersClient() {
               Try Citation Auditor
             </Link>
             <Link href="/pricing" className="btn btn-primary">
-              Get API Key ($29/mo)
+              API Key · $29/mo
+            </Link>
+            <Link href="/pricing" className="btn btn-secondary">
+              Free key · 500/mo
             </Link>
           </div>
         }
@@ -499,7 +502,11 @@ export function DevelopersClient() {
               <code className="font-mono">Authorization: Bearer ilm_…</code> on any request.
             </p>
             <p className="mt-1 text-[11px] text-fg-faint">
-              Already subscribed?{' '}
+              New? Get a free key (500 calls/month) on{' '}
+              <Link href="/pricing" className="text-accent hover:underline">
+                pricing
+              </Link>
+              . Already subscribed?{' '}
               <Link href="/pricing" className="text-accent hover:underline">
                 Claim your key
               </Link>
@@ -525,7 +532,12 @@ export function DevelopersClient() {
                   {status.license.tier.toUpperCase()} · {status.license.status}
                 </p>
                 <p className="mt-1 font-mono">
-                  Limit: {status.license.rateLimitPerMin}/min · MCP: {status.license.dailyQuota.toLocaleString()}/day · Used: {status.license.requestsUsed.toLocaleString()}
+                  Limit: {status.license.rateLimitPerMin}/min · MCP:{' '}
+                  {status.license.monthlyQuota > 0
+                    ? `${status.license.monthlyUsage ?? 0}/${status.license.monthlyQuota.toLocaleString()}/mo`
+                    : `${status.license.dailyQuota.toLocaleString()}/day`}{' '}
+                  · Used: {status.license.requestsUsed.toLocaleString()}
+                  {status.license.isFree ? ' · free' : ''}
                 </p>
               </div>
             ) : status?.error ? (
@@ -541,9 +553,9 @@ export function DevelopersClient() {
             <ul className="space-y-1.5">
               <li>• <strong>9 sacred traditions</strong> (47,669 passages) — not locked to one corpus or language.</li>
               <li>• <strong>11 grounded tools</strong> including anti-hallucination citation verification (<code className="font-mono">ilm_verify_citation</code>) and statement weighing (<code className="font-mono">ilm_weigh</code>).</li>
-              <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall.</li>
+              <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall. A free key adds 500 MCP calls/month.</li>
               <li>• <strong>Honest silence</strong> — corpus-level verdicts report <code className="font-mono">unaddressed</code> instead of forcing weak matches.</li>
-              <li>• <strong>Agent-native x402</strong> — autonomous agents without a key can pay per call for <code className="font-mono">ilm_weigh</code> and <code className="font-mono">ilm_research</code>.</li>
+              <li>• <strong>Agent-native x402</strong> — autonomous agents without a key, or on a free key, can pay per call for <code className="font-mono">ilm_weigh</code> and <code className="font-mono">ilm_research</code>.</li>
             </ul>
           </section>
 
@@ -551,9 +563,10 @@ export function DevelopersClient() {
             <h3 className="mb-2 text-sm font-semibold text-fg">Rate Limits &amp; Provenance</h3>
             <ul className="space-y-1.5">
               <li>• Free anonymous: 600 req/min (shared IP)</li>
-              <li>• Developer API ($29/mo): 1,200 req/min</li>
+              <li>• Free key: 500 MCP calls/month, 600 req/min</li>
+              <li>• Developer API ($29/mo): 1,200 req/min, 100,000 MCP calls/month</li>
               <li>• Institutional: 2,400 req/min</li>
-              <li>• MCP calls per key are capped per day (<code className="font-mono">dailyQuota</code>); over-quota calls return 429.</li>
+              <li>• MCP calls per key are capped per day and per UTC month (<code className="font-mono">dailyQuota</code>/<code className="font-mono">monthlyQuota</code>); over-quota calls return 429.</li>
               <li>• Every response carries explicit <code className="font-mono">source</code> provenance (<code className="font-mono">jev</code>, <code className="font-mono">laya</code>, <code className="font-mono">local</code>, or <code className="font-mono">derived</code>).</li>
             </ul>
           </section>

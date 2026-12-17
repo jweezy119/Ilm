@@ -19,12 +19,20 @@ export function scholarUrl(): string {
   return httpsOrEmpty(process.env.NEXT_PUBLIC_SCHOLAR_URL);
 }
 
+export function scholarAnnualUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_SCHOLAR_ANNUAL_URL);
+}
+
 export function apiTierUrl(): string {
   return httpsOrEmpty(process.env.NEXT_PUBLIC_API_TIER_URL);
 }
 
 export function studyPackUrl(): string {
   return httpsOrEmpty(process.env.NEXT_PUBLIC_STUDY_PACK_URL);
+}
+
+export function classPassUrl(): string {
+  return httpsOrEmpty(process.env.NEXT_PUBLIC_CLASS_PASS_URL);
 }
 
 export interface FiatOption {
