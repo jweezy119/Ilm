@@ -58,6 +58,7 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - GET  /api/figures and GET /api/figures/:slug — 11 shared figures across Arabic, Hebrew & Greek
 - GET  /api/lexicon?word= — published Hebrew/Aramaic, Arabic, Greek & English definitions + Semitic cognates
 - GET  /api/license/me — check active API key tier, rate limit & usage
+- POST /api/license/dev-free — mint a free developer key (500 MCP calls/month)
 `;
 
 export const LLMS_FULL_TXT = `${LLMS_TXT}
@@ -331,6 +332,46 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
           operationId: 'getLicenseStatus',
           summary: 'Check active API key tier, rate limit, and request usage',
           responses: { '200': { description: 'License status envelope' } },
+        },
+      },
+      '/api/license/dev-free': {
+        post: {
+          operationId: 'claimFreeDeveloperKey',
+          summary: 'Mint a free developer key (500 MCP calls/month)',
+          description:
+            'Self-serve, no account required. The key is returned once. Read-only tools are free; ilm_weigh and ilm_research require x402 payments from free or anonymous keys. Rate limited to 5 per minute per IP.',
+          responses: {
+            '200': {
+              description: 'A free license key. Treat rawKey as a password; it is shown once.',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data'],
+                    properties: {
+                      data: {
+                        type: 'object',
+                        required: ['rawKey', 'license'],
+                        properties: {
+                          rawKey: { type: 'string', description: 'The full license key; shown once' },
+                          license: {
+                            type: 'object',
+                            required: ['tier', 'monthlyQuota', 'isFree'],
+                            properties: {
+                              tier: { type: 'string', enum: ['developer'] },
+                              monthlyQuota: { type: 'integer', example: 500 },
+                              isFree: { type: 'boolean', const: true },
+                              rateLimitPerMin: { type: 'integer', example: 600 },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },
