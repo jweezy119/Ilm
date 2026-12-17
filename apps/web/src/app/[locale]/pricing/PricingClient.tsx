@@ -42,9 +42,9 @@ export function PricingClient() {
 
   const monthlyScholarUrl = scholarUrl();
   const annualScholarUrl = scholarAnnualUrl();
-  // Fall back to the monthly link if the annual product is not configured yet;
-  // the operator can set NEXT_PUBLIC_SCHOLAR_ANNUAL_URL when it is.
-  const scholarCheckout = billing === 'annual' ? annualScholarUrl || monthlyScholarUrl : monthlyScholarUrl;
+  // No annual checkout yet: show contact rather than silently charging the
+  // monthly price for a $60 annual plan.
+  const scholarCheckout = billing === 'annual' ? annualScholarUrl || undefined : monthlyScholarUrl;
   const apiCheckout = apiTierUrl();
   const packCheckout = studyPackUrl();
   const classCheckout = classPassUrl();
@@ -285,7 +285,15 @@ export function PricingClient() {
                 {t('subscribe')}
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden />
               </a>
-            ) : null}
+            ) : (
+              <Link
+                href="/contact"
+                onClick={() => track('checkout_click_api_contact')}
+                className="btn btn-secondary w-full justify-center"
+              >
+                {t('requestScholar')}
+              </Link>
+            )}
             <p className="text-center text-[11px] text-fg-faint">{t('apiNote')}</p>
             <FreeApiKeyForm onActivated={setActiveLicense} />
             <Link href="/developers" className="text-center text-xs text-accent hover:underline">

@@ -123,10 +123,24 @@ apply migration `22_monthly_quota_free` (`prisma migrate deploy`).
 
 Web-only public envs for the new offers:
 
+- `NEXT_PUBLIC_SCHOLAR_URL` — $7/month checkout; unset, the button links to
+  `/contact`.
 - `NEXT_PUBLIC_SCHOLAR_ANNUAL_URL` — $60/year checkout; if unset, the yearly
-  toggle falls back to the monthly link.
+  toggle links to `/contact` instead of charging the monthly price.
+- `NEXT_PUBLIC_API_TIER_URL` — $29/month Developer API checkout; unset, the
+  button links to `/contact`.
+- `NEXT_PUBLIC_STUDY_PACK_URL` — $9 pack checkout; unset, the pack card links
+  to `/contact`.
 - `NEXT_PUBLIC_CLASS_PASS_URL` — $99 Class Pass checkout; if unset, the card
   links to `/contact`.
+
+Create one Square/Stripe payment link per product ($7, $60, $9, $99) and put
+each URL in its environment. The checkout links are external; the webhook
+mints the key only after Square confirms the subscription or payment.
+
+These are `NEXT_PUBLIC_` values, so they are inlined into the web bundle at
+build time. Set them in the web app's environment before `fly deploy` for the
+web, not after.
 
 In production the API refuses to reindex without a valid `ADMIN_TOKEN`, so if you
 plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run

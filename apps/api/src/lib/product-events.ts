@@ -25,6 +25,7 @@ export const WEB_EVENTS = [
   'checkout_click_scholar_annual',
   'checkout_click_scholar_contact',
   'checkout_click_api',
+  'checkout_click_api_contact',
   'checkout_click_pack',
   'checkout_click_pack_contact',
   'checkout_click_class',
