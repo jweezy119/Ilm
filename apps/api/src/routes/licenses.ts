@@ -76,6 +76,7 @@ app.post('/api/license/claim', {
     not_active: 'That subscription is not active.',
     email_mismatch: 'That email does not match the subscription.',
     already_claimed: 'A key has already been issued for that subscription.',
+    plan_not_entitled: 'This subscription is not eligible for a self-serve key.',
   };
   return fail(reply, status, result.reason.toUpperCase(), messages[result.reason] ?? 'Could not claim a key.');
 });

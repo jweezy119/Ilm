@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluateClaim,
   expiryForSubscription,
+  entitlementForPlanVariation,
   squareSignature,
   subscriptionFromEvent,
   verifySquareSignature,
@@ -101,5 +102,37 @@ describe('Square subscription events', () => {
       '2027-01-05T23:59:59.999Z'
     );
     expect(expiryForSubscription({ ...base, status: 'PAUSED' }, now)).toEqual(now);
+  });
+});
+
+describe('Square plan entitlements', () => {
+  it('mints developer quotas only for the Developer plan variation', () => {
+    expect(entitlementForPlanVariation('EWXLJTQS626MGWMZE4BIVBEF')).toEqual({
+      tier: 'developer',
+      rateLimitPerMin: 1200,
+      dailyQuota: 10_000,
+      monthlyQuota: 100_000,
+    });
+  });
+
+  it('mints scholar quotas for every Scholar/Class Pass plan variation', () => {
+    for (const id of [
+      '7WOGCT6DUSRWJHH6PSBEXPAF',
+      'AUEIAFB3W44XR4WOQ7LEOHLE',
+      'SCDM5NVGX2UOD3F2OLEVKIOO',
+      'TKHA6O3GYWSDNRRGP2QIJQWJ',
+    ]) {
+      expect(entitlementForPlanVariation(id)).toEqual({
+        tier: 'scholar',
+        rateLimitPerMin: 600,
+        dailyQuota: 10_000,
+        monthlyQuota: 0,
+      });
+    }
+  });
+
+  it('refuses unknown or missing plan variations instead of falling back to developer', () => {
+    expect(entitlementForPlanVariation('unknown')).toBeNull();
+    expect(entitlementForPlanVariation(null)).toBeNull();
   });
 });

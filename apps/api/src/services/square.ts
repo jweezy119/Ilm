@@ -12,7 +12,7 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { LicenseInfo } from '@ilm/shared';
+import type { LicenseInfo, LicenseTier } from '@ilm/shared';
 import { prisma } from './passage';
 import { mintLicense } from './licenses';
 
@@ -118,11 +118,70 @@ export interface SquareSubscription {
   customerId: string | null;
   /** YYYY-MM-DD, the last day already paid for. */
   chargedThroughDate: string | null;
+  planVariationId: string | null;
 }
 
 export interface SquareCustomer {
   id: string;
   email: string | null;
+}
+
+export interface PlanEntitlement {
+  tier: LicenseTier;
+  rateLimitPerMin: number;
+  dailyQuota: number;
+  /** 0 means unlimited, per the existing quota convention. */
+  monthlyQuota: number;
+}
+
+/**
+ * The Square plan variation is the source of truth for what a paid subscription
+ * may do. Without this, every subscription would mint a developer key with the
+ * 100k/month Developer API quota, which is a privilege escalation for Scholar
+ * and Class Pass buyers.
+ */
+const PLAN_ENTITLEMENTS: Record<string, PlanEntitlement> = {
+  // Developer API, $29/month: 100,000 read-only + 50 Savant/month.
+  EWXLJTQS626MGWMZE4BIVBEF: {
+    tier: 'developer',
+    rateLimitPerMin: 1200,
+    dailyQuota: 10_000,
+    monthlyQuota: 100_000,
+  },
+  // Scholar monthly, $9/month (relative-pricing plan variation).
+  '7WOGCT6DUSRWJHH6PSBEXPAF': {
+    tier: 'scholar',
+    rateLimitPerMin: 600,
+    dailyQuota: 10_000,
+    monthlyQuota: 0,
+  },
+  // Scholar annual, $60/year.
+  AUEIAFB3W44XR4WOQ7LEOHLE: {
+    tier: 'scholar',
+    rateLimitPerMin: 600,
+    dailyQuota: 10_000,
+    monthlyQuota: 0,
+  },
+  // Class Pass, $149/quarter: one reader key per seat/reader.
+  SCDM5NVGX2UOD3F2OLEVKIOO: {
+    tier: 'scholar',
+    rateLimitPerMin: 600,
+    dailyQuota: 10_000,
+    monthlyQuota: 0,
+  },
+  // Scholar monthly plan, $9/month (static-price plan variation).
+  TKHA6O3GYWSDNRRGP2QIJQWJ: {
+    tier: 'scholar',
+    rateLimitPerMin: 600,
+    dailyQuota: 10_000,
+    monthlyQuota: 0,
+  },
+};
+
+export function entitlementForPlanVariation(
+  planVariationId: string | null
+): PlanEntitlement | null {
+  return planVariationId ? PLAN_ENTITLEMENTS[planVariationId] ?? null : null;
 }
 
 async function squareGet<T>(path: string): Promise<T | null> {
@@ -157,6 +216,7 @@ export async function getSquareSubscription(id: string): Promise<SquareSubscript
     status: typeof raw.status === 'string' ? raw.status : 'UNKNOWN',
     customerId: typeof raw.customer_id === 'string' ? raw.customer_id : null,
     chargedThroughDate: typeof raw.charged_through_date === 'string' ? raw.charged_through_date : null,
+    planVariationId: typeof raw.plan_variation_id === 'string' ? raw.plan_variation_id : null,
   };
 }
 
@@ -179,7 +239,8 @@ export type ClaimReason =
   | 'unknown_subscription'
   | 'not_active'
   | 'email_mismatch'
-  | 'already_claimed';
+  | 'already_claimed'
+  | 'plan_not_entitled';
 
 /**
  * Whether a subscription may be turned into a key.
@@ -232,6 +293,9 @@ export async function claimSquareLicense(input: {
   });
   if (reason !== 'ok') return { ok: false, reason };
 
+  const entitlement = entitlementForPlanVariation(subscription!.planVariationId);
+  if (!entitlement) return { ok: false, reason: 'plan_not_entitled' };
+
   const chargedThrough = subscription!.chargedThroughDate;
   const expiresAt = chargedThrough
     ? new Date(`${chargedThrough}T23:59:59.999Z`)
@@ -239,12 +303,12 @@ export async function claimSquareLicense(input: {
 
   try {
     const minted = await mintLicense({
-      tier: 'developer',
+      tier: entitlement.tier,
       email: customer!.email,
       squareSubscriptionId: input.subscriptionId,
-      rateLimitPerMin: 1200,
-      dailyQuota: 10_000,
-      monthlyQuota: 100_000,
+      rateLimitPerMin: entitlement.rateLimitPerMin,
+      dailyQuota: entitlement.dailyQuota,
+      monthlyQuota: entitlement.monthlyQuota,
       isFree: false,
       expiresAt,
     });
