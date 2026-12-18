@@ -98,9 +98,28 @@ test.describe('Admin Operator Console — Licensing & Observability', () => {
   test('unlocks with token, switches to Observability tab, displays alerts, sorts endpoints, and toggles auto-refresh', async ({
     page,
   }) => {
-    await page.route('**/api/admin/licenses', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_LICENSES) })
-    );
+    let unlocked = false;
+    await page.route('**/api/admin/login', (route) => {
+      unlocked = true;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true }),
+      });
+    });
+    await page.route('**/api/admin/licenses', (route) => {
+      if (!unlocked) {
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: false,
+            error: { code: 'UNAUTHORIZED', message: 'Admin authentication required' },
+          }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_LICENSES) });
+    });
     await page.route('**/api/admin/mcp-usage*', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_USAGE) })
     );
