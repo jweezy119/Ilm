@@ -199,8 +199,16 @@ function LibraryView() {
       const parsed = JSON.parse(await file.text()) as WorkspaceBundle;
       const res = await api.importWorkspace(parsed);
       await fetchAll();
+      const truncated =
+        (res.truncated?.collections ?? 0) +
+        (res.truncated?.savedPassages ?? 0) +
+        (res.truncated?.journeyNodes ?? 0);
+      const suffix =
+        truncated > 0
+          ? ` Truncated ${truncated} item(s) beyond the backup export limit.`
+          : '';
       setSyncNotice(
-        `Restored ${res.passagesImported} passages, ${res.collectionsImported} collections, and ${res.journeysImported} journeys.`
+        `Restored ${res.passagesImported} passages, ${res.collectionsImported} collections, and ${res.journeysImported} journeys.${suffix}`
       );
     } catch {
       setError('Invalid workspace backup file.');

@@ -92,7 +92,8 @@ that first request.
 | `SUBQ_API_KEY` | no | SubQ Savant; enables the long-context `ilm_research` MCP tool. Without it that tool falls back to ranked search |
 | `SUBQ_BASE_URL` | no | defaults to `https://api.subq.ai` |
 | `SUBQ_SAVANT_MODEL` | no | defaults to `subq-savant-1.4` |
-| `SAVANT_BUDGET_USD` | no | in-process spend cap for Savant; `0` (default) is uncapped |
+| `SAVANT_BUDGET_USD` | no | in-process spend cap for Savant; `0` (default) is uncapped. With `EXPECTED_API_INSTANCES > 1`, divide this by the instance count or move spend tracking to shared storage |
+| `EXPECTED_API_INSTANCES` | no | defaults to 1. `/health` returns an `ha` readiness report; when greater than 1 it lists the per-process budget/cache/rate-limit blockers instead of claiming HA is ready |
 | `SAVANT_TIMEOUT_MS` / `SAVANT_MAX_RETRIES` | no | defaults to 60 s and 2 retries on 429/5xx |
 | `SAVANT_MAX_OUTPUT_TOKENS` | no | defaults to 2000 |
 | `SAVANT_QUOTA_SECRET` | no | HMAC secret for the anonymous Savant allowance subject; falls back to `ADMIN_TOKEN` and then a fixed string. Set it in production |
@@ -170,6 +171,7 @@ plan to rebuild the search index from a shell, either set `ADMIN_TOKEN` or run
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `NEXT_INTERNAL_API_URL` | **yes on the web service** | API origin for the server-side rewrite, e.g. `http://ilm-api.internal:4000` on Fly.io. Must be set in the **build** environment, not just at runtime. |
+| `ADMIN_ALLOWED_IPS` | no | Optional comma-separated client IPs/CIDRs allowed to use `/api/admin/login` and `/api/admin/*`. Unset allows all. Set only behind a proxy that overwrites `X-Forwarded-For`; malformed values fail closed. |
 | `NEXT_PUBLIC_SITE_URL` | no | used for metadata URLs; defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | **yes on a deployed web service** | a real address for corrections and search-log deletion requests. The privacy policy promises that mechanism, so a build with `ILM_DEPLOY=true` or `CI=true` fails if it is missing or still `hello@example.com`. Local development builds without it and the contact page says plainly that contact is not configured. |
 | `NEXT_PUBLIC_SUPPORT_URL` | no | HTTPS Square payment link (custom amount or a product) shown by `/[locale]/support` when no richer rails are configured. Optional: with no link the page says so plainly. Inlined at build time, so set it before building the web image. |

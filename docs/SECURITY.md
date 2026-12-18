@@ -156,7 +156,10 @@ beyond normal database access controls.
    could lose collections/journeys that existed only under the old anonymous
    id. It now exports the full local workspace and imports it into the license
    workspace through the same importer used by JSON backup/restore.
-   `apps/api/test/licenses.test.ts` guards the merge.
+   `apps/api/test/licenses.test.ts` guards the merge. Export/import now share
+   one limit contract (200 collections, 5,000 passages, 200 journeys, 1,000
+   nodes per journey); import reports any overflow in `truncated` and the UI
+   surfaces it instead of dropping items silently.
 9. **Admin token was in browser storage.** The console now has a dedicated
    `/api/admin/login` that verifies `ADMIN_TOKEN` server-side and sets an
    HttpOnly, SameSite=Strict, signed 8-hour cookie; `/api/admin/*` is handled by
@@ -216,15 +219,20 @@ anonymous cookie, LLM costs, single-machine Fly setup).
    judge budget reset on restart and multiply if you run multiple API
    instances. Set per-instance budgets to the global limit divided by the
    expected instance count, or move budget tracking to the database. The
-   documented Fly config uses one API machine.
+   documented Fly config uses one API machine. `/health` includes an `ha`
+   readiness report; `EXPECTED_API_INSTANCES > 1` lists these blockers rather
+   than reporting HA-ready.
 4. **Admin cookie theft / session revocation.** The console now uses an
    HttpOnly, SameSite=Strict, 8-hour signed cookie; the browser never holds
    `ADMIN_TOKEN`. A stolen cookie is still admin until it expires, and logout
    only clears that browser. Rotating `ADMIN_SESSION_SECRET` (or deploying with
    a new secret) invalidates all sessions immediately. Keep the admin route
    off public indexes, use a strict CSP, and avoid third-party scripts there.
-   The login attempt limiter is in-memory per web instance; behind multiple web
-   instances, put login brute-force protection at the edge or in shared storage.
+   The optional `ADMIN_ALLOWED_IPS` allowlist adds a source-IP gate; leave it
+   unset if no trustworthy proxy overwrites `X-Forwarded-For`, and remember
+   malformed values fail closed. The login attempt limiter is in-memory per
+   web instance; behind multiple web instances, put login brute-force
+   protection at the edge or in shared storage.
 5. **No account recovery and no device binding.** A lost cookie loses the
    library. A shared device shares it. There is no password, MFA, or SSO for
    readers. This is deliberate, but it is not a secure account system.

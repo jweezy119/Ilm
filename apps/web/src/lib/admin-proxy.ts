@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIp, isAdminIpAllowed } from './admin-ip';
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from './admin-session';
 
 /**
@@ -9,6 +10,13 @@ import { ADMIN_SESSION_COOKIE, verifyAdminSession } from './admin-session';
  * bundle, sessionStorage, or a request header the browser can read.
  */
 export async function proxyAdmin(request: NextRequest, path: string[]): Promise<Response> {
+  if (!isAdminIpAllowed(clientIp(request.headers))) {
+    return NextResponse.json(
+      { success: false, error: { code: 'ADMIN_IP_NOT_ALLOWED', message: 'Admin access is not allowed from this address' } },
+      { status: 403 }
+    );
+  }
+
   if (!verifyAdminSession(request.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
     return NextResponse.json(
       { success: false, error: { code: 'UNAUTHORIZED', message: 'Admin authentication required' } },

@@ -121,17 +121,30 @@ export async function getLicenseUsage(
     where: { licenseId, day: { gte: `${month}-01` } },
     select: { day: true, tool: true, calls: true },
   });
+  const quota = prisma.mcpQuota
+    ? await prisma.mcpQuota.findUnique({
+        where: { licenseId },
+        select: { dayUsed: true, monthUsed: true },
+      })
+    : null;
 
-  let dailyUsed = 0;
-  let monthlyUsed = 0;
+  let dailyRows = 0;
+  let monthlyRows = 0;
   let readOnlyUsed = 0;
   let savantMcpUsed = 0;
   for (const row of rows) {
-    monthlyUsed += row.calls;
-    if (row.day === today) dailyUsed += row.calls;
+    monthlyRows += row.calls;
+    if (row.day === today) dailyRows += row.calls;
     if (row.tool === 'ilm_research') savantMcpUsed += row.calls;
     else readOnlyUsed += row.calls;
   }
+
+  // mcp_quota is the enforcement path and is updated before a call is admitted;
+  // mcp_usage_daily is the audit flush and can trail it by up to the flush
+  // interval. Report the max so the dashboard never shows usage below what the
+  // quota ledger says was consumed.
+  const dailyUsed = quota ? Math.max(quota.dayUsed, dailyRows) : dailyRows;
+  const monthlyUsed = quota ? Math.max(quota.monthUsed, monthlyRows) : monthlyRows;
 
   let savantUsed = savantMcpUsed;
   let savantQuota = license ? savantLimitForLicense(license.tier, license.isFree) : 0;

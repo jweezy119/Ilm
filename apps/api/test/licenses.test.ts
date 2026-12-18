@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { generateLicenseKey, hashLicenseKey, resolveLicenseStatus } from '../src/services/licenses';
+import { generateLicenseKey, hashLicenseKey, resolveLicenseStatus, importWorkspace, WORKSPACE_EXPORT_LIMITS } from '../src/services/licenses';
 import { readRouteSources } from './route-source';
 
 const prismaMock = vi.hoisted(() => ({
@@ -90,6 +90,66 @@ describe('license activation', () => {
 });
 
 describe('licenses service helpers', () => {
+  it('imports the full export contract and reports overflow', async () => {
+    const bundle = {
+      version: 1 as const,
+      exportedAt: new Date().toISOString(),
+      collections: Array.from(
+        { length: WORKSPACE_EXPORT_LIMITS.collections + 1 },
+        (_, index) => ({ name: `collection-${index}` })
+      ),
+      savedPassages: Array.from(
+        { length: WORKSPACE_EXPORT_LIMITS.savedPassages + 1 },
+        (_, index) => ({
+          passageKey: `quran:1:1:${index + 1}`,
+          collectionName: 'collection-0',
+        })
+      ),
+      journeys: Array.from(
+        { length: WORKSPACE_EXPORT_LIMITS.journeys + 1 },
+        (_, index) => ({
+          name: `journey-${index}`,
+          nodes: [
+            { passageKey: `quran:2:1:${index + 1}`, position: 0 },
+            { passageKey: `quran:2:1:${index + 2}`, position: 1 },
+          ],
+        })
+      ),
+    };
+
+    prismaMock.collection.upsert.mockImplementation(async ({ where }: any) => ({
+      id: `collection-${where.userId_name.name}`,
+    }));
+    prismaMock.passage.findUnique.mockResolvedValue({ id: 'passage-1' });
+    prismaMock.savedPassage.upsert.mockResolvedValue({});
+    prismaMock.journey.upsert.mockImplementation(async ({ where }: any) => ({
+      id: `journey-${where.userId_name.name}`,
+    }));
+    prismaMock.journeyNode.upsert.mockResolvedValue({});
+
+    const result = await importWorkspace('user-1', bundle);
+
+    expect(result.collectionsImported).toBe(WORKSPACE_EXPORT_LIMITS.collections);
+    expect(result.passagesImported).toBe(WORKSPACE_EXPORT_LIMITS.savedPassages);
+    expect(result.journeysImported).toBe(WORKSPACE_EXPORT_LIMITS.journeys);
+    expect(result.truncated).toEqual({
+      collections: 1,
+      savedPassages: 1,
+      journeyNodes: 2,
+    });
+    expect(prismaMock.collection.upsert).toHaveBeenCalledTimes(
+      WORKSPACE_EXPORT_LIMITS.collections
+    );
+    expect(prismaMock.savedPassage.upsert).toHaveBeenCalledTimes(
+      WORKSPACE_EXPORT_LIMITS.savedPassages
+    );
+    expect(prismaMock.journey.upsert).toHaveBeenCalledTimes(
+      WORKSPACE_EXPORT_LIMITS.journeys
+    );
+    expect(prismaMock.journeyNode.upsert).toHaveBeenCalledTimes(
+      WORKSPACE_EXPORT_LIMITS.journeys * 2
+    );
+  });
   it('generates prefixed CSPRNG license keys with deterministic SHA-256 hashes', () => {
     const sch = generateLicenseKey('scholar');
     const dev = generateLicenseKey('developer');

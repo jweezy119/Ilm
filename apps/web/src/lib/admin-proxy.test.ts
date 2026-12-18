@@ -7,6 +7,7 @@ describe('admin proxy', () => {
   const originalSecret = process.env.ADMIN_SESSION_SECRET;
   const originalToken = process.env.ADMIN_TOKEN;
   const originalInternal = process.env.NEXT_INTERNAL_API_URL;
+  const originalAllowedIps = process.env.ADMIN_ALLOWED_IPS;
 
   afterEach(() => {
     if (originalSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
@@ -15,6 +16,8 @@ describe('admin proxy', () => {
     else process.env.ADMIN_TOKEN = originalToken;
     if (originalInternal === undefined) delete process.env.NEXT_INTERNAL_API_URL;
     else process.env.NEXT_INTERNAL_API_URL = originalInternal;
+    if (originalAllowedIps === undefined) delete process.env.ADMIN_ALLOWED_IPS;
+    else process.env.ADMIN_ALLOWED_IPS = originalAllowedIps;
     vi.unstubAllGlobals();
   });
 
@@ -72,6 +75,27 @@ describe('admin proxy', () => {
     const response = await proxyAdmin(requestFor('forged.session.value'), ['licenses']);
 
     expect(response.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('denies a request from a non-allowed IP before authenticating', async () => {
+    process.env.ADMIN_SESSION_SECRET = 'test-session-secret';
+    process.env.ADMIN_TOKEN = 'test-api-token';
+    process.env.NEXT_INTERNAL_API_URL = 'http://ilm-api.internal:4000';
+    process.env.ADMIN_ALLOWED_IPS = '203.0.113.10';
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = new NextRequest('http://localhost/api/admin/licenses', {
+      headers: {
+        cookie: `${ADMIN_SESSION_COOKIE}=${createAdminSession()}`,
+        'x-forwarded-for': '203.0.113.99',
+      },
+    });
+
+    const response = await proxyAdmin(request, ['licenses']);
+
+    expect(response.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

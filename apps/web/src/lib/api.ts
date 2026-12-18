@@ -740,10 +740,12 @@ export const api = {
     invalidateCache('/api/library');
     invalidateCache('/api/library/collections');
     invalidateCache('/api/journeys');
-    return post<{ collectionsImported: number; passagesImported: number; journeysImported: number }>(
-      '/api/workspace/import',
-      bundle
-    );
+    return post<{
+      collectionsImported: number;
+      passagesImported: number;
+      journeysImported: number;
+      truncated?: { collections: number; savedPassages: number; journeyNodes: number };
+    }>('/api/workspace/import', bundle);
   },
 
   /**

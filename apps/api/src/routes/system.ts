@@ -17,6 +17,7 @@ import { corpusCache, catalogueCache, searchCache } from '../lib/corpus-cache';
 import { getObservabilitySnapshot, renderPrometheusMetrics } from '../services/observability';
 import { recordTraffic, trafficStats } from '../services/traffic';
 import { getBrainStats, recordQuerySignal, recordCoStudyPair } from '../services/brain';
+import { getHaReadiness } from '../services/ha-readiness';
 import { listThemes } from '../services/search';
 import { isWebEvent } from '../lib/product-events';
 
@@ -78,6 +79,7 @@ app.get('/health', async () => {
       exhausted: judgeBudget().exhausted,
       refused: judgeBudget().refused,
     },
+    ha: getHaReadiness(),
     /*
      * How often the corpus is being answered without the database.
      *

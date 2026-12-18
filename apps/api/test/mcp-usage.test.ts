@@ -98,6 +98,50 @@ describe('quotaAllows', () => {
   });
 });
 
+describe('getLicenseUsage', () => {
+  const month = new Date().toISOString().slice(0, 7);
+
+  beforeEach(() => {
+    findMany.mockReset().mockResolvedValue([]);
+    savantFindUnique.mockReset().mockResolvedValue(null);
+    mcpQuota.findUnique.mockReset().mockResolvedValue(null);
+  });
+
+  it('prefers the atomic quota counters over the flushed audit rows', async () => {
+    findMany.mockResolvedValue([
+      { day: dayKey(), tool: 'ilm_research', calls: 2 },
+      { day: dayKey(), tool: 'search', calls: 1 },
+      { day: `${month}-01`, tool: 'search', calls: 4 },
+    ]);
+    mcpQuota.findUnique.mockResolvedValue({ dayUsed: 8, monthUsed: 12 });
+    savantFindUnique.mockResolvedValue({ used: 5 });
+
+    const usage = await getLicenseUsage('lic-quota', {
+      tier: 'scholar',
+      isFree: false,
+    });
+
+    expect(usage.dailyUsed).toBe(8);
+    expect(usage.monthlyUsed).toBe(12);
+    expect(usage.savantUsed).toBe(5);
+  });
+
+  it('falls back to the audit rows when no quota row exists', async () => {
+    findMany.mockResolvedValue([
+      { day: dayKey(), tool: 'search', calls: 3 },
+      { day: `${month}-01`, tool: 'search', calls: 9 },
+    ]);
+
+    const usage = await getLicenseUsage('lic-rows', {
+      tier: 'scholar',
+      isFree: false,
+    });
+
+    expect(usage.dailyUsed).toBe(3);
+    expect(usage.monthlyUsed).toBe(12);
+  });
+});
+
 describe('consumeMcpQuota', () => {
   beforeEach(() => {
     aggregate.mockReset();

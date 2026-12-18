@@ -46,6 +46,8 @@ jobs:
       - run: npm run build:shared
       - run: npm run db:generate
       - run: npm run db:deploy
+      - name: Run Postgres integration tests
+        run: npm run test:integration -w @ilm/api
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

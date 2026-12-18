@@ -32,6 +32,32 @@ const DEFAULT_RATE_LIMIT: Record<LicenseTier, number> = {
   researcher: 1200,
 };
 
+/**
+ * The export/import contract. Export truncates to these limits, so import must
+ * accept the full export rather than a smaller slice. Reporting overflow keeps a
+ * hand-written or future bundle from failing silently when it exceeds the
+ * backup's supported shape.
+ */
+export const WORKSPACE_EXPORT_LIMITS = {
+  collections: 200,
+  savedPassages: 5_000,
+  journeys: 200,
+  journeyNodes: 1_000,
+} as const;
+
+export interface WorkspaceImportTruncation {
+  collections: number;
+  savedPassages: number;
+  journeyNodes: number;
+}
+
+export interface WorkspaceImportResult {
+  collectionsImported: number;
+  passagesImported: number;
+  journeysImported: number;
+  truncated: WorkspaceImportTruncation;
+}
+
 const licenseCache = new LruCache<LicenseInfo | null>({ ttlMs: 60_000, max: 500 });
 
 export function clearLicenseCache(): void {
@@ -258,20 +284,20 @@ export function recordApiKeyUsage(licenseId: string): void {
 
 export async function exportWorkspace(userId: string): Promise<WorkspaceBundle> {
   const [collections, saved, journeys] = await Promise.all([
-    prisma.collection.findMany({ where: { userId }, orderBy: { createdAt: 'asc' }, take: 200 }),
+    prisma.collection.findMany({ where: { userId }, orderBy: { createdAt: 'asc' }, take: WORKSPACE_EXPORT_LIMITS.collections }),
     prisma.savedPassage.findMany({
       where: { userId },
       include: { collection: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       // A bundle is a backup, not a database dump; bounding it keeps one
       // workspace from exhausting memory on a shared instance.
-      take: 5000,
+      take: WORKSPACE_EXPORT_LIMITS.savedPassages,
     }),
     prisma.journey.findMany({
       where: { userId },
-      include: { nodes: { orderBy: { position: 'asc' }, take: 1000 } },
+      include: { nodes: { orderBy: { position: 'asc' }, take: WORKSPACE_EXPORT_LIMITS.journeyNodes } },
       orderBy: { updatedAt: 'desc' },
-      take: 200,
+      take: WORKSPACE_EXPORT_LIMITS.journeys,
     }),
   ]);
 
@@ -298,10 +324,31 @@ export async function exportWorkspace(userId: string): Promise<WorkspaceBundle> 
 export async function importWorkspace(
   userId: string,
   bundle: WorkspaceBundle
-): Promise<{ collectionsImported: number; passagesImported: number; journeysImported: number }> {
+): Promise<WorkspaceImportResult> {
   const colIdByName = new Map<string, string>();
 
-  for (const col of bundle.collections.slice(0, 50)) {
+  const collectionsOverflow = Math.max(
+    0,
+    bundle.collections.length - WORKSPACE_EXPORT_LIMITS.collections
+  );
+  const passagesOverflow = Math.max(
+    0,
+    bundle.savedPassages.length - WORKSPACE_EXPORT_LIMITS.savedPassages
+  );
+  let journeyNodesOverflow = 0;
+  bundle.journeys.forEach((journey, index) => {
+    if (index >= WORKSPACE_EXPORT_LIMITS.journeys) {
+      // The whole journey is skipped, so every node on it is lost.
+      journeyNodesOverflow += journey.nodes.length;
+    } else {
+      journeyNodesOverflow += Math.max(
+        0,
+        journey.nodes.length - WORKSPACE_EXPORT_LIMITS.journeyNodes
+      );
+    }
+  });
+
+  for (const col of bundle.collections.slice(0, WORKSPACE_EXPORT_LIMITS.collections)) {
     const name = col.name.trim().slice(0, 60);
     if (!name) continue;
     const row = await prisma.collection.upsert({
@@ -313,7 +360,7 @@ export async function importWorkspace(
   }
 
   let passagesImported = 0;
-  for (const item of bundle.savedPassages.slice(0, 500)) {
+  for (const item of bundle.savedPassages.slice(0, WORKSPACE_EXPORT_LIMITS.savedPassages)) {
     const collectionId = item.collectionName ? (colIdByName.get(item.collectionName) ?? null) : null;
     const exists = await prisma.passage.findUnique({ where: { passageKey: item.passageKey }, select: { id: true } });
     if (!exists) continue;
@@ -326,7 +373,7 @@ export async function importWorkspace(
   }
 
   let journeysImported = 0;
-  for (const j of bundle.journeys.slice(0, 50)) {
+  for (const j of bundle.journeys.slice(0, WORKSPACE_EXPORT_LIMITS.journeys)) {
     const name = j.name.trim().slice(0, 80);
     if (!name) continue;
     const journey = await prisma.journey.upsert({
@@ -334,7 +381,7 @@ export async function importWorkspace(
       create: { userId, name, description: j.description ?? null },
       update: { description: j.description ?? null },
     });
-    for (const node of j.nodes.slice(0, 40)) {
+    for (const node of j.nodes.slice(0, WORKSPACE_EXPORT_LIMITS.journeyNodes)) {
       await prisma.journeyNode.upsert({
         where: { journeyId_passageKey: { journeyId: journey.id, passageKey: node.passageKey } },
         create: {
@@ -353,5 +400,10 @@ export async function importWorkspace(
     collectionsImported: colIdByName.size,
     passagesImported,
     journeysImported,
+    truncated: {
+      collections: collectionsOverflow,
+      savedPassages: passagesOverflow,
+      journeyNodes: journeyNodesOverflow,
+    },
   };
 }
