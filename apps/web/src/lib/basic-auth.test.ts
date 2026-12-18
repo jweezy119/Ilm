@@ -22,9 +22,12 @@ describe('tunnel basic auth', () => {
     expect(middleware).toContain('intlMiddleware(request)');
   });
 
-  it('is disabled unless both values are set', () => {
+  it('is disabled only when both values are unset, and fails closed when one is', () => {
     const middleware = readWeb('src/middleware.ts');
-    expect(middleware).toContain('if (!user || !password) return true');
+    expect(middleware).toContain('if (!user && !password) return true');
+    expect(middleware).toContain('if (!user || !password) return false');
+    expect(middleware).toContain('function safeEqual');
+    expect(middleware).toContain('TextEncoder');
   });
 
   it('is passed to the web image at build time and runtime', () => {

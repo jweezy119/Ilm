@@ -563,6 +563,33 @@ model License {
 
 /// Accurate per-key MCP call counts, so a quota or an invoice rests on a
 /// number rather than on the throttled lifetime counter in `licenses`.
+/// Atomic read-only quota reservation per license. `mcpUsageDaily` remains the
+/// audit/reporting rows; this table is the authority for the daily/monthly cap
+/// so concurrent tool calls cannot both consume the last slot.
+model McpQuota {
+  id         String   @id @default(cuid())
+  licenseId  String   @unique @map("license_id")
+  day        String   // YYYY-MM-DD UTC
+  month      String   // YYYY-MM UTC
+  dayUsed    Int      @default(0) @map("day_used")
+  monthUsed  Int      @default(0) @map("month_used")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("mcp_quota")
+}
+
+// Singleton-ish daily counter for the self-serve free-key endpoint. The id is
+// the UTC date; the increment is conditional so concurrent requests cannot
+// both pass the cap.
+model FreeKeyCounter {
+  id        String   @id // YYYY-MM-DD UTC
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("free_key_counter")
+}
+
 model McpUsageDaily {
   id        String   @id @default(cuid())
   licenseId String   @map("license_id")

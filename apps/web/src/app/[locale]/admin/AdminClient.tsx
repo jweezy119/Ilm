@@ -9,7 +9,6 @@ import { api, ApiError } from '@/lib/api';
 import { evaluateObservabilityAlerts } from '@/lib/admin-observability';
 import { ObservabilityPanel } from './ObservabilityPanel';
 
-const TOKEN_KEY = 'ilm_admin_token';
 const AUTO_REFRESH_MS = 15_000;
 
 type AdminTab = 'licensing' | 'observability';
@@ -18,16 +17,20 @@ type UsageRow = { day: string; tool: string; calls: number; errors: number; keyP
 /**
  * Operator console for licensing.
  *
- * The token lives in sessionStorage only: it is never sent to the web server,
- * only from the browser to the API through the proxy, and it disappears with
- * the tab. This page is internal tooling, so it is not part of the reader UI.
+ * There is no admin token in the browser. The operator types it once into a
+ * login form; the web route verifies it and sets an HttpOnly, SameSite=Strict
+ * session cookie. Subsequent calls go to /api/admin/*, where a server route
+ * verifies the cookie and adds ADMIN_TOKEN server-side. This page is internal
+ * tooling, not part of the reader UI.
  */
 export function AdminClient() {
   const params = useParams<{ locale?: string }>();
   const locale = typeof params?.locale === 'string' ? params.locale : 'en';
 
+  const [authed, setAuthed] = useState(false);
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('licensing');
-  const [token, setToken] = useState('');
   const [licenses, setLicenses] = useState<LicenseInfo[] | null>(null);
   const [usage, setUsage] = useState<UsageRow[] | null>(null);
   const [observability, setObservability] = useState<ObservabilitySnapshot | null>(null);
@@ -47,31 +50,33 @@ export function AdminClient() {
   const [expiresInDays, setExpiresInDays] = useState('31');
   const [squareSubscriptionId, setSquareSubscriptionId] = useState('');
 
-  const refreshObservability = useCallback(async (value: string) => {
-    if (!value.trim()) return;
+  const refreshObservability = useCallback(async () => {
     setObsBusy(true);
     setObsError(null);
     try {
-      const snapshot = await api.admin.observability(value);
+      const snapshot = await api.admin.observability();
       setObservability(snapshot);
       setObsUpdatedAt(new Date());
     } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        setAuthed(false);
+        return;
+      }
       setObsError(caught instanceof ApiError ? caught.message : 'Could not fetch observability metrics.');
     } finally {
       setObsBusy(false);
     }
   }, []);
 
-  const load = useCallback(async (value: string) => {
-    if (!value.trim()) return;
+  const load = useCallback(async () => {
     setBusy(true);
     setError(null);
     setObsError(null);
     try {
       const [licenseData, usageData, obsResult] = await Promise.all([
-        api.admin.licenses(value),
-        api.admin.mcpUsage(value, 7),
-        api.admin.observability(value).then(
+        api.admin.licenses(),
+        api.admin.mcpUsage(7),
+        api.admin.observability().then(
           (data) => ({ ok: true as const, data }),
           (caught) => ({ ok: false as const, caught })
         ),
@@ -88,40 +93,84 @@ export function AdminClient() {
             : 'Could not fetch observability metrics.'
         );
       }
-      sessionStorage.setItem(TOKEN_KEY, value);
+      setAuthed(true);
     } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        setAuthed(false);
+        setError(null);
+      } else {
+        setError(caught instanceof ApiError ? caught.message : 'Could not reach the admin API.');
+      }
       setLicenses(null);
       setUsage(null);
       setObservability(null);
-      setError(caught instanceof ApiError ? caught.message : 'Could not reach the admin API.');
     } finally {
       setBusy(false);
     }
   }, []);
 
+  const login = async (value: string) => {
+    setAuthBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: value }),
+      });
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          'ADMIN_AUTH',
+          response.status === 429
+            ? 'Too many admin attempts. Try again later.'
+            : 'Invalid admin token.'
+        );
+      }
+      setPassword('');
+      setAuthed(true);
+      await load();
+    } catch (caught) {
+      setAuthed(false);
+      setError(caught instanceof ApiError ? caught.message : 'Could not sign in.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } finally {
+      setAuthed(false);
+      setLicenses(null);
+      setUsage(null);
+      setObservability(null);
+      setMintedKey(null);
+      setError(null);
+    }
+  };
+
   useEffect(() => {
-    const stored = sessionStorage.getItem(TOKEN_KEY);
-    if (!stored) return;
-    setToken(stored);
-    void load(stored);
+    void load();
   }, [load]);
 
   useEffect(() => {
-    if (!autoRefresh || activeTab !== 'observability' || !licenses || !token.trim()) return;
+    if (!autoRefresh || activeTab !== 'observability' || !licenses) return;
     const tick = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      void refreshObservability(token);
+      void refreshObservability();
     };
     const id = window.setInterval(tick, AUTO_REFRESH_MS);
     return () => window.clearInterval(id);
-  }, [autoRefresh, activeTab, licenses, token, refreshObservability]);
+  }, [autoRefresh, activeTab, licenses, refreshObservability]);
 
   const mint = async () => {
     setBusy(true);
     setError(null);
     setMintedKey(null);
     try {
-      const result = await api.admin.mint(token, {
+      const result = await api.admin.mint({
         tier,
         ...(email.trim() ? { email: email.trim() } : {}),
         ...(Number.isFinite(Number(dailyQuota)) ? { dailyQuota: Number(dailyQuota) } : {}),
@@ -132,22 +181,30 @@ export function AdminClient() {
       setMintedKey(result.rawKey);
       setEmail('');
       setSquareSubscriptionId('');
-      await load(token);
+      await load();
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'Could not mint a key.');
+      if (caught instanceof ApiError && caught.status === 401) {
+        setAuthed(false);
+      } else {
+        setError(caught instanceof ApiError ? caught.message : 'Could not mint a key.');
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const revoke = async (id: string, prefix: string) => {
-    if (!window.confirm(`Revoke ${prefix}…? This cannot be undone.`)) return;
+    if (!window.confirm(`Revoke ${prefix}? This cannot be undone.`)) return;
     setBusy(true);
     try {
-      await api.admin.revoke(token, id);
-      await load(token);
+      await api.admin.revoke(id);
+      await load();
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'Could not revoke the key.');
+      if (caught instanceof ApiError && caught.status === 401) {
+        setAuthed(false);
+      } else {
+        setError(caught instanceof ApiError ? caught.message : 'Could not revoke the key.');
+      }
     } finally {
       setBusy(false);
     }
@@ -169,28 +226,59 @@ export function AdminClient() {
 
   return (
     <Page wide>
-      <PageHeader
-        title="Operator console"
-        description="Mint, inspect and revoke API keys, review MCP usage, and monitor live API observability. The operator token stays in this tab."
-      />
-
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row">
-        <input
-          type="password"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          placeholder="ADMIN_TOKEN"
-          aria-label="Admin token"
-          className={field}
-        />
-        <button type="button" onClick={() => void load(token)} disabled={busy || !token.trim()} className="btn btn-primary h-9 shrink-0">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
-          Unlock
-        </button>
-        <button type="button" onClick={() => void load(token)} disabled={busy || !licenses} className="btn btn-secondary h-9 shrink-0" aria-label="Refresh">
-          <RefreshCw className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
+      {!authed ? (
+        <>
+          <PageHeader
+            title="Operator console"
+            description="Sign in with the admin token. The browser gets an HttpOnly session cookie; the token itself is never stored there."
+          />
+          <section className="mx-auto mt-10 w-full max-w-md rounded-2xl border border-line bg-panel/40 p-5">
+            <label className="text-xs font-medium text-fg-muted" htmlFor="admin-token">
+              Admin token
+            </label>
+            <input
+              id="admin-token"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && password.trim()) void login(password);
+              }}
+              placeholder="ADMIN_TOKEN"
+              autoComplete="current-password"
+              className={`${field} mt-2`}
+            />
+            <button
+              type="button"
+              onClick={() => void login(password)}
+              disabled={authBusy || !password.trim()}
+              className="btn btn-primary mt-3 h-9 w-full"
+            >
+              {authBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
+              Unlock
+            </button>
+          </section>
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title="Operator console"
+            description="Mint, inspect and revoke API keys, review MCP usage, and monitor live API observability."
+          />
+          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-sm text-fg-muted">
+              <Check className="h-4 w-4 text-emerald-600" aria-hidden />
+              Signed in with an HttpOnly session
+            </div>
+            <button type="button" onClick={() => void logout()} className="btn btn-secondary h-9 shrink-0">
+              Lock
+            </button>
+            <button type="button" onClick={() => void load()} disabled={busy} className="btn btn-secondary h-9 shrink-0" aria-label="Refresh">
+              <RefreshCw className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </>
+      )}
 
       {error ? (
         <p
@@ -274,7 +362,7 @@ export function AdminClient() {
               busy={obsBusy || busy}
               error={obsError}
               onToggleAutoRefresh={() => setAutoRefresh((prev) => !prev)}
-              onRefresh={() => void refreshObservability(token)}
+              onRefresh={() => void refreshObservability()}
             />
           ) : (
             <div className="space-y-6">

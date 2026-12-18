@@ -7,7 +7,7 @@
  */
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { LicenseTierSchema, WorkspaceBundleSchema } from '@ilm/shared';
+import { LicenseTierSchema, WorkspaceBundleSchema, type LicenseInfo } from '@ilm/shared';
 import { ok, fail, parse, requireAdmin, identityOf } from './shared';
 import { boundedString, extractApiKey } from '../lib/security';
 import { prisma } from '../services/passage';
@@ -30,6 +30,7 @@ import {
   verifySquareSignature,
 } from '../services/square';
 import { recordTraffic } from '../services/traffic';
+import { reserveFreeKeySlot } from '../services/free-key';
 
 export async function registerLicenseRoutes(app: FastifyInstance): Promise<void> {
 /* ==========================================================================
@@ -81,25 +82,28 @@ app.post('/api/license/claim', {
   return fail(reply, status, result.reason.toUpperCase(), messages[result.reason] ?? 'Could not claim a key.');
 });
 
+const freeKeyDailyCap = (): number => {
+  const configured = Number(process.env.FREE_KEY_DAILY_CAP);
+  return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 500;
+};
+
 /*
  * Self-serve free developer key: 500 MCP calls per UTC month, 600 req/min,
  * read-only tools. No Square subscription and no email; the key is minted
- * once and returned once. The rate limit is per IP, which stops casual farming
- * but is not a fortress -- a free key is deliberately cheap.
+ * once and returned once. The per-IP rate limit stops casual farming; the
+ * daily cap stops a botnet from minting an unbounded number of cheap keys.
  */
 app.post(
   '/api/license/dev-free',
   { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
   async (_request, reply) => {
-    const minted = await mintLicense({
-      tier: 'developer',
-      rateLimitPerMin: 600,
-      dailyQuota: 0,
-      monthlyQuota: 500,
-      isFree: true,
-    });
+    const cap = freeKeyDailyCap();
+    const result = await reserveFreeKeySlot(cap);
+    if (!result.allowed) {
+      return fail(reply, 429, 'FREE_KEY_CAP', 'Free key issuance reached its daily cap. Try again tomorrow.');
+    }
     recordTraffic('api', 'license_free_issued', 0);
-    return ok({ rawKey: minted.rawKey, license: minted.license });
+    return ok({ rawKey: result.rawKey, license: result.license });
   }
 );
 
@@ -155,6 +159,53 @@ app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: 
       : {}),
   });
   return ok(minted);
+});
+
+/**
+ * Mint a batch of reader keys for a class pass (up to the 30-seat cap).
+ *
+ * The keys are not linked to the class subscription id, so the class renewal
+ * re-mints them at the next quarter; the batch endpoint is intentionally
+ * explicit about quotas and expiry so an operator cannot create a silent
+ * unlimited key. Raw keys are returned once, like every other mint.
+ */
+app.post('/api/admin/licenses/batch', async (request: FastifyRequest<{ Body: { tier?: string; count?: number; email?: string; expiresInDays?: number; dailyQuota?: number; monthlyQuota?: number; rateLimitPerMin?: number; isFree?: boolean } }>, reply: FastifyReply) => {
+  const denied = requireAdmin(request, reply);
+  if (denied) return denied;
+
+  const body = request.body ?? {};
+  const count = Number(body.count);
+  if (!Number.isInteger(count) || count < 1 || count > 30) {
+    return fail(reply, 400, 'INVALID_INPUT', 'count must be an integer from 1 to 30');
+  }
+  const tier = parse(LicenseTierSchema, body.tier ?? 'scholar');
+  if (tier !== 'scholar' && (body.dailyQuota === undefined || body.monthlyQuota === undefined || body.rateLimitPerMin === undefined)) {
+    return fail(reply, 400, 'INVALID_INPUT', 'Non-Scholar batch keys require explicit dailyQuota, monthlyQuota, and rateLimitPerMin');
+  }
+  const dailyQuota = Number(body.dailyQuota ?? 100);
+  const monthlyQuota = Number(body.monthlyQuota ?? 1_000);
+  const rateLimitPerMin = Number(body.rateLimitPerMin ?? 600);
+  if (![dailyQuota, monthlyQuota, rateLimitPerMin].every((value) => Number.isFinite(value) && value >= 0)) {
+    return fail(reply, 400, 'INVALID_INPUT', 'Quotas must be finite numbers >= 0');
+  }
+  const days = body.expiresInDays === undefined ? 90 : Number(body.expiresInDays);
+  const expiresAt = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
+  const isFree = typeof body.isFree === 'boolean' ? body.isFree : false;
+
+  const keys: { key: string; license: LicenseInfo }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const minted = await mintLicense({
+      tier,
+      email: body.email ?? null,
+      expiresAt,
+      dailyQuota,
+      monthlyQuota,
+      rateLimitPerMin,
+      isFree,
+    });
+    keys.push({ key: minted.rawKey, license: minted.license });
+  }
+  return ok({ count: keys.length, keys });
 });
 
 /** Per-key MCP usage, the number a quota or an invoice should rest on. */

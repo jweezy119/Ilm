@@ -152,29 +152,29 @@ const PLAN_ENTITLEMENTS: Record<string, PlanEntitlement> = {
   '7WOGCT6DUSRWJHH6PSBEXPAF': {
     tier: 'scholar',
     rateLimitPerMin: 600,
-    dailyQuota: 10_000,
-    monthlyQuota: 0,
+    dailyQuota: 100,
+    monthlyQuota: 1_000,
   },
   // Scholar annual, $60/year.
   AUEIAFB3W44XR4WOQ7LEOHLE: {
     tier: 'scholar',
     rateLimitPerMin: 600,
-    dailyQuota: 10_000,
-    monthlyQuota: 0,
+    dailyQuota: 100,
+    monthlyQuota: 1_000,
   },
   // Class Pass, $149/quarter: one reader key per seat/reader.
   SCDM5NVGX2UOD3F2OLEVKIOO: {
     tier: 'scholar',
     rateLimitPerMin: 600,
-    dailyQuota: 10_000,
-    monthlyQuota: 0,
+    dailyQuota: 100,
+    monthlyQuota: 1_000,
   },
   // Scholar monthly plan, $9/month (static-price plan variation).
   TKHA6O3GYWSDNRRGP2QIJQWJ: {
     tier: 'scholar',
     rateLimitPerMin: 600,
-    dailyQuota: 10_000,
-    monthlyQuota: 0,
+    dailyQuota: 100,
+    monthlyQuota: 1_000,
   },
 };
 

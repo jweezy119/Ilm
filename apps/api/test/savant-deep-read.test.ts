@@ -1,4 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const quotaMocks = vi.hoisted(() => {
+  class SavantQuotaError extends Error {
+    constructor(readonly quota: unknown) {
+      super('Savant deep-read allowance exhausted');
+      this.name = 'SavantQuotaError';
+    }
+  }
+  return {
+    getSavantQuota: vi.fn(),
+    consumeSavantQuota: vi.fn(),
+    SavantQuotaError,
+  };
+});
+
+vi.mock('../src/services/savant-quota', () => ({
+  getSavantQuota: quotaMocks.getSavantQuota,
+  consumeSavantQuota: quotaMocks.consumeSavantQuota,
+  SavantQuotaError: quotaMocks.SavantQuotaError,
+}));
 import {
   clearSavantDeepReadCaches,
   computeFindingDistribution,
@@ -61,6 +81,20 @@ beforeEach(() => {
   clearSavantDeepReadCaches();
   clearSavantCache();
   resetSavantBudget();
+  quotaMocks.getSavantQuota.mockReset();
+  quotaMocks.consumeSavantQuota.mockReset();
+  quotaMocks.getSavantQuota.mockResolvedValue({
+    tier: 'anonymous',
+    period: '2026-12',
+    used: 0,
+    bonus: 0,
+    limit: 100,
+    remaining: 100,
+    resetAt: null,
+    exhausted: false,
+    enforced: true,
+  });
+  quotaMocks.consumeSavantQuota.mockResolvedValue(true);
 });
 
 describe('Savant Deep Read', () => {
@@ -166,6 +200,169 @@ describe('Savant Deep Read', () => {
     });
     expect(second.telemetry.cached).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('charges the allowance when serving a cached result instead of bypassing it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'subq-savant-1.4',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'addressed',
+                findings: [
+                  {
+                    passageKey: 'tao:tao-te-ching:56:1',
+                    role: 'metaphor',
+                    confidence: 0.95,
+                    matchedSpan: 'Those who know do not speak',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: {
+          prompt_tokens: 85_000,
+          completion_tokens: 400,
+          prompt_tokens_details: { cached_tokens: 84_000 },
+        },
+      }),
+    });
+    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
+    const subject = { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 };
+
+    await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      quotaSubject: subject,
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+    });
+    expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(1);
+
+    // Same query, different case: the result is cached, but the allowance must
+    // still be consumed rather than served for free.
+    const second = await runSavantDeepRead('eastern-enoch', 'Metaphors for Silence', {
+      quotaSubject: subject,
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+    });
+    expect(second.telemetry.cached).toBe(true);
+    expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the allowance before serving a cached result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'subq-savant-1.4',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'addressed',
+                findings: [
+                  {
+                    passageKey: 'tao:tao-te-ching:56:1',
+                    role: 'metaphor',
+                    confidence: 0.95,
+                    matchedSpan: 'Those who know do not speak',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: {
+          prompt_tokens: 85_000,
+          completion_tokens: 400,
+          prompt_tokens_details: { cached_tokens: 84_000 },
+        },
+      }),
+    });
+    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
+    const subject = { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 };
+    const allowed = {
+      tier: 'anonymous',
+      period: '2026-12',
+      used: 0,
+      bonus: 0,
+      limit: 100,
+      remaining: 100,
+      resetAt: null,
+      exhausted: false,
+      enforced: true,
+    };
+    const exhausted = { ...allowed, used: 100, remaining: 0, exhausted: true };
+
+    await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      quotaSubject: subject,
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+    });
+    expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(1);
+
+    quotaMocks.getSavantQuota.mockResolvedValue(exhausted);
+    quotaMocks.consumeSavantQuota.mockClear();
+    await expect(
+      runSavantDeepRead('eastern-enoch', 'Metaphors for Silence', {
+        quotaSubject: subject,
+        savantClient: client,
+        loadCanon: async () => makeCanon(),
+      })
+    ).rejects.toBeInstanceOf(quotaMocks.SavantQuotaError);
+
+    // The refusal happens at the pre-cache check: the cached path never calls
+    // consume, so an exhausted reader cannot get a free cached answer.
+    expect(quotaMocks.consumeSavantQuota).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to search when Savant is unavailable even if the quota is exhausted', async () => {
+    quotaMocks.getSavantQuota.mockResolvedValue({
+      tier: 'anonymous',
+      period: '2026-12',
+      used: 100,
+      bonus: 0,
+      limit: 100,
+      remaining: 0,
+      resetAt: null,
+      exhausted: true,
+      enforced: true,
+    });
+    const unavailable = { available: false } as unknown as SavantClient;
+    const result = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      quotaSubject: { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 },
+      savantClient: unavailable,
+      loadCanon: async () => makeCanon(),
+      fallbackSearch: vi.fn().mockResolvedValue({
+        verdict: 'partial',
+        results: [
+          {
+            score: 0.82,
+            passage: {
+              passageKey: 'gita:bhagavad-gita:17:16',
+              textId: 'gita',
+              book: 'Bhagavad Gita',
+              chapter: 17,
+              verse: 16,
+              originalText: null,
+              translation: 'Serenity of mind, gentleness, silence, self-control, and purity of heart.',
+            },
+          },
+        ],
+      }),
+    });
+
+    expect(result.source).toBe('derived');
+    expect(result.fallbackReason).toContain('not configured');
+    // Availability is checked before metering: a deployment without a Savant
+    // key still serves search rather than spending a quota error on every call.
+    expect(quotaMocks.getSavantQuota).not.toHaveBeenCalled();
   });
 
   it('degrades cleanly to deterministic ranked search when Savant fails or budget is exhausted', async () => {

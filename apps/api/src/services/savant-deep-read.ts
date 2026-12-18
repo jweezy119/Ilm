@@ -323,15 +323,6 @@ export async function runSavantDeepRead(
   const scope = getSavantScopeInfo(scopeId);
   const cacheKey = `${scopeId}::${query.toLowerCase()}`;
 
-  // Serve cached Savant responses immediately at $0.00 (skips Savant & DB).
-  const cachedHit = resultCache.get(cacheKey);
-  if (cachedHit) {
-    return {
-      ...cachedHit,
-      telemetry: { ...cachedHit.telemetry, cached: true, latencyMs: 1 },
-    };
-  }
-
   const startedAt = Date.now();
   const savant = deps.savantClient ?? getSavantClient();
   const loadCanon = deps.loadCanon ?? loadScopeCanonFromDb;
@@ -408,15 +399,25 @@ export async function runSavantDeepRead(
     return buildFallback('SubQ Savant is not configured; showing deterministic ranked search.');
   }
 
-  /*
-   * The allowance is checked here: after the cache (a cached answer costs
-   * nothing and stays free) and after availability (a deployment with no Savant
-   * key falls back to search rather than being blocked), but before loading a
-   * whole canon the caller may not be allowed to read.
-   */
+  // The allowance is checked before the cache. A cached answer is still a deep
+  // read, so serving it for free would let a reader who exhausted their quota
+  // keep getting it by replaying the same query. A hit costs no model call, but
+  // it still consumes the caller's allowance.
   if (deps.quotaSubject) {
     const quota = await getSavantQuota(deps.quotaSubject);
     if (quota.exhausted) throw new SavantQuotaError(quota);
+  }
+
+  const cachedHit = resultCache.get(cacheKey);
+  if (cachedHit) {
+    if (deps.quotaSubject && !(await consumeSavantQuota(deps.quotaSubject))) {
+      const quota = await getSavantQuota(deps.quotaSubject);
+      throw new SavantQuotaError(quota);
+    }
+    return {
+      ...cachedHit,
+      telemetry: { ...cachedHit.telemetry, cached: true, latencyMs: 1 },
+    };
   }
 
   let canon: LoadedCanon;
@@ -451,7 +452,10 @@ export async function runSavantDeepRead(
     });
 
     // The model call succeeded, so this one is spent. A fallback below is not.
-    if (deps.quotaSubject) await consumeSavantQuota(deps.quotaSubject);
+    if (deps.quotaSubject) {
+      const consumed = await consumeSavantQuota(deps.quotaSubject);
+      if (!consumed) throw new SavantQuotaError(await getSavantQuota(deps.quotaSubject));
+    }
 
     const findings = hydrateVerifiedFindings(res.data.findings, canon.byKey);
     const verdict: SavantDeepReadResult['verdict'] =

@@ -21,9 +21,9 @@ the API, and the admin console should not drift apart.
 | --- | --- | --- | --- | --- | --- |
 | Free Reader | $0 | anonymous 600 req/min | shared IP | 10 read-only tools + web | No key; all 9 corpora |
 | Free Developer | $0 | 500 read-only + 3 Savant/month | 600/min | 10 read-only tools + 3 deep-reads | Self-serve key; `ilm_weigh`/research overage via x402 |
-| Ilm Scholar | $9/mo or $60/yr | n/a (web sync) | n/a | web workspace, sync, JSON backup, BibTeX/PDF, Reading Lenses, Saved Journeys, 30 Savant deep-reads | License key activates Library/Collections/Journeys |
+| Ilm Scholar | $9/mo or $60/yr | 1,000 read-only + 30 Savant/month (100/day) | 600/min | web workspace, sync, JSON backup, BibTeX/PDF, Reading Lenses, Saved Journeys | License key activates Library/Collections/Journeys; no Developer API quota |
 | Developer API | $29/mo | 100,000 read-only + 50 Savant/month | 1,200/min | all 12 tools incl. `ilm_weigh`/`ilm_research` | API-only; no Scholar bundle. Key issued after Square payment; monthly caps |
-| Class Pass | $149/quarter, recurring | per reader key | 600/min | read-only + reader workflow | Up to 30 seats/quarter; renews quarterly; self-serve code or mailto inquiry, no SSO/LMS |
+| Class Pass | $149/quarter, recurring | 1,000 read-only + 30 Savant/month per reader key (100/day) | 600/min | read-only + reader workflow | Up to 30 seats/quarter; renews quarterly; self-serve code or mailto inquiry, no SSO/LMS |
 | Institutional / Commercial | quote | 2,400+/min or custom | custom | custom journeys, institutional API, AGPL commercial license | Contact; procurement/legal as needed |
 
 `0` in a quota column means unlimited. Daily and monthly caps both apply; the
@@ -69,16 +69,50 @@ stricter one gates the request.
 - **Scholar:** same key-claim mechanics with a Scholar license; the web app
   uses it for cross-device Library/Collections/Journeys sync, JSON backup,
   BibTeX/PDF exports, Reading Lenses, Saved Journeys, and 30 Savant deep-reads
-  per month. Scholar does not by itself grant the Developer API quota. A
+  per month. Mints 1,000 read-only calls/month, 100/day, 600/min, and 30
+  Savant deep-reads/month. It does not inherit the Developer API quota. A
   separate $9/mo Scholar subscription is the normal path; it does not change
   the Developer API quotas.
-- **Class Pass:** instructor purchases; an operator or fulfillment flow mints
-  up to 30 reader keys (or one class code redeemable by readers) and emails the
-  code. $149 per quarter, renewing every quarter, up to 30 seats/quarter.
-  Self-serve checkout/code redemption or a mailto inquiry; no SSO, no LMS,
-  no contract.
+- **Class Pass:** instructor purchases; the self-serve claim mints one key for
+  the purchaser. An operator or fulfillment flow mints up to 30 reader keys
+  (or one class code redeemable by readers) and emails the codes. Each reader
+  key carries the same 1,000 read-only/month, 100/day, 600/min, and 30
+  Savant/month caps. $149 per quarter, renewing every quarter, up to
+  30 seats/quarter. Self-serve checkout/code redemption or a mailto inquiry;
+  no SSO, no LMS, no contract.
+- **Class Pass batch:** `POST /api/admin/licenses/batch` with the admin token
+  mints up to 30 Scholar reader keys in one call (default 100/day, 1,000/month,
+  600/min, 90-day expiry). The response returns each raw key once. Keys are not
+  linked to the class subscription id, so renewal re-mints them at the next
+  quarter rather than extending the old rows.
 - **Admin:** `POST /api/admin/licenses` mints any tier with explicit
   `dailyQuota`, `monthlyQuota`, `isFree`, and rate limit. `ADMIN_TOKEN` gates it.
+
+## How keys and access work
+
+There is no password or account. The license key is the credential; activating
+it binds that key to a workspace and sets an HttpOnly `ilm_uid` cookie for the
+browser.
+
+1. The buyer pays with Square. The subscription is the entitlement record.
+2. The buyer opens the claim section and enters the subscription ID from the
+   receipt and the email used at checkout. The API checks that the subscription
+   is active and the email matches, then mints the raw key once. The raw key is
+   shown once and is not stored in plaintext.
+3. The buyer chooses **Activate here**. The API verifies the key, merges any
+   anonymous local library rows into the license workspace, and sets the
+   `ilm_uid` cookie to the license's workspace user ID. Library, Collections,
+   and Journeys sync then use that cookie; the key itself is not needed for
+   every page view.
+4. On a new device, the buyer pastes the key into **Activate & Sync**. The
+   claim step is only needed once, to obtain the key. Activating the same key
+   on another device binds that device to the same workspace, so saved work
+   appears. The key is the login. If it is lost, support can reissue from
+   Square or an admin can mint a replacement and revoke the old key; the old
+   key remains valid until it expires or is revoked.
+5. Read-only MCP tool calls count against the key's daily/monthly caps; Savant
+   deep reads count separately. Over-quota returns 429; Savant exhaustion can
+   use x402 pay-per-call or an upgrade. The key's tier determines the caps.
 
 ## Environment / configuration
 
@@ -124,4 +158,6 @@ queries, or passage text in the event stream.
   returns `MONTHLY_QUOTA_EXCEEDED` and the 4th Savant call returns
   `SAVANT_QUOTA_EXHAUSTED` with an upgrade/x402 hint; confirm a paid Developer
   key gets 100,000 read-only + 50 Savant/month and bypasses x402 for
-  `ilm_weigh`/`ilm_research` within those buckets.
+  `ilm_weigh`/`ilm_research` within those buckets; confirm a Scholar key has
+  `dailyQuota=100`, `monthlyQuota=1000`, `savantQuota=30`, and that
+  `/api/admin/licenses/batch` returns 30 distinct keys with the same quotas.

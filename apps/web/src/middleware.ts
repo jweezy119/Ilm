@@ -19,7 +19,10 @@ import { routing } from './i18n/routing';
  *
  * The optional Basic gate is for a quick tunnel, which has no DNS or Cloudflare
  * Access in front of it. It guards page requests only; /api and static assets
- * are excluded by the matcher below. Unset either variable and there is no gate.
+ * are excluded by the matcher below. Set both variables or neither. Setting only
+ * one is a misconfiguration and should lock pages (401) rather than silently
+ * leave the site open; the comparison is timing-safe so a wrong user or password
+ * does not leak how much of it was correct.
  */
 const intlMiddleware = createMiddleware(routing);
 
@@ -30,16 +33,31 @@ function unauthorized(): NextResponse {
   });
 }
 
+function safeEqual(a: string, b: string): boolean {
+  // Edge-runtime safe: no Node crypto in middleware. Compare every byte and
+  // accumulate the difference instead of returning on the first mismatch; the
+  // length check is the only early exit, which reveals lengths, not contents.
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    diff |= left[index] ^ right[index];
+  }
+  return diff === 0;
+}
+
 function authorized(request: NextRequest): boolean {
   const user = process.env.ILM_BASIC_USER;
   const password = process.env.ILM_BASIC_PASS;
-  if (!user || !password) return true;
+  if (!user && !password) return true;
+  if (!user || !password) return false;
 
   const header = request.headers.get('authorization');
   if (!header?.startsWith('Basic ')) return false;
   try {
     const [givenUser, ...parts] = atob(header.slice(6)).split(':');
-    return givenUser === user && parts.join(':') === password;
+    return safeEqual(givenUser, user) && safeEqual(parts.join(':'), password);
   } catch {
     return false;
   }

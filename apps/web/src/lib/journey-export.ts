@@ -30,7 +30,7 @@ interface CompactWirePayload {
   m?: Record<string, string>;
 }
 
-const MAX_QR_SAFE_URL_LENGTH = 1650;
+export const MAX_QR_SAFE_URL_LENGTH = 1650;
 
 function utf8ToBase64Url(str: string): string {
   const bytes = new TextEncoder().encode(str);
@@ -75,7 +75,7 @@ export function encodeJourneyShare(
     const compactNotes: Record<string, string> = {};
     cleanKeys.forEach((key, idx) => {
       const note = input.notes?.[key]?.trim();
-      if (note) compactNotes[String(idx)] = note.slice(0, 240);
+      if (note) compactNotes[String(idx)] = note.slice(0, JOURNEY_LIMITS.noteLength);
     });
     if (Object.keys(compactNotes).length > 0) wire.m = compactNotes;
   }
@@ -130,28 +130,37 @@ export function decodeJourneyShare(token: string | null | undefined): SharedJour
   }
 }
 
-/** Build a shareable URL for a journey, keeping it QR-scannable by omitting long notes if needed. */
+/**
+ * Build a shareable URL for a journey.
+ *
+ * Notes are private by default: the link carries the journey's passages and
+ * structure, but not the reader's annotations. Pass `includeNotes: true` for a
+ * deliberate opt-in, and the helper still drops notes when the URL would stop
+ * being QR-safe.
+ */
 export function buildJourneyShareUrl(
   origin: string,
   locale: string,
-  graph: JourneyGraph
+  graph: JourneyGraph,
+  options: { includeNotes?: boolean } = {}
 ): { url: string; notesIncluded: boolean; qrSafe: boolean } {
   const ordered = [...graph.nodes].sort((a, b) => a.position - b.position);
   const notesMap: Record<string, string> = {};
   for (const n of ordered) {
     if (n.note?.trim()) notesMap[n.passageKey] = n.note.trim();
   }
+  const includeNotes = options.includeNotes ?? false;
   const payload: SharedJourneyPayload = {
     name: graph.journey.name,
     description: graph.journey.description ?? undefined,
     keys: ordered.map((n) => n.passageKey),
-    notes: notesMap,
+    ...(includeNotes ? { notes: notesMap } : {}),
   };
 
   const base = `${origin.replace(/\/$/, '')}/${locale}/journeys?import=`;
   const withNotes = base + encodeJourneyShare(payload, { includeNotes: true });
-  if (withNotes.length <= MAX_QR_SAFE_URL_LENGTH) {
-    return { url: withNotes, notesIncluded: Object.keys(notesMap).length > 0, qrSafe: true };
+  if (includeNotes && Object.keys(notesMap).length > 0 && withNotes.length <= MAX_QR_SAFE_URL_LENGTH) {
+    return { url: withNotes, notesIncluded: true, qrSafe: true };
   }
 
   const withoutNotes = base + encodeJourneyShare(payload, { includeNotes: false });

@@ -15,7 +15,7 @@
  * the only limit. The feature keeps working rather than failing shut.
  */
 
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { SavantQuota } from '@ilm/shared';
 import { prisma } from '../lib/db';
 
@@ -119,7 +119,18 @@ export function decideQuota(input: {
 const SECRET =
   process.env.SAVANT_QUOTA_SECRET?.trim() ||
   process.env.ADMIN_TOKEN?.trim() ||
-  'ilm-savant-quota-v1';
+  randomBytes(32).toString('base64url');
+
+if (!process.env.SAVANT_QUOTA_SECRET?.trim() && !process.env.ADMIN_TOKEN?.trim()) {
+  // Never fall back to a published constant: a shared secret is forgeable by
+  // anyone who reads the repo or a leaked bundle. The random per-process secret
+  // keeps subjects unforgeable, at the cost of quotas resetting on restart and
+  // not being shared between instances. Set SAVANT_QUOTA_SECRET in production.
+  console.warn(
+    '[savant] SAVANT_QUOTA_SECRET and ADMIN_TOKEN are unset; using an ephemeral quota secret. ' +
+      'Anonymous Savant allowances may reset on restart and will not match across API instances.'
+  );
+}
 
 /**
  * The subject a counter belongs to.

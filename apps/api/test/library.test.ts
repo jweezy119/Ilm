@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest';
-import { resolveIdentity } from '../src/services/library';
+import { describe, it, expect, vi } from 'vitest';
+
+const prismaMock = vi.hoisted(() => ({
+  passage: { findUnique: vi.fn() },
+  collection: { findUnique: vi.fn() },
+  savedPassage: { upsert: vi.fn() },
+}));
+
+vi.mock('../src/services/passage', () => ({
+  prisma: prismaMock,
+  getPassagesByKeys: vi.fn(),
+}));
+
+import { resolveIdentity, savePassage } from '../src/services/library';
 import { readFileSync } from 'node:fs';
 import { readRouteSources } from './route-source';
 import { join } from 'node:path';
@@ -80,6 +92,43 @@ describe('library identity', () => {
 });
 
 describe('library storage', () => {
+  it('checks collection ownership before attaching a save', () => {
+    // A save request carries a collection id, and that id is a `where` clause
+    // for a write. Without an ownership check a reader could append their save
+    // to someone else's collection by guessing/learning its id.
+    expect(code(service)).toMatch(
+      /if \(collectionId\) \{[\s\S]{0,1200}?prisma\.collection\.findUnique[\s\S]{0,1200}?collection\.userId !== userId/
+    );
+    expect(routes).toContain("'Collection not found'");
+  });
+
+  it('mints ids from the CSPRNG instead of Math.random', () => {
+    expect(code(service)).toContain('return randomUUID();');
+    expect(code(service)).not.toContain('Math.random');
+  });
+
+  it('refuses to attach a save to a collection owned by another reader', async () => {
+    prismaMock.passage.findUnique.mockResolvedValue({ id: 'passage-1' });
+    prismaMock.collection.findUnique.mockResolvedValue({ userId: 'someone-else' });
+
+    await expect(savePassage('me', 'quran:1:1:1', 'collection-1')).rejects.toThrow('Collection not found');
+    expect(prismaMock.savedPassage.upsert).not.toHaveBeenCalled();
+  });
+
+  it('attaches a save when the collection belongs to the caller', async () => {
+    prismaMock.passage.findUnique.mockResolvedValue({ id: 'passage-1' });
+    prismaMock.collection.findUnique.mockResolvedValue({ userId: 'me' });
+    prismaMock.savedPassage.upsert.mockResolvedValue({});
+
+    await expect(savePassage('me', 'quran:1:1:1', 'collection-1')).resolves.toEqual({
+      passageKey: 'quran:1:1:1',
+      saved: true,
+    });
+    expect(prismaMock.collection.findUnique).toHaveBeenCalledWith({
+      where: { id: 'collection-1' },
+      select: { userId: true },
+    });
+  });
   it('stores a passage key and not the text', () => {
     // A copy of the text is a second source of truth that can disagree with
     // `passages` after a re-ingest or a re-translation, and nothing would notice.

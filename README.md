@@ -19,6 +19,18 @@
 
 ---
 
+## Security & Operations
+
+Ilm has zero accounts and no reader passwords; security is built around opaque
+anonymous cookies, database ownership checks, hashed license keys, audited
+quotas, and a small set of server secrets. See
+[docs/SECURITY.md](docs/SECURITY.md) for the threat model, the fixes in the
+latest hardening pass, residual risks (MCP quota store availability,
+per-process budgets, admin cookie theft, single-machine limits), and a
+backup/restore/HA checklist.
+
+---
+
 ## Why Yada Ilm Exists
 
 **Ilm** (Arabic: علم) means *knowledge, understanding, learning*.

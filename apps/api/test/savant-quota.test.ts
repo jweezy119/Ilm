@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   decideQuota,
   deviceSubject,
@@ -11,6 +13,12 @@ import {
 } from '../src/services/savant-quota';
 
 describe('Savant allowance', () => {
+  it('does not use a published fallback for quota subject hashing', () => {
+    const source = readFileSync(join(__dirname, '../src/services/savant-quota.ts'), 'utf8');
+    expect(source).not.toContain("'ilm-savant-quota-v1'");
+    expect(source).toContain('randomBytes(32).toString(\'base64url\')');
+  });
+
   it('buckets by UTC calendar month', () => {
     expect(monthKey(new Date('2026-01-01T00:00:00Z'))).toBe('2026-01');
     // 23:59 on the last of the month in New York is already the next month in UTC.

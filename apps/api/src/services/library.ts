@@ -26,6 +26,8 @@
  * how this looked broken the first time.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { prisma, getPassagesByKeys } from './passage';
 import type { Passage } from '@ilm/shared';
 
@@ -38,22 +40,12 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 const MAX_ENTRIES = 500;
 
 /**
- * RFC 4122 v4 from the platform's CSPRNG, with a fallback for the rare refusal.
- *
- * `randomUUID` is only exposed on secure contexts, and the fallback uses
- * Math.random — which is not a CSPRNG. That matters less than it sounds: the id
- * is a lookup key for one anonymous reader's own rows, not a secret, and a
- * collision would merge two libraries rather than expose one. Node 18+ and every
- * browser have randomUUID anyway; the branch is for older runtimes.
+ * RFC 4122 v4 from the platform CSPRNG. Identity is a lookup key for one
+ * anonymous reader's own rows, but it still should not come from Math.random:
+ * a bad fallback could collide and silently merge two libraries.
  */
 function mintId(): string {
-  const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
-    const r = (Math.random() * 16) | 0;
-    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+  return randomUUID();
 }
 
 export interface ResolvedIdentity {
@@ -133,6 +125,19 @@ export async function savePassage(
 ): Promise<{ passageKey: string; saved: boolean }> {
   const passage = await prisma.passage.findUnique({ where: { passageKey }, select: { id: true } });
   if (!passage) throw new Error(`No passage with key ${passageKey}`);
+
+  // A collection id is tenant-scoped. Without this check a caller could attach
+  // their saved passage to somebody else's collection just by guessing/learning
+  // its id, which is a cross-tenant write even though the passage is public.
+  if (collectionId) {
+    const collection = await prisma.collection.findUnique({
+      where: { id: collectionId },
+      select: { userId: true },
+    });
+    if (!collection || collection.userId !== userId) {
+      throw new Error('Collection not found');
+    }
+  }
 
   await prisma.savedPassage.upsert({
     where: { userId_passageKey: { userId, passageKey } },

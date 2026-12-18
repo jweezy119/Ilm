@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JourneyGraph } from '@ilm/shared';
 import {
+  MAX_QR_SAFE_URL_LENGTH,
   buildJourneyShareUrl,
   decodeJourneyShare,
   encodeJourneyShare,
@@ -84,16 +85,53 @@ describe('journey share codec & Markdown study guide export', () => {
     expect(decodeJourneyShare(encodeJourneyShare({ name: 'Empty', keys: [] }))).toBeNull();
   });
 
-  it('builds QR-safe shareable URLs and drops long notes automatically when needed', () => {
+  it('builds QR-safe share URLs without notes unless explicitly included', () => {
     const built = buildJourneyShareUrl('https://ilm.app', 'en', SAMPLE_GRAPH);
     expect(built.url).toContain('https://ilm.app/en/journeys?import=');
-    expect(built.notesIncluded).toBe(true);
+    expect(built.notesIncluded).toBe(false);
     expect(built.qrSafe).toBe(true);
 
     const token = built.url.split('?import=')[1];
     const decoded = decodeJourneyShare(token);
     expect(decoded?.name).toBe('Mercy Across Traditions');
     expect(decoded?.keys).toEqual(['quran:1:1:1', 'nt:matthew:5:7']);
+    expect(decoded?.notes).toBeUndefined();
+
+    // Deliberate opt-in preserves notes, and still drops them if too long.
+    const withNotes = buildJourneyShareUrl('https://ilm.app', 'en', SAMPLE_GRAPH, { includeNotes: true });
+    expect(withNotes.notesIncluded).toBe(true);
+    expect(decodeJourneyShare(withNotes.url.split('?import=')[1])?.notes).toHaveProperty(
+      'quran:1:1:1',
+      'Opening invocation of mercy.'
+    );
+  });
+
+  it('preserves notes longer than the old 240-char share truncation', () => {
+    const longNote = 'x'.repeat(500);
+    const graph: JourneyGraph = {
+      ...SAMPLE_GRAPH,
+      nodes: SAMPLE_GRAPH.nodes.map((node) =>
+        node.passageKey === 'quran:1:1:1' ? { ...node, note: longNote } : node
+      ),
+    };
+    const built = buildJourneyShareUrl('https://ilm.app', 'en', graph, { includeNotes: true });
+    expect(built.notesIncluded).toBe(true);
+    expect(decodeJourneyShare(built.url.split('?import=')[1])?.notes?.['quran:1:1:1']).toBe(longNote);
+  });
+
+  it('drops notes when the opted-in URL would no longer be QR-safe', () => {
+    const longNote = 'x'.repeat(4000);
+    const graph: JourneyGraph = {
+      ...SAMPLE_GRAPH,
+      nodes: SAMPLE_GRAPH.nodes.map((node) =>
+        node.passageKey === 'quran:1:1:1' ? { ...node, note: longNote } : node
+      ),
+    };
+    const built = buildJourneyShareUrl('https://ilm.app', 'en', graph, { includeNotes: true });
+    expect(built.notesIncluded).toBe(false);
+    // The returned URL is the note-free fallback, so it stays QR-safe.
+    expect(built.qrSafe).toBe(true);
+    expect(built.url.length).toBeLessThanOrEqual(MAX_QR_SAFE_URL_LENGTH);
   });
 
   it('exports a clean Markdown study guide with texts, user notes, and detected relations', () => {

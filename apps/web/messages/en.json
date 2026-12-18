@@ -1191,14 +1191,14 @@
     "usageSavant": "{used}/{quota} Savant reads/month"
   },
   "claim": {
-    "title": "Already subscribed? Claim your API key",
-    "body": "Use the subscription id from your Square receipt and the email you paid with. The key is shown once.",
+    "title": "Already subscribed? Claim your license key",
+    "body": "Use the subscription id from your Square receipt and the email you paid with. The key is shown once, then activate it here to bind your library to this device.",
     "yourKey": "Your key",
     "copy": "Copy",
     "copied": "Copied",
     "activateHere": "Activate here",
     "activated": "Activated",
-    "storeKey": "Store it now. Only a hash is kept, so it cannot be shown again.",
+    "storeKey": "Store it now. This key is your login: activate it on each device to sync your library. Only a hash is kept, so it cannot be shown again.",
     "subPlaceholder": "Subscription id (sub_…)",
     "emailPlaceholder": "Email used at checkout",
     "claimButton": "Claim key",

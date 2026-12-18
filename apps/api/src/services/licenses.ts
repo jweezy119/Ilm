@@ -13,6 +13,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { LicenseInfo, LicenseStatus, LicenseTier, WorkspaceBundle } from '@ilm/shared';
 import { prisma } from './passage';
+import type { Prisma } from '@prisma/client';
 import { LruCache } from '../lib/corpus-cache';
 import { getLicenseUsage } from './mcp-usage';
 import { savantLimitForLicense } from './savant-quota';
@@ -94,22 +95,25 @@ function toLicenseInfo(row: {
   };
 }
 
-export async function mintLicense(input: {
-  tier: LicenseTier;
-  email?: string | null;
-  workspaceUserId?: string;
-  rateLimitPerMin?: number;
-  dailyQuota?: number;
-  monthlyQuota?: number;
-  isFree?: boolean;
-  squareSubscriptionId?: string | null;
-  expiresAt?: Date | null;
-}): Promise<{ rawKey: string; license: LicenseInfo }> {
+export async function mintLicense(
+  input: {
+    tier: LicenseTier;
+    email?: string | null;
+    workspaceUserId?: string;
+    rateLimitPerMin?: number;
+    dailyQuota?: number;
+    monthlyQuota?: number;
+    isFree?: boolean;
+    squareSubscriptionId?: string | null;
+    expiresAt?: Date | null;
+  },
+  db: Prisma.TransactionClient = prisma
+): Promise<{ rawKey: string; license: LicenseInfo }> {
   const { rawKey, keyHash, keyPrefix } = generateLicenseKey(input.tier);
   const workspaceUserId = input.workspaceUserId?.trim() || randomUUID();
   const rateLimitPerMin = input.rateLimitPerMin ?? DEFAULT_RATE_LIMIT[input.tier];
 
-  const row = await prisma.license.create({
+  const row = await db.license.create({
     data: {
       keyHash,
       keyPrefix,
@@ -181,9 +185,10 @@ export async function withUsage(license: LicenseInfo): Promise<LicenseInfo> {
 /**
  * Activate a license key on this browser/device.
  *
- * If the reader already saved passages or collections under their local anonymous
- * `currentUserId`, those rows are merged into the license's canonical `workspaceUserId`
- * (skipping duplicates) so activating never loses prior work.
+ * If the reader already has collections, saved passages, or journeys under their
+ * local anonymous `currentUserId`, those rows are merged into the license's
+ * canonical `workspaceUserId` so activating never loses prior work. Copying only
+ * saved passages would silently drop collections and journeys on first activation.
  */
 export async function activateLicenseForWorkspace(
   rawKey: string,
@@ -194,15 +199,13 @@ export async function activateLicenseForWorkspace(
 
   const targetUserId = info.workspaceUserId;
   if (currentUserId && currentUserId !== targetUserId) {
-    const localSaved = await prisma.savedPassage.findMany({
-      where: { userId: currentUserId },
-      select: { passageKey: true },
-    });
-    if (localSaved.length > 0) {
-      await prisma.savedPassage.createMany({
-        data: localSaved.map((s) => ({ userId: targetUserId, passageKey: s.passageKey })),
-        skipDuplicates: true,
-      });
+    const localBundle = await exportWorkspace(currentUserId);
+    if (
+      localBundle.collections.length > 0 ||
+      localBundle.savedPassages.length > 0 ||
+      localBundle.journeys.length > 0
+    ) {
+      await importWorkspace(targetUserId, localBundle);
     }
   }
 

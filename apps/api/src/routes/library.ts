@@ -53,9 +53,13 @@ app.post('/api/library', async (request: FastifyRequest<{ Body: { passageKey?: s
   try {
     return ok(await savePassage(userId, passageKey, request.body?.collectionId));
   } catch (error) {
-    // A key that parses but is not in the corpus is a client bug — a stale
-    // bookmark, or a fabricated key — and a 404 is the honest answer.
-    return fail(reply, 404, 'NOT_FOUND', error instanceof Error ? error.message : 'Passage not found');
+    // A key that parses but is not in the corpus, or a collection id that does
+    // not belong to this reader, is a client bug. Do not distinguish "collection
+    // exists but is not yours" from "does not exist"; both are 404.
+    const message = error instanceof Error && error.message === 'Collection not found'
+      ? 'Collection not found'
+      : 'Passage not found';
+    return fail(reply, 404, 'NOT_FOUND', message);
   }
 });
 

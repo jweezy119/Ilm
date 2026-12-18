@@ -91,6 +91,15 @@ describe('api proxy', () => {
     expect(middleware).toContain('opengraph-image|');
   });
 
+  it('serves /api/admin from route handlers with a server-side token', () => {
+    expect(config).not.toContain("source: '/api/admin/:path*'");
+    const route = readFileSync(join(__dirname, '../app/api/admin/[...path]/route.ts'), 'utf8');
+    const proxy = readFileSync(join(__dirname, 'admin-proxy.ts'), 'utf8');
+    expect(route).toContain('proxyAdmin');
+    expect(proxy).toContain('verifyAdminSession');
+    expect(proxy).toContain("x-admin-token");
+  });
+
   it('lets only /embed be framed', () => {
     const middleware = readFileSync(join(__dirname, '../middleware.ts'), 'utf8');
     // The widgets exist to be iframed; every other page must refuse it.
@@ -105,7 +114,9 @@ describe('api proxy', () => {
   it('proxies every path the client calls', () => {
     const prefixes = proxiedPrefixes();
     const missing = clientPaths().filter(
-      (path) => !prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+      (path) =>
+        !path.startsWith('/api/admin/') &&
+        !prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
     );
 
     expect(

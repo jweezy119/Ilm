@@ -125,8 +125,8 @@ describe('Square plan entitlements', () => {
       expect(entitlementForPlanVariation(id)).toEqual({
         tier: 'scholar',
         rateLimitPerMin: 600,
-        dailyQuota: 10_000,
-        monthlyQuota: 0,
+        dailyQuota: 100,
+        monthlyQuota: 1_000,
       });
     }
   });
