@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { CORPUS_MANIFEST } from '@ilm/shared';
 import { AskClient } from './AskClient';
 
-const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
 
 export async function generateMetadata({

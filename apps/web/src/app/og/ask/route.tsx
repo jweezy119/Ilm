@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import type { CorpusVerdict, TextId } from '@ilm/shared';
+import type { CorpusVerdict } from '@ilm/shared';
 import { fetchCrossExamineForMeta } from '@/lib/server-api';
 import { OG_TRADITIONS } from '@/lib/traditions';
 import {

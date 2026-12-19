@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import type { TextId, WeighPassageStance, WeighTradition } from '@ilm/shared';
+import type { WeighPassageStance, WeighTradition } from '@ilm/shared';
 import { fetchWeighForMeta } from '@/lib/server-api';
 import { OG_TRADITIONS } from '@/lib/traditions';
 import {
