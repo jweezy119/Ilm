@@ -22,6 +22,10 @@ primary_region = "iad"
   # The public site origin used in the MCP server card and discovery links.
   PUBLIC_SITE_URL = "https://yadailm.org"
   SEARCH_ENGINE = "postgres"
+  # The bundled pack carries the full 62,154-passage corpus, including Bukhari
+  # and Muslim. Without it the API serves the older 47,669-row DB view and the
+  # Reading Room shelf hides both collections.
+  ILM_STORAGE = "pack"
   API_HEAP_MB = "512"
   # If the database stops answering, exit after N consecutive probes so Fly
   # restarts the machine with a fresh connection pool. /health alone cannot

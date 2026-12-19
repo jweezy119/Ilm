@@ -306,6 +306,9 @@ function LanguageSwitcher({ collapsed, compact = false }: { collapsed: boolean; 
  */
 export function Shell({ children, landing = false }: { children: React.ReactNode; landing?: boolean }) {
   const { resolvedTheme, setTheme } = useTheme();
+  // The mark is theme-aware ink, not the old blue tile: it should sit in the
+  // same neutral surface as the rest of the chrome in both modes.
+  const logoSrc = resolvedTheme === 'dark' ? '/brand/yada-ilm-mark-dark.png' : '/brand/yada-ilm-mark-light.png';
   const t = useTranslations('nav');
   const tb = useTranslations('brand');
   const locale = useLocale();
@@ -633,7 +636,7 @@ export function Shell({ children, landing = false }: { children: React.ReactNode
               </button>
               <Link href="/" className="flex min-w-0 items-center gap-2">
                 <Image
-                  src="/brand/yada-ilm-mark-192.png"
+                  src={logoSrc}
                   alt=""
                   width={28}
                   height={28}
@@ -755,7 +758,7 @@ export function Shell({ children, landing = false }: { children: React.ReactNode
             </span>
             <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-lg">
               <Image
-                src="/brand/yada-ilm-mark-192.png"
+                src={logoSrc}
                 alt=""
                 width={28}
                 height={28}

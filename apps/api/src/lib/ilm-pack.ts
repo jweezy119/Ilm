@@ -113,7 +113,7 @@ export interface DecodedIlmPack {
 export function defaultPackPath(): string {
   const configured = process.env.ILM_PACK_PATH?.trim();
   if (configured) return configured;
-  return fileURLToPath(new URL('../../data/corpus.ilm.pack.br', import.meta.url));
+  return fileURLToPath(new URL('../data/corpus.ilm.pack.br', import.meta.url));
 }
 
 function quantizeU8(value: number): number {

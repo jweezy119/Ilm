@@ -29,6 +29,7 @@ import { usePodcast } from '@/components/PodcastContext';
 import { AddToJourney } from '@/components/AddToJourney';
 import { ReadingComfortBar, ReadingLeadingBar, READING_LEADING_STYLE, useReadingLeading, useReadingScale } from '@/components/ReadingComfortBar';
 import { ProvenanceFlip } from '@/components/ProvenanceCard';
+import { SharePassageButton } from '@/components/SharePassageButton';
 import { verseLabel } from '@/lib/reciters';
 import { track } from '@/lib/events';
 import type { BookMetadata, TextId } from '@ilm/shared';
@@ -717,6 +718,10 @@ function ReadingPane({
             <ListTree className="h-3.5 w-3.5" aria-hidden />
             {rt('readingToc')}
           </button>
+          <SharePassageButton
+            text={`${data.bookName} ${data.chapter} — ${getTextLabel(data.textId)}`}
+            title={`${data.bookName} ${data.chapter}`}
+          />
 
           <span className="ms-auto flex items-center gap-1">
             <button

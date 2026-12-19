@@ -43,9 +43,17 @@ fallbacks can be deleted.
 
 ## Vector
 
-No vector tracer (`vtracer`, `potrace`, Inkscape) is installed here, so there is
-no `yada-ilm-mark.svg`. The 1024 px transparent PNG is the source of record
+No vector tracer (`vtracer`, `potrace`, Inkscape) is installed here, so there
+is no `yada-ilm-mark.svg`. The 1024 px transparent PNG is the source of record
 until one is available; the script is the place to add tracing when it is.
+
+## Theme marks
+
+`Shell.tsx` uses two monochrome derivatives of the blue mark, not the blue tile
+itself: `yada-ilm-mark-light.png` (ink badge, paper book) and
+`yada-ilm-mark-dark.png` (paper badge, ink book). They are derived from the
+mark above so the logo sits on the neutral chrome in both themes. Regenerate
+them from `yada-ilm-mark-192.png` when the brand mark changes.
 
 ## Regenerate
 
