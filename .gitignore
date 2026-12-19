@@ -57,6 +57,9 @@ logs/
 apps/api/data/*
 !apps/api/data/sefaria-translation-fixes.json
 !apps/api/data/enoch.json
+# The portable pack is generated, but it is a required deploy/CI artifact:
+# Docker builds and the pack regression test need the committed bytes.
+!apps/api/data/corpus.ilm.pack.br
 # Curated and sourced reference data, not generated output.
 !apps/api/data/historical-context.json
 # Anchored to the repository root: unanchored, this matched apps/api/data too.
