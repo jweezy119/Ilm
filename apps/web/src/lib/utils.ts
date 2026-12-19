@@ -1,9 +1,9 @@
 /** Presentation helpers for text identity, direction, and passage references. */
 
-import { TEXT_METADATA } from '@ilm/shared/constants';
+import { TEXT_METADATA, TEXT_IDS as SHARED_TEXT_IDS } from '@ilm/shared/constants';
 import type { Passage, TextId } from '@ilm/shared';
 
-export const TEXT_IDS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'];
+export const TEXT_IDS: TextId[] = SHARED_TEXT_IDS;
 
 export function getTextLabel(textId: TextId, short = false): string {
   const name = TEXT_METADATA[textId]?.name ?? textId;

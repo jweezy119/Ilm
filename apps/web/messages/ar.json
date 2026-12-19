@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yada Ilm — بحث في نصوص تقاليد متعددة",
-    "description": "ابحث في القرآن والتوراة والتلمود والعهدين القديم والجديد معًا — 47,669 آية عبر 9 تقاليد — بالعبرية واليونانية والأرامية والعربية. يعرض Yada Ilm النص المصدر والاستشهادات والأدلة، ويقول حين لا تتناول هذه النصوص سؤالك."
+    "description": "ابحث في القرآن والتوراة والتلمود والعهدين القديم والجديد معًا — 62,154 آية عبر 11 تقاليد — بالعبرية واليونانية والأرامية والعربية. يعرض Yada Ilm النص المصدر والاستشهادات والأدلة، ويقول حين لا تتناول هذه النصوص سؤالك."
   },
   "nav": {
     "jump": "انتقال",
@@ -73,7 +73,7 @@
     "submit": "بحث",
     "clear": "مسح",
     "heroTitle": "ما تقوله النصوص فعلاً.",
-    "heroSubtitle": "ابحث في 47,669 مقطعًا من تسع تقاليد بلغاتها الأصلية — نصوص مصدرية فقط، دون أي تعليق.",
+    "heroSubtitle": "ابحث في 62,154 مقطعًا من أحد عشر تقاليد بلغاتها الأصلية — نصوص مصدرية فقط، دون أي تعليق.",
     "examples": "جرّب",
     "results": "نتيجة",
     "result": "نتيجة",
@@ -133,7 +133,7 @@
     "recent": "الأخيرة",
     "browseByTheme": "تصفّح حسب الموضوع",
     "searchAgain": "ابحث مجددًا",
-    "crossExamineCta": "فحص متقاطع عبر التقاليد التسعة",
+    "crossExamineCta": "فحص متقاطع عبر التقاليد الأحد عشر",
     "trayFull": "المقارنة تحمل 8 مقاطع. أزل واحدًا قبل إضافة آخر.",
     "nothingMatched": "لا شيء مطابق",
     "nothingMatchedLimited": "يستطيع هذا النشر البحث في {indexed} من {total} نصوص. جرّب صياغة أخرى أو امسح عوامل تصفية النصوص.",
@@ -863,7 +863,7 @@
     "localCacheCount": "{count} عنصرًا محفوظًا محليًا على هذا الجهاز",
     "localCacheClear": "مسح الذاكرة المحلية",
     "localIndexTitle": "فهرس البحث المحلي OPFS (تجريبي)",
-    "localIndexBody": "احفظ المدوّنة المدمجة (~١٢٬٢٠٠ مقطع) في عامل متصفح مستقل للبحث الفوري دون شبكة. يعود تلقائيًا إلى الواجهة الكاملة (٤٧٬٦٦٩ مقطعًا).",
+    "localIndexBody": "احفظ المدوّنة المدمجة (~١٢٬٢٠٠ مقطع) في عامل متصفح مستقل للبحث الفوري دون شبكة. يعود تلقائيًا إلى الواجهة الكاملة (٦٢٬١٥٤ مقطعًا).",
     "localIndexEnable": "تفعيل الفهرس المحلي",
     "localIndexDisable": "تعطيل الفهرس المحلي",
     "localIndexUnavailable": "الفهرس المحلي غير متاح — جارٍ استخدام البحث عبر الشبكة.",
@@ -1115,7 +1115,7 @@
     "freeName": "مجاني",
     "freeTagline": "إلى الأبد · بلا حساب",
     "freeFeatures": [
-      "جميع الآيات الـ47,669 عبر 9 مجموعات مقدسة",
+      "جميع الآيات الـ62,154 عبر 11 مجموعات مقدسة",
       "استجواب (/ask) مع أحكام صمت المجموعة",
       "مقارنة جنبًا إلى جنب (/compare) حتى 8 آيات",
       "11 شخصية مشتركة عبر العربية والعبرية واليونانية",
@@ -1208,7 +1208,7 @@
   "verify": {
     "title": "مدقّق الاستشهادات",
     "pageTitle": "مدقّق الاستشهادات النصّية",
-    "description": "الصق خطبة أو محاضرة أو مقالاً أو إجابة ذكاء اصطناعي. يستخرج علم كل استشهاد واقتباس ويتحقق منه حتميًا عبر ٩ نصوص مقدسة — دون أي تعليق مولّد.",
+    "description": "الصق خطبة أو محاضرة أو مقالاً أو إجابة ذكاء اصطناعي. يستخرج علم كل استشهاد واقتباس ويتحقق منه حتميًا عبر ١١ نصوص مقدسة — دون أي تعليق مولّد.",
     "trySample": "جرّب مثالاً:",
     "presetAiAudit": "تدقيق إجابة ذكاء اصطناعي",
     "presetComparative": "مقال مقارن",
@@ -1237,7 +1237,7 @@
     "diffLegend": "الكلمات المظللة تختلف عن النص الأصلي",
     "verbatimText": "النص المصدري الحرفي ({ref})",
     "openPassage": "افتح المقطع",
-    "notFoundInCorpora": "لا يوجد مقطع في مدونات علم التسع يطابق «{citation}».",
+    "notFoundInCorpora": "لا يوجد مقطع في مدونات علم الأحد عشر يطابق «{citation}».",
     "verdictExact": "مطابق تمامًا",
     "verdictParaphrase": "إعادة صياغة",
     "verdictMismatch": "اقتباس غير مطابق",
@@ -1474,5 +1474,95 @@
       "narrative": "التوازي السردي",
       "theological": "التوافق اللاهوتي — جزء من التناغم الموضوعي"
     }
+  },
+  "reading": {
+    "modeRead": "اقرأ النصوص",
+    "jumpPlaceholder": "انتقل إلى كتاب أو سورة أو فصل…",
+    "jumpLabel": "انتقل إلى كتاب أو سورة أو فصل",
+    "openReadingRoom": "فتح قاعة القراءة",
+    "readTheTexts": "اقرأ النصوص",
+    "browseAllTexts": "تصفح كل النصوص",
+    "readingRoomHeading": "أو افتح الكتب مباشرة",
+    "readingContinue": "تابع القراءة",
+    "readingBrowse": "تصفح النصوص",
+    "readingChooseTradition": "اختر تقليدًا",
+    "readingNoBooks": "لا توجد كتب في هذه النصوص بعد.",
+    "readingNoChapters": "لا توجد فصول في هذا الكتاب بعد.",
+    "readingBooks": "الكتب",
+    "readingChapters": "الفصول",
+    "readingVerses": "{count} آية",
+    "readingBooksCount": "{count} كتب",
+    "readingPassages": "{count} مقطعًا",
+    "readingOffline": "محفوظ على هذا الجهاز",
+    "readingToc": "فهرس المحتويات",
+    "readingClose": "إغلاق",
+    "readingChapter": "الفصل {chapter}",
+    "readingPrevious": "الفصل السابق",
+    "readingNext": "الفصل التالي",
+    "readingLineHeight": "ارتفاع السطر",
+    "readingLineHeightLoose": "واسع",
+    "readingLineHeightNormal": "عادي",
+    "readingLineHeightSnug": "ضيق",
+    "readingJumpHint": "اكتب تقاليد أو كتاباً أو فصلاً للقفز.",
+    "readingJumpEmpty": "اختر كتابًا لبدء القراءة.",
+    "readingNotAvailable": "هذه النسخة لا تتضمن هذه النص.",
+    "readingTraditions": {
+      "quran": {
+        "name": "القرآن",
+        "original": "القرآن"
+      },
+      "torah": {
+        "name": "التوراة",
+        "original": "תורה"
+      },
+      "talmud": {
+        "name": "التلمود",
+        "original": "תלמוד"
+      },
+      "ot": {
+        "name": "العهد القديم",
+        "original": "תנ״ך"
+      },
+      "nt": {
+        "name": "العهد الجديد",
+        "original": "Καινὴ Διαθήκη"
+      },
+      "enoch": {
+        "name": "كتاب إنوخ",
+        "original": "חנוך"
+      },
+      "gita": {
+        "name": "الغيتا",
+        "original": "भगवद्गीता"
+      },
+      "dhammapada": {
+        "name": "الدممپاد",
+        "original": "धम्मपद"
+      },
+      "tao": {
+        "name": "تاو تي تشينغ",
+        "original": "道德經"
+      },
+      "bukhari": {
+        "name": "الصحيح البخاري",
+        "original": "الصحيح البخاري"
+      },
+      "muslim": {
+        "name": "الصحيح مسلم",
+        "original": "الصحيح مسلم"
+      }
+    },
+    "readingUnavailable": "فهارس النصوص غير متاح الآن.",
+    "readingJumpPlaceholder": "قفز إلى كتاب أو سورة أو فصل…",
+    "readingJumpLabel": "قفز إلى كتاب أو سورة أو فصل",
+    "readingJumpSubmit": "قفز",
+    "readingTextSize": "حجم نص القراءة",
+    "readingDecreaseText": "تصغير حجم النص",
+    "readingIncreaseText": "تكبير حجم النص",
+    "readingResetText": "إعادة تعيين حجم النص",
+    "readingScaleSmall": "صغير",
+    "readingScaleDefault": "افتراضي",
+    "readingScaleLarge": "كبير",
+    "readingScaleXL": "أكبر من ذلك"
   }
 }

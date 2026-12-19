@@ -8,6 +8,7 @@ import { Page, PageHeader, Empty } from '@/components/Shell';
 import { CopyCitation } from '@/components/CopyCitation';
 import { AddToJourney } from '@/components/AddToJourney';
 import { SupportBanner } from '@/components/SupportBanner';
+import { ReadingRoomBrowser } from '@/components/ReadingRoomBrowser';
 import { api } from '@/lib/api';
 import { track } from '@/lib/events';
 import { useLibraryStore } from '@/store';
@@ -256,6 +257,8 @@ function LibraryView() {
           ) : undefined
         }
       />
+
+      <ReadingRoomBrowser />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel/40 px-3 py-2 print:hidden">
         <p className="text-xs leading-relaxed text-fg-muted">{t('noAccount')}</p>

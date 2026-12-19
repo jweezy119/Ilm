@@ -10,7 +10,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > Show HN: Ilm – Compare sacred texts side by side with System-1 models and zero generated prose
 
 **Body:**
-> I built Ilm (علم, "knowledge") to search, weigh, compare, and trace themes across 47,669 passages from 9 sacred traditions — the Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching — without generating a single sentence of AI commentary.
+> I built Ilm (علم, "knowledge") to search, weigh, compare, and trace themes across 62,154 passages from 11 sacred traditions — the Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching — without generating a single sentence of AI commentary.
 >
 > Live app: https://yadailm.org
 > Source (AGPL-3.0): https://github.com/jweezy119/Ilm
@@ -23,7 +23,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 > - **Frugal by design:** Runs on a 1 GB Fly.io API + Postgres with LRU/HTTP caching, a circuit-breaker-protected Laya sidecar option, and full deterministic fallbacks with zero API keys.
 >
 > Example live links to try:
-> - Cross-examine all 9 traditions on "forgiveness of enemies": https://yadailm.org/en/ask?q=forgiveness%20of%20enemies
+> - Cross-examine all 11 traditions on "forgiveness of enemies": https://yadailm.org/en/ask?q=forgiveness%20of%20enemies
 > - Weigh a claim across traditions: https://yadailm.org/en/weigh
 > - Shared figures across scripts (Abraham, Moses, Jesus, Mary, Noah…): https://yadailm.org/en/figures
 > - Ayat al-Kursi with lexicon & cross-references: https://yadailm.org/en/passage/quran/2/1/255
@@ -36,12 +36,12 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 
 ### r/SideProject & r/opensource
 **Title:**
-> I built an open-source comparative scripture engine (47.6k passages, 9 traditions) that uses calibrated System-1 AI scoring instead of generated prose
+> I built an open-source comparative scripture engine (62,154 passages, 11 traditions) that uses calibrated System-1 AI scoring instead of generated prose
 
 **Body:**
 > Most AI tools around religious texts generate summaries that quietly inject bias or hallucinate citations. I wanted the opposite: a fast, trilingual (EN/AR/HE) research tool that shows **only primary sources, weighted scores, and provenance** so readers draw their own conclusions.
 >
-> - **Ask or weigh across all 9 traditions at once** (`/en/ask?q=charity+to+the+poor`, `/en/weigh`) with per-corpus verdicts and one-click side-by-side comparison
+> - **Ask or weigh across all 11 traditions at once** (`/en/ask?q=charity+to+the+poor`, `/en/weigh`) with per-corpus verdicts and one-click side-by-side comparison
 > - **Figures across traditions** (`/en/figures`): see how Abraham, Moses, Jesus, Mary, Noah, David, Joseph, Solomon, Gabriel, and Enoch appear across Arabic, Hebrew, and Greek
 > - **Tap any word** in Hebrew, Aramaic, Arabic, Greek, or English for published dictionary definitions + Semitic cognate roots
 > - **Journeys & Teacher Embeds** (`/en/journeys`, `/embed/*`): build shareable study paths with QR codes, vertical story cards, and Markdown exports
@@ -52,7 +52,7 @@ Ready-to-paste posts, video scripts, and sponsorship copy built around Ilm's liv
 
 ### r/AcademicBiblical / Comparative Religion Communities (Check subreddit rules first!)
 **Title:**
-> Free open-source tool for side-by-side primary-source comparison across 9 traditions (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching)
+> Free open-source tool for side-by-side primary-source comparison across 11 traditions (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching)
 
 **Body:**
 > Sharing a free, ad-free, open-source tool I built for side-by-side primary-source reading across nine corpora (Torah, Mishnah, OT, NT, Quran, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching). It deliberately generates zero commentary — every connection is a scored primary-source link with explicit provenance, and tapping words in Hebrew/Aramaic/Arabic/Greek/English opens published dictionary entries (BDB, Jastrow, Klein, Wiktionary, plus Semitic root cognates).
@@ -118,7 +118,7 @@ All manifests (`server.json`, `glama.json`, `smithery.yaml`, `packages/ilm-mcp/p
 - Submit `https://github.com/jweezy119/Ilm` at `https://smithery.ai/new` (auto-reads `smithery.yaml`) or register the hosted Streamable HTTP endpoint `https://ilm-api.fly.dev/mcp`.
 
 ### D. PulseMCP & Awesome MCP Servers Blurb
-> **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 47,669 primary-source passages in 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 12 read-only tools (`ilm_audit_text`, `ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.
+> **Ilm (`io.github.jweezy119/ilm`)** — Zero-prose sacred text grounding MCP server across 62,154 primary-source passages in 11 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, Tao Te Ching). Includes 12 read-only tools (`ilm_audit_text`, `ilm_verify_citation`, `ilm_weigh`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_lookup_lexicon`, etc.), `ilm://` resources, and 5 scholarly prompts. Hosted Streamable HTTP at `https://ilm-api.fly.dev/mcp` (no API key required for anonymous read-only access) or `npx -y ilm-mcp`.
 
 ---
 

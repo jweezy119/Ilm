@@ -14,7 +14,7 @@
  * because the corpus is not monolingual.
  *
  * Measured on this corpus, and worth knowing before relying on it:
- *   - English to English across all five corpora is usable. The two love passages
+ *   - English to English across all eleven corpora is usable. The two love passages
  *     (John 3:16 and 1 John 4:9) score 0.74 against each other and 0.24–0.49
  *     against everything else.
  *   - Arabic to Arabic and Hebrew to Hebrew are usable (0.52–0.93).

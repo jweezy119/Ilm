@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import {
   MAX_COMPARISON_PASSAGES,
   DEFAULT_WEIGHTS as SHARED_DEFAULT_WEIGHTS,
+  TEXT_IDS,
 } from '@ilm/shared/constants';
 import type {
   JourneySummary,
@@ -14,7 +15,26 @@ import type {
 import { api } from '@/lib/api';
 
 const LEGACY_SIX_TEXTS: readonly TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch'];
-const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'];
+const LEGACY_NINE_TEXTS: readonly TextId[] = [
+  'quran',
+  'torah',
+  'talmud',
+  'ot',
+  'nt',
+  'enoch',
+  'gita',
+  'dhammapada',
+  'tao',
+];
+const LEGACY_ELEVEN_TEXTS: readonly TextId[] = TEXT_IDS;
+const ALL_TEXTS = TEXT_IDS;
+
+const LEGACY_ALL_TEXTS = [LEGACY_SIX_TEXTS, LEGACY_NINE_TEXTS, LEGACY_ELEVEN_TEXTS] as const;
+
+const isLegacyAll = (texts: readonly TextId[]): boolean =>
+  LEGACY_ALL_TEXTS.some(
+    (legacy) => texts.length === legacy.length && legacy.every((id) => texts.includes(id)),
+  );
 
 // The cap is the API's, not a second one declared here. The two disagreed once
 // already, and the symptom was a 400 the UI could not explain.
@@ -107,7 +127,7 @@ interface SearchState {
    * Return to every text in one action.
    *
    * Narrowing is a mode the reader enters and has to be able to leave, and the way
-   * out used to be clicking each pill back. This is what "search all five texts"
+   * out used to be clicking each pill back. This is what "search all eleven texts"
    * calls, so it is one call.
    */
   allTexts: () => void;
@@ -126,9 +146,7 @@ export function partializeSearchState(state: SearchState) {
 export function migrateSearchState(persisted: unknown) {
   const old = (persisted ?? {}) as Partial<SearchState>;
   const prev = Array.isArray(old.activeTexts) ? old.activeTexts : [];
-  const wasLegacyAll =
-    prev.length === LEGACY_SIX_TEXTS.length &&
-    LEGACY_SIX_TEXTS.every((id) => prev.includes(id));
+  const wasLegacyAll = isLegacyAll(prev);
   return {
     activeTexts: prev.length > 0 && !wasLegacyAll ? prev : ALL_TEXTS,
     recent: Array.isArray(old.recent) ? old.recent : [],

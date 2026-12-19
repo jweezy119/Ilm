@@ -8,7 +8,7 @@
  * the whole proposition of this product and the only version of it that survives
  * being wrong about a tradition.
  *
- * What makes it different from a search across five corpora is the framing: one
+ * What makes it different from a search across eleven corpora is the framing: one
  * subject, one row per tradition, so a difference is visible by looking rather than
  * inferred from ranked results.
  *

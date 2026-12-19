@@ -236,7 +236,7 @@ export async function rankCandidates(
  * Built from Postgres rather than the search index: ranking index hits by
  * verse order and truncating systematically favours the start of whichever
  * corpus happens to carry the theme, which crowded out every other tradition.
- * Querying theme rows directly and capping per corpus keeps all five in play.
+ * Querying theme rows directly and capping per corpus keeps all eleven in play.
  */
 async function retrieveCandidateKeys(
   source: Passage,

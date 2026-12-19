@@ -198,8 +198,8 @@ describe('No emerald brand token left in the UI', () => {
     }
   });
 
-  it('keeps the interface accent on the blue token in both themes', () => {
+  it('keeps the light accent on blue and the dark accent on emerald', () => {
     expect(accentRgb(lightBlock)).toEqual([26, 115, 232]);
-    expect(accentRgb(darkBlock)).toEqual([138, 180, 248]);
+    expect(accentRgb(darkBlock)).toEqual([52, 211, 153]);
   });
 });

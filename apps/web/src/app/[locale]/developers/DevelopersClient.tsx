@@ -14,9 +14,13 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
+import { CORPUS_MANIFEST } from '@ilm/shared';
 import type { LicenseInfo } from '@ilm/shared';
 import { Page, PageHeader } from '@/components/Shell';
 import { api, ApiError } from '@/lib/api';
+
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
 
 const BASE = 'https://ilm-api.fly.dev';
 const MCP_URL = `${BASE}/mcp`;
@@ -132,7 +136,7 @@ const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
   },
   {
     id: 'cross-examine',
-    label: 'Cross-examine 9 traditions',
+    label: `Cross-examine ${traditions} traditions`,
     tool: 'ilm_cross_examine_corpora',
     args: { query: 'forgiveness of enemies' },
   },
@@ -145,7 +149,7 @@ const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
 ];
 
 const EXAMPLE_PROMPTS = [
-  'Cross-examine all 9 traditions in Ilm on forgiveness of enemies. Report any silent traditions honestly and include canonical passage keys and links.',
+  `Cross-examine all ${traditions} traditions in Ilm on forgiveness of enemies. Report any silent traditions honestly and include canonical passage keys and links.`,
   'Verify whether Quran 2:255 and John 3:16 match their commonly quoted wording using ilm_verify_citation, and check ±2 verses of context around each.',
   'Look up the Arabic word سلام and Hebrew שלום in Ilm’s lexicon, then compare passages on peace across Quran, Torah, Bhagavad Gita, and Tao Te Ching.',
 ];
@@ -156,7 +160,7 @@ const EXAMPLES = [
     curl: `curl -s -X POST "${BASE}/api/audit" \\\n  -H "Content-Type: application/json" \\\n  -d '{"text":"In Quran 2:255 and John 3:16-17, compare mercy across traditions."}'`,
   },
   {
-    title: 'Cross-Examine all 9 traditions (with silence verdicts)',
+    title: `Cross-Examine all ${traditions} traditions (with silence verdicts)`,
     curl: `curl -s "${BASE}/api/cross-examine?q=forgiveness+of+enemies" \\\n  -H "X-API-Key: ilm_dev_your_key"`,
   },
   {
@@ -279,7 +283,7 @@ export function DevelopersClient() {
     <Page wide>
       <PageHeader
         title="Ilm Developer & MCP Platform"
-        description="Zero-login Streamable HTTP MCP server (12 tools) and structured JSON API across 47,669 passages in 9 sacred traditions — with one-shot citation auditing, anti-hallucination verification, corpus silence verdicts, clickable source links, and explicit provenance."
+        description={`Zero-login Streamable HTTP MCP server (12 tools) and structured JSON API across ${passages} passages in ${traditions} sacred traditions — with one-shot citation auditing, anti-hallucination verification, corpus silence verdicts, clickable source links, and explicit provenance.`}
         action={
           <div className="flex items-center gap-2">
             <Link href="/verify" className="btn btn-secondary">
@@ -322,7 +326,7 @@ export function DevelopersClient() {
 
             <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
               No account or OAuth dance required. Point Claude Code, Cursor, VS Code, Codex, Claude, or ChatGPT at{' '}
-              <code className="font-mono">{MCP_URL}</code> for 12 read-only annotated tools (10 free anonymous + 2 metered) across all 9 traditions — returning both{' '}
+              <code className="font-mono">{MCP_URL}</code> for 12 read-only annotated tools (10 free anonymous + 2 metered) across all {traditions} traditions — returning both{' '}
               <code className="font-mono">structuredContent</code> and clickable Ilm passage URLs, plus{' '}
               <code className="font-mono">ilm://</code> Resources and 5 scholarly Prompts.
             </p>
@@ -551,7 +555,7 @@ export function DevelopersClient() {
           <section className="rounded-2xl border border-line bg-bg p-5 text-xs leading-relaxed text-fg-muted">
             <h3 className="mb-2 text-sm font-semibold text-fg">Why Ilm MCP</h3>
             <ul className="space-y-1.5">
-              <li>• <strong>9 sacred traditions</strong> (47,669 passages) — not locked to one corpus or language.</li>
+              <li>• <strong>{traditions} sacred traditions</strong> ({passages} passages) — not locked to one corpus or language.</li>
               <li>• <strong>12 grounded tools</strong> including anti-hallucination citation verification (<code className="font-mono">ilm_verify_citation</code>) and statement weighing (<code className="font-mono">ilm_weigh</code>).</li>
               <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall. A free key adds 500 read-only calls + 3 Savant deep-reads/month.</li>
               <li>• <strong>Honest silence</strong> — corpus-level verdicts report <code className="font-mono">unaddressed</code> instead of forcing weak matches.</li>

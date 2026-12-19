@@ -5,6 +5,11 @@
  * zero-hallucination, silence-aware, and non-editorializing discipline.
  */
 
+import { CORPUS_MANIFEST } from '@ilm/shared';
+
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
+
 export interface McpPromptArgument {
   name: string;
   description: string;
@@ -21,7 +26,7 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
   {
     name: 'cross_examine_topic',
     description:
-      'Cross-examine one question across all 9 sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching), explicitly reporting silence verdicts, clickable Ilm URLs, and verbatim primary texts.',
+      `Cross-examine one question across all ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching), explicitly reporting silence verdicts, clickable Ilm URLs, and verbatim primary texts.`,
     arguments: [
       {
         name: 'topic',
@@ -94,7 +99,7 @@ export function renderPrompt(
       const topic = String(args.topic ?? '').trim();
       if (!topic) return null;
       return {
-        description: `Cross-examine "${topic}" across all 9 sacred traditions`,
+        description: `Cross-examine "${topic}" across all ${traditions} sacred traditions`,
         messages: [
           {
             role: 'user',
@@ -126,7 +131,7 @@ export function renderPrompt(
             content: {
               type: 'text',
               text: [
-                '1. Call `ilm_audit_text` with the full draft text below to extract and verify every scripture citation and attributed quote across all 9 traditions in one shot.',
+                `1. Call \`ilm_audit_text\` with the full draft text below to extract and verify every scripture citation and attributed quote across all ${traditions} traditions in one shot.`,
                 '2. For any nuanced or unextracted claim, follow up with `ilm_verify_citation` using both `citation` and `claimedQuote`.',
                 '3. Return a structured audit table listing:',
                 '- Claimed citation and clickable Ilm `url`',

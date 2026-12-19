@@ -3,7 +3,7 @@
  *
  * Replaces Orama's ~1.5 GB RAM JS object graph (~35 KB/doc) with a compact
  * typed-array & LEB128 varint-encoded posting list index (~12-18 MB RAM for
- * all 46,464 passages — ~80x smaller) with < 5 ms query latency.
+ * all 62,154 passages — ~80x smaller) with < 5 ms query latency.
  *
  * Strictly preserves Ilm's multi-script retrieval contracts (AGENTS.md):
  *   - English translations: lowercased + lightweight inflectional stemming

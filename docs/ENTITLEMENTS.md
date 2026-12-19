@@ -6,7 +6,7 @@ the API, and the admin console should not drift apart.
 
 ## Principles
 
-- The reading room is free: all 47,669 passages across 9 traditions, search,
+- The reading room is free: all 62,154 passages across 11 traditions, search,
   comparison, weighing, verification, lexicons, figures, and library features.
 - No ads, no accounts required to read, no generated prose presented as
   scripture. Paid features add convenience, scale, machine access, or
@@ -19,7 +19,7 @@ the API, and the admin console should not drift apart.
 
 | Tier | Price | MCP quota | Rate | Tools | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Free Reader | $0 | anonymous 600 req/min | shared IP | 10 read-only tools + web | No key; all 9 corpora |
+| Free Reader | $0 | anonymous 600 req/min | shared IP | 10 read-only tools + web | No key; all 11 corpora |
 | Free Developer | $0 | 500 read-only + 3 Savant/month | 600/min | 10 read-only tools + 3 deep-reads | Self-serve key; `ilm_weigh`/research overage via x402 |
 | Ilm Scholar | $9/mo or $60/yr | 1,000 read-only + 30 Savant/month (100/day) | 600/min | web workspace, sync, JSON backup, BibTeX/PDF, Reading Lenses, Saved Journeys | License key activates Library/Collections/Journeys; no Developer API quota |
 | Developer API | $29/mo | 100,000 read-only + 50 Savant/month | 1,200/min | all 12 tools incl. `ilm_weigh`/`ilm_research` | API-only; no Scholar bundle. Key issued after Square payment; monthly caps |

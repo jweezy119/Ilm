@@ -1,7 +1,7 @@
 /**
  * In-memory Pack-Backed Corpus Store (`ILM_STORAGE=pack`)
  *
- * Allows Ilm to boot and serve all 46,464 passages, books, chapters, themes,
+ * Allows Ilm to boot and serve all 62,154 passages, books, chapters, themes,
  * stats, cross-lingual terms, and compressed hybrid search with ZERO Docker
  * and ZERO Postgres — reading directly from `corpus.ilm.pack.br` in ~1-2s.
  */

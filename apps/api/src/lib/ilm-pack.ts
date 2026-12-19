@@ -1,7 +1,7 @@
 /**
  * Ilm Portable Compressed Corpus Pack (`.ilm.pack.br`)
  *
- * Compresses the entire 46,464-passage corpus, books, theme assignments,
+ * Compresses the entire 62,154-passage corpus, books, theme assignments,
  * cross-lingual term map, and optional quantized semantic vectors into a single
  * Brotli-compressed columnar binary artifact (~4-6 MB text+themes, ~10-14 MB
  * with quantized semantic vectors).

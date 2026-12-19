@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.jweezy119/ilm",
   "title": "Ilm — Sacred Text Grounding",
-  "description": "Zero-prose primary-source search, one-shot citation auditing, anti-hallucination verification, statement weighing, shared figures, and 6-script lexicons across 47,669 passages in 9 sacred traditions.",
+  "description": "Zero-prose primary-source search, one-shot citation auditing, anti-hallucination verification, statement weighing, shared figures, and 6-script lexicons across 62,154 passages in 11 sacred traditions.",
   "version": "2.2.0",
   "websiteUrl": "https://yadailm.org/en/developers",
   "repository": {

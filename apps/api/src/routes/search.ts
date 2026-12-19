@@ -40,14 +40,16 @@ app.post('/api/search', {
   return ok(result);
 });
 
-app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>) => {
+app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>, reply: FastifyReply) => {
   const q = boundedString(request.query.q, 500);
   const limit = clampInt(request.query.limit, 1, 20, 5);
   if (q.length < 2) return ok({ suggestions: [] });
 
-  const result = await searchPassages({ query: q, limit, offset: 0, includeScores: true, semantic: false, expand: true });
+  // Autocomplete must be literal: expansion/Judging per keystroke would make
+  // the endpoint as expensive as a real search and add latency to typing.
+  const result = await searchPassages({ query: q, limit, offset: 0, includeScores: false, semantic: false, expand: false });
   const suggestions = result.results.map((r) => `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`);
-  return ok({ suggestions: [...new Set(suggestions)].slice(0, limit) });
+  return reply.header('Cache-Control', 'no-store').send({ success: true, data: { suggestions: [...new Set(suggestions)].slice(0, limit) } });
 });
 
 app.post('/api/search/intent', {

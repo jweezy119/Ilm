@@ -609,7 +609,7 @@ export async function getTextStats(textId: TextId) {
 }
 
 export async function getCorpusStats() {
-  // Per-text counts across nine corpora are several round trips and change
+  // Per-text counts across eleven corpora are several round trips and change
   // only on ingest, which calls invalidateCorpusCache(). Cached in the
   // catalogue store for the same reason the book list is.
   return cached(

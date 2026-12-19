@@ -18,11 +18,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { TRADITION_FAMILIES } from '@ilm/shared/constants';
+import { CORPUS_MANIFEST } from '@ilm/shared';
 import type { CrossExaminationResponse, TextId, TraditionFamily } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { SupportBanner } from '@/components/SupportBanner';
+
+const traditions = CORPUS_MANIFEST.traditionsCount;
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SaveButton } from '@/components/SaveButton';
@@ -231,7 +234,7 @@ function AskInner() {
                 cardUrl={`/og/ask?q=${encodeURIComponent(result.query)}`}
                 filename={`ilm-ask-${result.query.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.png`}
                 title={`Cross-Examine: “${result.query}” · Ilm`}
-                shareText={`How 9 sacred traditions address “${result.query}” — primary sources side by side, zero generated prose.`}
+                shareText={`How ${traditions} sacred traditions address “${result.query}” — primary sources side by side, zero generated prose.`}
                 shareUrl={shareUrl}
               />
             </div>

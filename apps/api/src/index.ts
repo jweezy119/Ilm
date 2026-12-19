@@ -202,11 +202,6 @@ async function main(): Promise<void> {
 
   await registerRoutes(app);
 
-  // Warm the search index but never block startup on it.
-  initializeOramaIndex()
-    .then(() => app.log.info('search index ready'))
-    .catch((error) => app.log.error({ err: error }, 'search index unavailable; searches will be degraded until it is built'));
-
   const jev = getJevJudge();
   if (!jev.available) {
     app.log.warn(`Jev disabled (${jev.reason}). Recommendations and themes fall back to local scoring.`);
@@ -260,6 +255,33 @@ async function main(): Promise<void> {
       app.log.error({ err: error }, 'migrate deploy failed — refusing to start with a schema the code does not match');
       process.exit(1);
     }
+  }
+
+  // Build the in-process index after migrations and before accepting traffic.
+  // A cold first search waited ~10s while the index compiled; readers would hit
+  // that on their first query. Boot is slower, but the first page is not.
+  await initializeOramaIndex();
+  app.log.info('search index ready');
+
+  // The first judge call loads the local reranking model (~6s here). Warm it
+  // before serving so the first user search does not pay that cost. This is a
+  // convenience, never a boot gate: if the model is slow or unavailable the API
+  // still serves, and the first real search falls back to derived scoring.
+  const judgeWarmTimeoutMs = Number(process.env.JUDGE_WARM_TIMEOUT_MS ?? 8_000);
+  try {
+    const { classifySearchIntent } = await import('./services/typesafe');
+    await Promise.race([
+      classifySearchIntent('warmup'),
+      new Promise<never>((_, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`judge warm-up exceeded ${judgeWarmTimeoutMs}ms`)),
+          judgeWarmTimeoutMs,
+        );
+        timer.unref();
+      }),
+    ]);
+  } catch (error) {
+    app.log.warn({ err: error }, 'judge warm-up timed out or failed; derived fallback stays active');
   }
 
   await app.listen({ port, host });

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yada Ilm — חיפוש בטקסטים מכל המסורות",
-    "description": "מחפשים בקוראן, בתורה, בתלמוד ובשתי הבריתות יחד — 47,669 קטעים ב-9 מסורות — בעברית, ביוונית, בארמית ובערבית. Yada Ilm מציג טקסט מקור, ציטוטים וראיות — ואומר כאשר הטקסטים האלה אינם עוסקים בשאלה."
+    "description": "מחפשים בקוראן, בתורה, בתלמוד ובשתי הבריתות יחד — 62,154 קטעים ב-11 מסורות — בעברית, ביוונית, בארמית ובערבית. Yada Ilm מציג טקסט מקור, ציטוטים וראיות — ואומר כאשר הטקסטים האלה אינם עוסקים בשאלה."
   },
   "nav": {
     "jump": "קפיצה",
@@ -73,7 +73,7 @@
     "submit": "חיפוש",
     "clear": "ניקוי",
     "heroTitle": "מה שהטקסטים אומרים באמת.",
-    "heroSubtitle": "חפשו 47,669 קטעים מתשע מסורות בשפות המקור — מקורות ראשוניים בלבד, בלי פרשנות.",
+    "heroSubtitle": "חפשו 62,154 קטעים מאחד עשר מסורות בשפות המקור — מקורות ראשוניים בלבד, בלי פרשנות.",
     "examples": "נסו",
     "results": "תוצאות",
     "result": "תוצאה",
@@ -133,7 +133,7 @@
     "recent": "אחרונים",
     "browseByTheme": "עיון לפי נושא",
     "searchAgain": "חיפוש שוב",
-    "crossExamineCta": "בחינה צולבת בכל תשע המסורות",
+    "crossExamineCta": "בחינה צולבת בכל אחד עשר המסורות",
     "trayFull": "ההשוואה מחזיקה 8 קטעים. הסר אחד לפני הוספת אחר.",
     "nothingMatched": "לא נמצאה התאמה",
     "nothingMatchedLimited": "הפריסה הזו יכולה לחפש ב־{indexed} מתוך {total} טקסטים. נסה ניסוח אחר או נקה את מסנני הטקסט.",
@@ -863,7 +863,7 @@
     "localCacheCount": "{count} פריטים שמורים מקומית במכשיר זה",
     "localCacheClear": "נקה מטמון מקומי",
     "localIndexTitle": "אינדקס חיפוש מקומי OPFS (בטא)",
-    "localIndexBody": "שמירת הקאנון הקומפקטי (~12,200 פסוקים) ב-Worker ייעודי בדפדפן לחיפוש מקומי מהיר. חוזר אוטומטית לשרת המלא (47,669 פסוקים).",
+    "localIndexBody": "שמירת הקאנון הקומפקטי (~12,200 פסוקים) ב-Worker ייעודי בדפדפן לחיפוש מקומי מהיר. חוזר אוטומטית לשרת המלא (62,154 פסוקים).",
     "localIndexEnable": "הפעל אינדקס מקומי",
     "localIndexDisable": "השבת אינדקס מקומי",
     "localIndexUnavailable": "האינדקס המקומי אינו זמין — משתמש בחיפוש רשת.",
@@ -1115,7 +1115,7 @@
     "freeName": "חינם",
     "freeTagline": "לתמיד · בלי חשבון",
     "freeFeatures": [
-      "כל 47,669 הקטעים ב-9 מקורות קודש",
+      "כל 62,154 הקטעים ב-11 מקורות קודש",
       "חקירה צולבת (/ask) עם הכרעת שתיקה לכל מקור",
       "השוואה זה לצד זה (/compare) עד 8 קטעים",
       "11 דמויות משותפות בערבית, עברית ויוונית",
@@ -1208,7 +1208,7 @@
   "verify": {
     "title": "מאמת ציטוטים",
     "pageTitle": "מאמת ציטוטים ומראי מקום",
-    "description": "הדביקו דרשה, הרצאה, מאמר או תשובת AI. עלם מחלץ ומאמת באופן דטרמיניסטי כל מראה מקום וציטוט ב-9 מסורות — ללא פרשנות מחוללת.",
+    "description": "הדביקו דרשה, הרצאה, מאמר או תשובת AI. עלם מחלץ ומאמת באופן דטרמיניסטי כל מראה מקום וציטוט ב-11 מסורות — ללא פרשנות מחוללת.",
     "trySample": "נסו דוגמה:",
     "presetAiAudit": "אימות תשובת AI (מעורב)",
     "presetComparative": "מאמר השוואתי",
@@ -1237,7 +1237,7 @@
     "diffLegend": "מילים מודגשות שונות מטקסט המקור",
     "verbatimText": "טקסט מקור מדויק ({ref})",
     "openPassage": "פתח פסוק",
-    "notFoundInCorpora": "לא נמצא פסוק ב-9 הקורפוסים של עלם התואם ל-״{citation}״.",
+    "notFoundInCorpora": "לא נמצא פסוק ב-11 הקורפוסים של עלם התואם ל-״{citation}״.",
     "verdictExact": "אומת במדויק",
     "verdictParaphrase": "פרפרזה",
     "verdictMismatch": "אי-התאמה בציטוט",
@@ -1474,5 +1474,95 @@
       "narrative": "מקבילה סיפורית",
       "theological": "התאמה תאולוגית — תת־קבוצה של התהודה הנושאית"
     }
+  },
+  "reading": {
+    "modeRead": "קרא טקסטים",
+    "jumpPlaceholder": "קפיצה לספר, פסוק או פרק…",
+    "jumpLabel": "קפיצה לספר, פסוק או פרק",
+    "openReadingRoom": "פתיחת אולם הקריאה",
+    "readTheTexts": "קראו את הטקסטים",
+    "browseAllTexts": "עיינו בכל הטקסטים",
+    "readingRoomHeading": "או פשוט תפתחו את הספרים",
+    "readingContinue": "המשך קריאה",
+    "readingBrowse": "עיינו בטקסטים",
+    "readingChooseTradition": "בחרו מסורת",
+    "readingNoBooks": "אין ספרים בטקסט הזה עדיין.",
+    "readingNoChapters": "אין פרקים בספר הזה עדיין.",
+    "readingBooks": "ספרים",
+    "readingChapters": "פרקים",
+    "readingVerses": "{count} פסוקים",
+    "readingBooksCount": "{count} ספרים",
+    "readingPassages": "{count} קטעים",
+    "readingOffline": "שמור במכשיר הזה",
+    "readingToc": "תוכן העניינים",
+    "readingClose": "סגירה",
+    "readingChapter": "פרק {chapter}",
+    "readingPrevious": "הפרק הקודם",
+    "readingNext": "הפרק הבא",
+    "readingLineHeight": "גובה שורה",
+    "readingLineHeightLoose": "רווח",
+    "readingLineHeightNormal": "רגיל",
+    "readingLineHeightSnug": "צר",
+    "readingJumpHint": "רשום תרבות, ספר או פרק כדי לקפוץ.",
+    "readingJumpEmpty": "בחרו ספר כדי להתחיל לקרוא.",
+    "readingNotAvailable": "גרסה זו אינה כוללת את הטקסט הזה.",
+    "readingTraditions": {
+      "quran": {
+        "name": "קוראן",
+        "original": "القرآن"
+      },
+      "torah": {
+        "name": "תורה",
+        "original": "תורה"
+      },
+      "talmud": {
+        "name": "תלמוד",
+        "original": "תלמוד"
+      },
+      "ot": {
+        "name": "ברית הקדומה הישנה",
+        "original": "תנ״ך"
+      },
+      "nt": {
+        "name": "ברית הקדומה החדשה",
+        "original": "Καινὴ Διαθήκη"
+      },
+      "enoch": {
+        "name": "ספר חנוך",
+        "original": "חנוך"
+      },
+      "gita": {
+        "name": "בהגבד גיטה",
+        "original": "भगवद्गीता"
+      },
+      "dhammapada": {
+        "name": "דממפדה",
+        "original": "धम्मपद"
+      },
+      "tao": {
+        "name": "תאו טה צ'ינג",
+        "original": "道德經"
+      },
+      "bukhari": {
+        "name": "סהיח אל-בוכרי",
+        "original": "الصحيح البخاري"
+      },
+      "muslim": {
+        "name": "סהיח מוסלם",
+        "original": "الصحيح مسلم"
+      }
+    },
+    "readingUnavailable": "פריטי הטקסטים לא זמינים כרגע.",
+    "readingJumpPlaceholder": "קפוץ לספר, סורא או פרק…",
+    "readingJumpLabel": "קפוץ לספר, סורא או פרק",
+    "readingJumpSubmit": "קפוץ",
+    "readingTextSize": "גודל טקסט הקריאה",
+    "readingDecreaseText": "הקטן את גודל הטקסט",
+    "readingIncreaseText": "הגדל את גודל הטקסט",
+    "readingResetText": "איפוס גודל הטקסט",
+    "readingScaleSmall": "קטן",
+    "readingScaleDefault": "ברירת מחדל",
+    "readingScaleLarge": "גדול",
+    "readingScaleXL": "מזודג"
   }
 }

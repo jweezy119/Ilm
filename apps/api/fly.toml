@@ -62,7 +62,7 @@ primary_region = "iad"
     grace_period = "90s"
     interval = "30s"
     method = "GET"
-    path = "/health"
+    path = "/ready"
     timeout = "5s"
 
 [metrics]

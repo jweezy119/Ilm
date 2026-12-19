@@ -32,6 +32,8 @@ export const TextIdSchema = z.enum([
 ]);
 export type TextId = z.infer<typeof TextIdSchema>;
 
+export { TEXT_IDS } from './constants';
+
 export const LanguageSchema = z.enum([
   'arabic',
   'hebrew',
@@ -1838,4 +1840,7 @@ export interface ObservabilitySnapshot {
   };
   endpoints: EndpointSnapshot[];
 }
+
+export { CORPUS_MANIFEST } from './corpus-manifest';
+export type { CorpusManifest } from './corpus-manifest';
 

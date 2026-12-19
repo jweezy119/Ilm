@@ -189,15 +189,39 @@ export const searchCache = new LruCache<unknown>({
 /**
  * Read through the cache, and describe the cost in one place.
  *
- * A miss is a normal miss: the database is still the source of truth and a cache
- * that changes that would be a different and much worse thing.
+ * A miss is a normal miss: the database is still the source of truth and a
+ * cache that changes that would be a different and much worse thing.
+ *
+ * Concurrent misses for the same key share one load. Without this, a chapter
+ * opening for twenty readers at once (or a page that asks for a book and its
+ * neighbours in parallel) fires twenty database queries and twenty serializations
+ * of the same rows; after the first response lands, the rest are cache hits. The
+ * promise is shared, not the result, so a failure is also shared rather than
+ * leaving half the callers waiting on a cache entry that never appears.
  */
+const inflight = new Map<string, Promise<unknown>>();
+
 export async function cached<T>(key: string, load: () => Promise<T>, store = corpusCache): Promise<T> {
   const hit = store.get(key);
   if (hit !== undefined) return hit as T;
-  const value = await load();
-  store.set(key, value);
-  return value;
+
+  const pending = inflight.get(key);
+  if (pending) return pending as Promise<T>;
+
+  const promise = load().then(
+    (value) => {
+      store.set(key, value);
+      return value;
+    },
+    (error) => {
+      throw error;
+    }
+  ).finally(() => {
+    inflight.delete(key);
+  });
+
+  inflight.set(key, promise);
+  return promise;
 }
 
 /**

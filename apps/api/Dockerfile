@@ -1,6 +1,6 @@
 # API image. Build from the repository root:
 #   docker build -f apps/api/Dockerfile -t ilm-api .
-# The workspace must be visible because the API runs from source via tsx and
+# The workspace must be visible because the API runs the bundled dist build and
 # imports the built output of @ilm/shared.
 
 # Uses Debian glibc (`node:20-slim`) rather than Alpine (musl) so native
@@ -28,7 +28,7 @@ COPY apps/api apps/api
 # above, but at that point only package.json files are present, so it finds no
 # schema and skips generation — without this the image boots and then fails on
 # its first query.
-RUN npm run build:shared && npm run db:generate
+RUN npm run build:shared && npm run db:generate && npm run build -w @ilm/api
 
 # ------------------------------------------------------------------ runtime
 FROM base AS runner
@@ -58,4 +58,4 @@ ENV PORT=4000 HOST=0.0.0.0 LOCAL_MODEL_CACHE_DIR=/app/data/models
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s \
   CMD node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["npm", "run", "start", "-w", "@ilm/api"]
+CMD ["node", "apps/api/dist/index.js"]

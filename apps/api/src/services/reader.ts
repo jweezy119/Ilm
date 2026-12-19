@@ -20,7 +20,7 @@
  * source rather than presented as an interpretation.
  */
 import { prisma } from '../lib/db';
-import { cached, catalogueCache } from '../lib/corpus-cache';
+import { cached, catalogueCache, corpusCache } from '../lib/corpus-cache';
 import { getBooks, getPassagesByChapter } from './passage';
 import type { Passage, TextId } from '@ilm/shared';
 
@@ -98,29 +98,28 @@ export async function getReaderTranslations(textId: TextId): Promise<ReaderTrans
  * Per-chapter verse counts for a book, for the chapter picker.
  *
  * Memoised in process for a short window. The underlying `groupBy` is an
- * aggregate over the whole book and its result is a navigation list, so it is the
- * same work for every reader of every chapter.
+ * aggregate over the whole book and its result is a navigation list, so it is
+ * the same work for every reader of every chapter. The shared `cached` helper
+ * also coalesces simultaneous misses, so a burst of readers opening different
+ * chapters in one book does not each run the same aggregate.
  */
-const CHAPTER_COUNT_TTL_MS = 10 * 60_000;
-const chapterCountCache = new Map<string, { at: number; chapters: ReaderChapterSummary[] }>();
-
 async function chapterSummaries(textId: TextId, bookSlug: string): Promise<ReaderChapterSummary[]> {
-  const key = `${textId}|${bookSlug}`;
-  const hit = chapterCountCache.get(key);
-  if (hit && Date.now() - hit.at < CHAPTER_COUNT_TTL_MS) return hit.chapters;
-
-  const counts = await prisma.passage.groupBy({
-    by: ['chapterNum'],
-    where: { textId, bookSlug },
-    _count: { _all: true },
-    orderBy: { chapterNum: 'asc' },
-  });
-  const chapters: ReaderChapterSummary[] = counts.map((c) => ({
-    chapter: c.chapterNum,
-    verseCount: c._count._all,
-  }));
-  chapterCountCache.set(key, { at: Date.now(), chapters });
-  return chapters;
+  return cached(
+    `chapter-counts:${textId}:${bookSlug}`,
+    async () => {
+      const counts = await prisma.passage.groupBy({
+        by: ['chapterNum'],
+        where: { textId, bookSlug },
+        _count: { _all: true },
+        orderBy: { chapterNum: 'asc' },
+      });
+      return counts.map((c) => ({
+        chapter: c.chapterNum,
+        verseCount: c._count._all,
+      }));
+    },
+    corpusCache
+  );
 }
 
 export async function getBookReading(
@@ -128,23 +127,29 @@ export async function getBookReading(
   bookId: string,
   options: { chapter?: number; translationId?: string } = {}
 ): Promise<BookReading | null> {
-  const book = await prisma.book.findUnique({
-    where: { textId_bookId: { textId, bookId } },
-    select: {
-      bookId: true, name: true, nameOriginal: true, chapterCount: true, verseCount: true, order: true,
-    },
-  });
-  if (!book) return null;
+  // The book list is cached for an hour and changes only on ingest, so one
+  // catalogue read replaces the book row plus two neighbour queries. It also
+  // makes the neighbours free: they are adjacent entries in the same order.
+  const books = await getBooks(textId);
+  const index = books.findIndex((book) => book.id === bookId);
+  if (index === -1) return null;
+  const book = books[index];
+  const previous = index > 0 ? books[index - 1] : null;
+  const next = index < books.length - 1 ? books[index + 1] : null;
 
   const chapter = clampChapter(options.chapter ?? 1, book.chapterCount);
+  // Do not silently turn a requested chapter into a different one. A reader who
+  // asks for 94 must not be served chapter 78 because the book count is stale or
+  // because the chapter was pruned; that is a wrong answer, not a convenient one.
+  if (options.chapter !== undefined && chapter !== options.chapter) return null;
 
   /*
-   * One wave, not six.
-   *
-   * The translation list, the chapter, its verse counts and the neighbouring
-   * books all depend on nothing but the book row above, yet each was awaited in
-   * turn, so opening one chapter was six round trips deep. They are issued
-   * together here; only the verse shaping below needs more than one of them.
+   * The book list is cached for an hour, so opening a chapter needs one
+   * catalogue read plus one wave: the translation list, the chapter and its
+   * verse counts. They were once awaited in turn, six round trips deep; the
+   * catalogue replaced the book row and two neighbour queries, and the wave
+   * issues the rest together. Only the verse shaping below needs more than one
+   * of them.
    *
    * The chapter goes through the existing loader, not a bespoke query:
    * `getPassagesByChapter` already assembles a passage the way the whole app
@@ -152,11 +157,11 @@ export async function getBookReading(
    * scored themes — so a second implementation would be a second definition of
    * what a passage is, and the two would drift the first time a field was added.
    *
-   * It is looked up by bookId, not by name. For four of the five corpora the two
+   * It is looked up by bookId, not by name. For all eleven corpora the two
    * happen to be the same string, so the distinction only shows up on the Quran
    * — where a surah's name is "Al-Fatihah" and its slug is "1" — and there it
    * silently returned an empty chapter, which looks exactly like a book with no
-   * English translation. Keying on bookId works for all five.
+   * English translation. Keying on bookId works for all eleven.
    *
    * Chapter counts are memoised: the list is a `groupBy` over every passage in
    * the book, and for the Quran it aggregates 6,236 rows to say how many verses
@@ -164,24 +169,13 @@ export async function getBookReading(
    * enough to serve a reading session and short enough that a re-ingest shows up
    * without a redeploy.
    */
-  const [translations, passages, chapters, sibling, onward] = await Promise.all([
+  const [translations, passages, chapters] = await Promise.all([
     getReaderTranslations(textId),
-    getPassagesByChapter(textId, book.bookId, chapter),
-    chapterSummaries(textId, book.bookId),
-    // Neighbours by corpus order. `order` is per text and contiguous, so this is
-    // the only way to know whether the Psalms follow Samuel.
-    prisma.book.findFirst({
-      where: { textId, order: { lt: book.order } },
-      orderBy: { order: 'desc' },
-      select: { bookId: true, name: true },
-    }),
-    prisma.book.findFirst({
-      where: { textId, order: { gt: book.order } },
-      orderBy: { order: 'asc' },
-      select: { bookId: true, name: true },
-    }),
+    getPassagesByChapter(textId, book.id, chapter),
+    chapterSummaries(textId, book.id),
   ]);
   if (translations.length === 0) return null;
+  if (passages.length === 0) return null;
 
   const requested = options.translationId
     ? translations.find((t) => t.id === options.translationId)
@@ -217,11 +211,11 @@ export async function getBookReading(
     textId,
     bookId,
     bookName: book.name,
-    bookNameOriginal: book.nameOriginal,
+    bookNameOriginal: book.nameOriginal ?? null,
     chapterCount: book.chapterCount || chapters.length,
     verseCount: book.verseCount,
-    previous: sibling ? { bookId: sibling.bookId, name: sibling.name } : null,
-    next: onward ? { bookId: onward.bookId, name: onward.name } : null,
+    previous: previous ? { bookId: previous.id, name: previous.name } : null,
+    next: next ? { bookId: next.id, name: next.name } : null,
     chapters,
     translations,
     translationId: chosen.id,

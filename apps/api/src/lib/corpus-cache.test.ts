@@ -126,6 +126,27 @@ describe('cached()', () => {
     expect(other.get('k')).toBe(7);
     expect(corpusCache.get('k')).toBeUndefined();
   });
+
+  it('coalesces concurrent misses for one key into a single load', async () => {
+    let calls = 0;
+    let release!: (value: number) => void;
+    const load = () => {
+      calls += 1;
+      return new Promise<number>((resolve) => {
+        release = resolve;
+      });
+    };
+
+    const first = cached('p:1', load);
+    const second = cached('p:1', load);
+    // Both callers are waiting on the same load; the second must not start its own.
+    expect(calls).toBe(1);
+
+    release(7);
+    await expect(first).resolves.toBe(7);
+    await expect(second).resolves.toBe(7);
+    expect(calls).toBe(1);
+  });
 });
 
 describe('invalidateCorpusCache', () => {

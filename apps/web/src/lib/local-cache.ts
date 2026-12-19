@@ -11,8 +11,21 @@
  * here, preserving Ilm's rule against stale answers.
  */
 
+import { isValidTextId } from '@ilm/shared/constants';
+import type { TextId } from '@ilm/shared';
+
 export const LOCAL_CORPUS_CACHE_NAME = 'ilm-corpus-v1';
 export const MAX_LOCAL_CACHE_ENTRIES = 250;
+
+export interface RecentReadChapter {
+  textId: TextId;
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  chapterCount: number;
+  verseCount: number;
+  translationId: string;
+}
 
 function hasCacheStorage(): boolean {
   return typeof globalThis !== 'undefined' && typeof globalThis.caches !== 'undefined';
@@ -67,6 +80,64 @@ export async function getLocalCacheStats(): Promise<{ entries: number }> {
     return { entries: keys.length };
   } catch {
     return { entries: 0 };
+  }
+}
+
+/**
+ * The chapters this browser has actually opened.
+ *
+ * `api.readBook` persists every successful read to `ilm-corpus-v1`, so this is
+ * the same cache that serves an offline re-open — not a second "recently read"
+ * index that could drift from the text the reader can still reach. The scan is
+ * deliberately small (a handful of the newest entries) because the library page
+ * should not enumerate the whole corpus cache on mount.
+ */
+export async function readRecentReadChapters(limit = 5): Promise<RecentReadChapter[]> {
+  if (!hasCacheStorage()) return [];
+  try {
+    const cache = await globalThis.caches.open(LOCAL_CORPUS_CACHE_NAME);
+    const readRequests = (await cache.keys()).filter((request) => {
+      try {
+        return /^\/api\/texts\/[^/]+\/books\/[^/]+\/read$/.test(new URL(request.url).pathname);
+      } catch {
+        return false;
+      }
+    });
+
+    const seen = new Set<string>();
+    const recent: RecentReadChapter[] = [];
+    for (const request of readRequests.slice(-Math.max(limit * 4, limit)).reverse()) {
+      const response = await cache.match(request);
+      if (!response) continue;
+      const data = (await response.json()) as {
+        textId?: string;
+        bookId?: string;
+        bookName?: string;
+        chapter?: number;
+        chapterCount?: number;
+        translationId?: string;
+        verses?: unknown[];
+      };
+      const textId = data.textId;
+      if (!data || !textId || !isValidTextId(textId) || !data.bookId || !data.bookName) continue;
+      const translationId = data.translationId ?? 'en';
+      const key = `${textId}:${data.bookId}:${data.chapter}:${translationId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      recent.push({
+        textId,
+        bookId: data.bookId,
+        bookName: data.bookName,
+        chapter: data.chapter ?? 1,
+        chapterCount: data.chapterCount ?? 1,
+        verseCount: Array.isArray(data.verses) ? data.verses.length : 0,
+        translationId,
+      });
+      if (recent.length >= limit) break;
+    }
+    return recent;
+  } catch {
+    return [];
   }
 }
 

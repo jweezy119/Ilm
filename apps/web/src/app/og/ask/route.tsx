@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
 import type { CorpusVerdict, TextId } from '@ilm/shared';
 import { fetchCrossExamineForMeta } from '@/lib/server-api';
+import { OG_TRADITIONS } from '@/lib/traditions';
 import {
   IlmOgFooter,
   IlmOgHeader,
@@ -10,17 +11,7 @@ import {
   logOgRender,
 } from '@/lib/og-brand';
 
-const NINE_TRADITIONS: ReadonlyArray<{ id: TextId; label: string }> = [
-  { id: 'quran', label: 'Quran' },
-  { id: 'torah', label: 'Torah' },
-  { id: 'talmud', label: 'Talmud' },
-  { id: 'ot', label: 'Old Testament' },
-  { id: 'nt', label: 'New Testament' },
-  { id: 'enoch', label: '1 Enoch' },
-  { id: 'gita', label: 'Bhagavad Gita' },
-  { id: 'dhammapada', label: 'Dhammapada' },
-  { id: 'tao', label: 'Tao Te Ching' },
-];
+const ELEVEN_TRADITIONS = OG_TRADITIONS;
 
 export function verdictBadgeStyle(verdict: CorpusVerdict | undefined): {
   verdictLabel: string;
@@ -52,7 +43,7 @@ export async function GET(request: Request) {
     loadOgFonts(),
   ]);
 
-  const cards = NINE_TRADITIONS.map((trad) => {
+  const cards = ELEVEN_TRADITIONS.map((trad) => {
     const entry = data?.resultsByCorpus?.[trad.id];
     const badge = verdictBadgeStyle(entry?.verdict);
     return {
@@ -79,7 +70,7 @@ export async function GET(request: Request) {
         }}
       >
         <IlmOgHeader
-          sectionLabel="9-TRADITION CROSS-EXAMINATION"
+          sectionLabel="11-TRADITION CROSS-EXAMINATION"
           badgeText="Zero generated prose"
           logoSize={40}
           compact
@@ -99,7 +90,7 @@ export async function GET(request: Request) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                width: 350,
+                width: 250,
                 padding: '12px 16px',
                 borderRadius: 12,
                 backgroundColor: '#151917',

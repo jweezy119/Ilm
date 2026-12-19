@@ -2,13 +2,13 @@
  * 2-Stage Compressed Semantic Vector Index (BQ + SQ8)
  *
  * Uncompressed 384-dim float32 embeddings take 71 MB raw (~180 MB as Postgres JSONB)
- * for 46,464 passages. This module compresses them using the modern two-stage
+ * for 62,154 passages. This module compresses them using the modern two-stage
  * quantization pipeline:
  *
  *   Stage 1 — 1-Bit Binary Quantization (BQ):
  *     Sign-bit quantization packs 384 dims into 12 x Uint32 (48 bytes/passage =
- *     2.23 MB for the entire 46,464-passage corpus). A branchless SWAR 32-bit
- *     popcount scan finds the top-250 semantic candidates across all 46,464
+ *     2.23 MB for the entire 62,154-passage corpus). A branchless SWAR 32-bit
+ *     popcount scan finds the top-250 semantic candidates across all 62,154
  *     passages in < 2 ms in pure V8.
  *
  *   Stage 2 — Symmetric Int8 Scalar Quantization (SQ8):

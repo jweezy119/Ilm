@@ -23,6 +23,21 @@ export const VALID_TEXT_IDS = new Set<TextId>([
   'tao',
 ]);
 
+/** UI/store order; the API and web should both derive their full set from this. */
+export const TEXT_IDS: TextId[] = [
+  'quran',
+  'torah',
+  'talmud',
+  'ot',
+  'nt',
+  'enoch',
+  'bukhari',
+  'muslim',
+  'gita',
+  'dhammapada',
+  'tao',
+];
+
 export function isValidTextId(value: string): value is TextId {
   return VALID_TEXT_IDS.has(value as TextId);
 }

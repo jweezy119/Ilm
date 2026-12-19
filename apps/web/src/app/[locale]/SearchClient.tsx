@@ -6,10 +6,12 @@ import Image from 'next/image';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { Search, X, Loader2, AlertTriangle, ArrowRight, Sparkles } from 'lucide-react';
+import { Search, X, Loader2, AlertTriangle, ArrowRight, Sparkles, BookOpen } from 'lucide-react';
 import { isValidTextId, parseCitation } from '@ilm/shared/constants';
 import type { TextId } from '@ilm/shared';
 import { api, ApiError } from '@/lib/api';
+import { resolveReadingJump } from '@/lib/reading-jump';
+import { ReadingRoomShelf } from '@/components/ReadingRoomShelf';
 import { CitationJump } from '@/components/CitationJump';
 import { InstallApp } from '@/components/InstallApp';
 import { Shell, Empty } from '@/components/Shell';
@@ -97,15 +99,18 @@ function SearchInner() {
   const router = useRouter();
   const params = useSearchParams();
   const t = useTranslations('search');
+  const rt = useTranslations('reading');
   const tSettings = useTranslations('settings');
 
   const [input, setInput] = useState('');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localIndexNotice, setLocalIndexNotice] = useState<string | null>(null);
   // The hero has one bar and two jobs behind a segmented control, rather than a
   // second bordered promo box competing with the search field.
-  const [mode, setMode] = useState<'search' | 'deepRead'>('search');
+  const [mode, setMode] = useState<'search' | 'read' | 'deepRead'>('search');
+  const [jumpLoading, setJumpLoading] = useState(false);
   const [deepScope, setDeepScope] = useState('eastern-enoch');
   const [shortcutLabel, setShortcutLabel] = useState<'⌘K' | 'Ctrl+K'>('Ctrl+K');
   const [semantic, setSemantic] = useState(true);
@@ -369,7 +374,20 @@ function SearchInner() {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (mode === 'read') {
+      void openReadingRoom(input);
+      return;
+    }
     void runSearch(input, activeTexts);
+  };
+
+  const openReadingRoom = async (term: string) => {
+    setJumpLoading(true);
+    try {
+      router.push(await resolveReadingJump(term));
+    } finally {
+      setJumpLoading(false);
+    }
   };
 
   // The deep-read mode is a launcher: the Savant page reads ?scope and ?q and
@@ -383,6 +401,23 @@ function SearchInner() {
 
   const results = response?.results ?? [];
   const hasSearched = Boolean(query) && !loading;
+
+  // Debounce autocomplete: one literal lookup per pause, never per keystroke.
+  // The endpoint itself also uses expand:false, so this stays cheap.
+  useEffect(() => {
+    const value = input.trim();
+    if (value.length < 2 || hasSearched || mode !== 'search') {
+      setSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api
+        .suggest(value, 5)
+        .then((result) => setSuggestions(result.suggestions))
+        .catch(() => setSuggestions([]));
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [input, hasSearched, mode]);
   const trayFull = passageKeys.length >= 8;
 
   // Forty result rows are a lot to render at once on a phone. Start with a
@@ -418,8 +453,8 @@ function SearchInner() {
         value={input}
         onChange={(e) => setInput(e.target.value)}
         ref={inputRef}
-        placeholder={t('placeholder')}
-        aria-label={t('heroSearchLabel')}
+        placeholder={mode === 'read' ? rt('jumpPlaceholder') : t('placeholder')}
+        aria-label={mode === 'read' ? rt('jumpLabel') : t('heroSearchLabel')}
         className="composer-input"
       />
       {input ? (
@@ -443,13 +478,30 @@ function SearchInner() {
       ) : null}
       <button
         type="submit"
-        disabled={loading || !input.trim()}
-        aria-label={t('searchAction')}
+        disabled={loading || jumpLoading || (!input.trim() && mode !== 'read')}
+        aria-label={mode === 'read' ? rt('openReadingRoom') : t('searchAction')}
         className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-fg transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40"
       >
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
+        {loading || jumpLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : mode === 'read' ? <BookOpen className="h-4 w-4" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
       </button>
     </form>
+    {!hasSearched && suggestions.length > 0 ? (
+      <div className="no-scrollbar mt-2 flex flex-nowrap gap-1.5 overflow-x-auto px-1">
+        {suggestions.slice(0, 5).map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            onClick={() => {
+              setInput(suggestion);
+              void runSearch(suggestion, activeTexts);
+            }}
+            className="toggle-pill shrink-0 snap-start"
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+    ) : null}
     </>
   );
 
@@ -595,6 +647,18 @@ function SearchInner() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={mode === 'read'}
+                  onClick={() => setMode('read')}
+                  className={cn(
+                    'rounded-full px-3 py-1.5 text-xs font-medium transition-colors sm:px-4',
+                    mode === 'read' ? 'bg-accent text-accent-fg' : 'text-fg-muted hover:text-fg'
+                  )}
+                >
+                  {rt('modeRead')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={mode === 'deepRead'}
                   onClick={() => setMode('deepRead')}
                   className={cn(
@@ -609,15 +673,27 @@ function SearchInner() {
               {mode === 'search' ? (
                 <>
                   {composer}
-                  <button
-                    type="button"
-                    onClick={() => setMode('deepRead')}
-                    className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
-                  >
-                    {t('tryDeepRead')}
-                    <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden />
-                  </button>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => router.push('/library')}
+                      className="inline-flex items-center gap-1 text-accent hover:underline"
+                    >
+                      {rt('readTheTexts')}
+                      <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMode('deepRead')}
+                      className="inline-flex items-center gap-1 text-fg-muted hover:text-accent hover:underline"
+                    >
+                      {t('tryDeepRead')}
+                      <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden />
+                    </button>
+                  </div>
                 </>
+              ) : mode === 'read' ? (
+                composer
               ) : (
                 <div className="flex flex-col gap-2 rounded-2xl border border-line bg-raised p-3 shadow-sm sm:flex-row sm:items-center">
                   <label className="sr-only" htmlFor="deep-read-scope">{t('deepReadScope')}</label>
@@ -662,6 +738,7 @@ function SearchInner() {
                 </li>
               ))}
             </ul>
+            <ReadingRoomShelf />
             <Link
               href="/developers"
               className="relative mt-2 text-xs text-fg-muted underline underline-offset-4 hover:text-accent"
@@ -675,7 +752,7 @@ function SearchInner() {
 
                 The text pills used to sit under the input on arrival, which made
                 choosing a corpus a step you took before you had seen anything — and
-                on a product that searches all five, the default is all five. Most
+                on a product that searches all eleven, the default is all eleven. Most
                 readers never touched them, so most readers were shown a control they
                 did not need on the way to the thing they came for.
 

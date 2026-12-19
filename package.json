@@ -15,6 +15,8 @@
     "build:shared": "npm run build -w @ilm/shared",
     "build:api": "npm run build -w @ilm/api",
     "build:web": "npm run build -w @ilm/web",
+  "manifest": "npm run build:shared && npm run manifest:generate -w @ilm/api",
+  "manifest:check": "npm run manifest:check -w @ilm/api",
     "dev": "npm run build:shared && concurrently -n api,web -c green,cyan \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "npm run dev -w @ilm/api",
     "dev:web": "npm run dev -w @ilm/web",

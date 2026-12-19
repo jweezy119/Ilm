@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yada Ilm — Cross-Tradition Scripture Search",
-    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 47,669 passages across 9 traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
+    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 62,154 passages across eleven traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
     "jump": "Jump",
@@ -73,7 +73,7 @@
     "submit": "Search",
     "clear": "Clear",
     "heroTitle": "What the texts actually say.",
-    "heroSubtitle": "Search 47,669 passages across nine traditions in their original languages — primary sources only, zero commentary.",
+    "heroSubtitle": "Search 62,154 passages across eleven traditions in their original languages — primary sources only, zero commentary.",
     "examples": "Try",
     "results": "results",
     "result": "result",
@@ -133,7 +133,7 @@
     "recent": "Recent",
     "browseByTheme": "Browse by theme",
     "searchAgain": "Search again",
-    "crossExamineCta": "Cross-examine across all 9 traditions",
+    "crossExamineCta": "Cross-examine across all eleven traditions",
     "trayFull": "Comparison holds 8 passages. Remove one before adding another.",
     "nothingMatched": "Nothing matched",
     "nothingMatchedLimited": "This deployment can search {indexed} of {total} texts. Try another phrasing, or clear the text filters.",
@@ -863,7 +863,7 @@
     "localCacheCount": "{count} items cached on this device",
     "localCacheClear": "Clear local cache",
     "localIndexTitle": "Local OPFS search index (beta)",
-    "localIndexBody": "Store the compact canon (~12,200 passages) in a dedicated browser worker for zero-network keyword search. Falls back to the full 47,669-passage API automatically.",
+    "localIndexBody": "Store the compact canon (~12,200 passages) in a dedicated browser worker for zero-network keyword search. Falls back to the full 62,154-passage API automatically.",
     "localIndexEnable": "Enable local index",
     "localIndexDisable": "Disable local index",
     "localIndexUnavailable": "Local index unavailable — using network search.",
@@ -1115,7 +1115,7 @@
     "freeName": "Free",
     "freeTagline": "Forever · No account required",
     "freeFeatures": [
-      "All 47,669 passages across 9 sacred corpora",
+      "All 62,154 passages across eleven sacred corpora",
       "Cross-Examine (/ask) with corpus silence verdicts",
       "Side-by-side Comparison (/compare) up to 8 passages",
       "11 Shared Figures across Arabic, Hebrew & Greek",
@@ -1208,7 +1208,7 @@
   "verify": {
     "title": "Citation Auditor",
     "pageTitle": "Scripture Citation Auditor",
-    "description": "Paste a sermon, khutbah, lecture transcript, article, or AI answer. Ilm deterministically extracts and verifies every scripture citation and quote across 9 sacred traditions — zero generated commentary.",
+    "description": "Paste a sermon, khutbah, lecture transcript, article, or AI answer. Ilm deterministically extracts and verifies every scripture citation and quote across eleven sacred traditions — zero generated commentary.",
     "trySample": "Try a sample:",
     "presetAiAudit": "AI Answer Audit (Mixed)",
     "presetComparative": "Comparative Essay",
@@ -1237,7 +1237,7 @@
     "diffLegend": "Highlighted words differ from primary text",
     "verbatimText": "Verbatim primary text ({ref})",
     "openPassage": "Open passage",
-    "notFoundInCorpora": "No passage in Ilm’s 9 corpora matches “{citation}”.",
+    "notFoundInCorpora": "No passage in Ilm’s eleven corpora matches “{citation}”.",
     "verdictExact": "Verified exact",
     "verdictParaphrase": "Paraphrase",
     "verdictMismatch": "Quote mismatch",
@@ -1474,5 +1474,95 @@
       "narrative": "Narrative parallel",
       "theological": "Theological alignment — a subset of thematic resonance"
     }
+  },
+  "reading": {
+    "modeRead": "Read Texts",
+    "jumpPlaceholder": "Jump to a book, surah, or chapter…",
+    "jumpLabel": "Jump to a book, surah, or chapter",
+    "openReadingRoom": "Open reading room",
+    "readTheTexts": "Read the texts",
+    "browseAllTexts": "Browse all texts",
+    "readingRoomHeading": "Or simply open the books",
+    "readingContinue": "Continue reading",
+    "readingBrowse": "Browse the texts",
+    "readingChooseTradition": "Choose a tradition",
+    "readingNoBooks": "No books in this text yet.",
+    "readingNoChapters": "No chapters in this book yet.",
+    "readingBooks": "Books",
+    "readingChapters": "Chapters",
+    "readingVerses": "{count} verses",
+    "readingBooksCount": "{count} books",
+    "readingPassages": "{count} passages",
+    "readingOffline": "Saved on this device",
+    "readingToc": "Contents",
+    "readingClose": "Close",
+    "readingChapter": "Chapter {chapter}",
+    "readingPrevious": "Previous chapter",
+    "readingNext": "Next chapter",
+    "readingLineHeight": "Line height",
+    "readingLineHeightLoose": "Loose",
+    "readingLineHeightNormal": "Normal",
+    "readingLineHeightSnug": "Snug",
+    "readingJumpHint": "Type a tradition, book, or chapter to jump.",
+    "readingJumpEmpty": "Choose a book to start reading.",
+    "readingNotAvailable": "This edition does not include this text.",
+    "readingTraditions": {
+      "quran": {
+        "name": "Quran",
+        "original": "القرآن"
+      },
+      "torah": {
+        "name": "Torah",
+        "original": "תורה"
+      },
+      "talmud": {
+        "name": "Talmud",
+        "original": "תלמוד"
+      },
+      "ot": {
+        "name": "Old Testament",
+        "original": "תנ״ך"
+      },
+      "nt": {
+        "name": "New Testament",
+        "original": "Καινὴ Διαθήκη"
+      },
+      "enoch": {
+        "name": "Book of Enoch",
+        "original": "חנוך"
+      },
+      "gita": {
+        "name": "Bhagavad Gita",
+        "original": "भगवद्गीता"
+      },
+      "dhammapada": {
+        "name": "Dhammapada",
+        "original": "धम्मपद"
+      },
+      "tao": {
+        "name": "Tao Te Ching",
+        "original": "道德經"
+      },
+      "bukhari": {
+        "name": "Sahih al-Bukhari",
+        "original": "الصحيح البخاري"
+      },
+      "muslim": {
+        "name": "Sahih Muslim",
+        "original": "صحيح مسلم"
+      }
+    },
+    "readingUnavailable": "The text index is unavailable right now.",
+    "readingJumpPlaceholder": "Jump to a book, surah, or chapter…",
+    "readingJumpLabel": "Jump to a book, surah, or chapter",
+    "readingJumpSubmit": "Jump",
+    "readingTextSize": "Reading text size",
+    "readingDecreaseText": "Decrease text size",
+    "readingIncreaseText": "Increase text size",
+    "readingResetText": "Reset text size",
+    "readingScaleSmall": "Small",
+    "readingScaleDefault": "Default",
+    "readingScaleLarge": "Large",
+    "readingScaleXL": "Extra Large"
   }
 }

@@ -9,6 +9,7 @@
  *   - JSON-RPC 2.0 single requests and batch arrays
  */
 
+import { CORPUS_MANIFEST } from '@ilm/shared';
 import { MCP_TOOLS, executeTool } from './tools';
 import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readResource } from './resources';
 import { MCP_PROMPTS, renderPrompt } from './prompts';
@@ -45,8 +46,11 @@ export const MCP_PROTOCOL_VERSION = MCP_SUPPORTED_PROTOCOL_VERSIONS[0];
  */
 export const MCP_SERVER_VERSION = '2.2.0';
 
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
+
 export const MCP_SERVER_INSTRUCTIONS = [
-  'Ilm (علم) is a zero-prose primary-source sacred text comparison engine covering 47,669 passages across 9 traditions: Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching.',
+  `Ilm (علم) is a zero-prose primary-source sacred text comparison engine covering ${passages} passages across ${traditions} traditions: Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching.`,
   'Always preserve exact canonical passageKeys (e.g. quran:2:1:255, nt:John:3:16, gita:bhagavad-gita:2:47), clickable Ilm passage URLs returned by tools, and explicit provenance (jev | laya | local | derived).',
   'When a corpus verdict is `unaddressed`, report that silence honestly instead of forcing a weak match.',
   'Use `ilm_verify_citation` to verify any quoted scripture before presenting it, `ilm_get_chapter_context` to check surrounding verses before quoting, and `excludeKeys` on `ilm_search_passages` to page past passages you already read.',
@@ -313,7 +317,7 @@ export function buildMcpServerCard(baseUrl = 'https://ilm-api.fly.dev') {
     version: MCP_SERVER_VERSION,
     title: 'Ilm (علم) — Zero-Prose Sacred Text Grounding MCP Server',
     description:
-      'Primary-source search, one-shot document citation auditing (with verse ranges and Arabic/Hebrew parsing), anti-hallucination citation verification, statement weighing (with optional structured reasoning, counter-term checks, traditionAlignmentScore, and verified figure counts), cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary.',
+      'Primary-source search, one-shot document citation auditing (with verse ranges and Arabic/Hebrew parsing), anti-hallucination citation verification, statement weighing (with optional structured reasoning, counter-term checks, traditionAlignmentScore, and verified figure counts), cross-corpus silence verdicts, chapter context windows, relation graph walking, 11 shared figures, and 6-script + English published lexicons across 62,154 passages in eleven sacred traditions. Zero generated commentary.',
     protocolVersion: MCP_PROTOCOL_VERSION,
     supportedProtocolVersions: MCP_SUPPORTED_PROTOCOL_VERSIONS,
     transport: {

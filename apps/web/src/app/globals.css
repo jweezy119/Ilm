@@ -72,10 +72,12 @@
     --fg: 232 234 237;
     --fg-muted: 174 178 183;
     --fg-faint: 138 143 148;
-    --accent: 138 180 248;
-    --accent-hover: 190 210 252;
-    --accent-soft: 32 58 92;
-    --accent-fg: 24 30 40;
+    /* The dark-mode brand is the Yada Ilm emerald, not the light-mode blue.
+       Primary actions, active pills and focus rings share this one token. */
+    --accent: 52 211 153;
+    --accent-hover: 110 231 183;
+    --accent-soft: 20 54 40;
+    --accent-fg: 6 24 16;
 
     /* Semantic status & role tokens (dark mode, WCAG 2.2 AA >= 4.5:1) */
     --status-ok-bg: 19 48 31;

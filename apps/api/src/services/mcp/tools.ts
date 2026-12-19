@@ -7,7 +7,7 @@
  * emits both `content` (text) and `structuredContent` (typed JSON).
  */
 
-import { TextIdSchema, type TextId } from '@ilm/shared';
+import { CORPUS_MANIFEST, TEXT_IDS, TextIdSchema, type TextId } from '@ilm/shared';
 import { z } from 'zod';
 import { searchPassages } from '../search';
 import { crossExamine } from '../cross-examine';
@@ -113,11 +113,15 @@ export function passageWebUrl(passageKey: string): string {
   return `${siteOrigin}/en/passage/${parts.join('/')}`;
 }
 
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
+const textEnum = [...TEXT_IDS];
+
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_search_passages',
     description:
-      'Search 47,669 primary-source passages across 9 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching). Returns ranked passages with clickable Ilm URLs, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Supports excludeKeys to page past already-read passages. Zero generated commentary.',
+      `Search ${passages} primary-source passages across ${traditions} traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching). Returns ranked passages with clickable Ilm URLs, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Supports excludeKeys to page past already-read passages. Zero generated commentary.`,
     annotations: READ_ONLY_ANNOTATIONS('Search Sacred Passages'),
     inputSchema: {
       type: 'object',
@@ -126,7 +130,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         query: { type: 'string', description: 'Search phrase or concept (English, Arabic, Hebrew, or Greek)' },
         texts: {
           type: 'array',
-          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'] },
+          items: { type: 'string', enum: [...textEnum] },
           description: 'Optional list of corpora to filter by',
         },
         limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 },
@@ -155,8 +159,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_cross_examine_corpora',
     description:
-      'Ask a single question across all 9 sacred traditions simultaneously and receive a per-corpus verdict matrix (addressed | partial | unaddressed | unknown) with top primary-source passages, clickable Ilm URLs, and explicit provenance.',
-    annotations: READ_ONLY_ANNOTATIONS('Cross-Examine All 9 Traditions'),
+      `Ask a single question across all ${traditions} sacred traditions simultaneously and receive a per-corpus verdict matrix (addressed | partial | unaddressed | unknown) with top primary-source passages, clickable Ilm URLs, and explicit provenance.`,
+    annotations: READ_ONLY_ANNOTATIONS(`Cross-Examine All ${traditions} Traditions`),
     inputSchema: {
       type: 'object',
       required: ['query'],
@@ -283,7 +287,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_audit_text',
     description:
-      'One-shot document, transcript, sermon, or AI-answer citation auditor. Extracts every scripture citation and adjacent quote across all 9 sacred traditions and verifies all of them in parallel against verbatim primary texts, returning per-claim verdicts, token overlap ratios, clickable Ilm URLs, and aggregate summary counts. Zero generated prose.',
+      `One-shot document, transcript, sermon, or AI-answer citation auditor. Extracts every scripture citation and adjacent quote across all ${traditions} sacred traditions and verifies all of them in parallel against verbatim primary texts, returning per-claim verdicts, token overlap ratios, clickable Ilm URLs, and aggregate summary counts. Zero generated prose.`,
     annotations: READ_ONLY_ANNOTATIONS('Audit Full Text for Scripture Citations'),
     inputSchema: {
       type: 'object',
@@ -408,7 +412,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         query: { type: 'string', description: 'What to investigate across the corpus' },
         texts: {
           type: 'array',
-          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'] },
+          items: { type: 'string', enum: [...textEnum] },
           description: 'Optional list of corpora to restrict the research to',
         },
         limit: { type: 'integer', minimum: 5, maximum: 40, default: 24 },
@@ -458,7 +462,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         input: { type: 'string', description: 'A statement to check, or a question to ask' },
         texts: {
           type: 'array',
-          items: { type: 'string', enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'] },
+          items: { type: 'string', enum: [...textEnum] },
           description: 'Optional list of traditions to weigh; omit for all',
         },
         limit: { type: 'integer', minimum: 1, maximum: 5, default: 3, description: 'Passages examined per tradition' },

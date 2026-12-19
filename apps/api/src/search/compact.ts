@@ -8,8 +8,10 @@
  *      semantic scores while preserving unsaturated score ordering (AGENTS.md).
  *
  * Loads in ~1-2 seconds from `corpus.ilm.pack.br` (zero Postgres needed when
- * `ILM_STORAGE=pack`), or builds in one lean query from Postgres if no pack
- * file exists yet.
+ * `ILM_STORAGE=pack`), or builds one lean query from Postgres at boot when the
+ * database is the source of truth (about 9s for 62k passages). The pack is only
+ * used in pack mode; a stale pack must not silently narrow search in Postgres
+ * mode.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -179,15 +181,30 @@ async function ensureCompactIndex(): Promise<CompactBm25Index> {
   if (!loadingPromise) {
     loadingPromise = (async () => {
       const startedAt = Date.now();
-      const packStore = tryLoadPackStore(defaultPackPath());
-      const built = packStore
-        ? buildCompactFromPack(packStore.pack)
-        : isPackStorageEnabled()
-          ? (() => {
-              throw new Error(`ILM_STORAGE=pack requires a pack file at ${defaultPackPath()}`);
-            })()
-          : await buildCompactFromPostgres();
 
+      /*
+       * The pack is only authoritative in pack mode. In Postgres mode it is a
+       * leftover snapshot from an earlier corpus; using it here served a
+       * 62,154-document search index against a 62,154-passage database, so
+       * searches silently missed every hadith and any passage added since the
+       * pack was built. Postgres is the source of truth in this mode; the pack
+       * exists for `ILM_STORAGE=pack`, where there is no database to read.
+       */
+      if (isPackStorageEnabled()) {
+        const packStore = tryLoadPackStore(defaultPackPath());
+        if (!packStore) {
+          throw new Error(`ILM_STORAGE=pack but no pack file at ${defaultPackPath()}`);
+        }
+        const built = buildCompactFromPack(packStore.pack);
+        bm25Index = built.bm25;
+        vectorIndex = built.vectors;
+        console.log(
+          `[compact-search] ready: ${bm25Index.count} passages from pack in ${Date.now() - startedAt}ms`
+        );
+        return bm25Index;
+      }
+
+      const built = await buildCompactFromPostgres();
       bm25Index = built.bm25;
       vectorIndex = built.vectors;
 

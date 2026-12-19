@@ -51,10 +51,10 @@ const TRACKED_FIGURES: ReadonlyArray<{ slug: string; name: string; aliases: stri
 
 const STATIC_PAGES: ReadonlyArray<QuickJumpItem> = [
   { id: 'page-savant', kind: 'page', title: 'Whole-Canon Deep Read (/savant)', subtitle: 'Zero-RAG whole-canon research powered by SubQ Savant', href: '/savant' },
-  { id: 'page-verify', kind: 'page', title: 'Citation Auditor (/verify)', subtitle: 'Verify every scripture citation & quote across 9 traditions', href: '/verify' },
+  { id: 'page-verify', kind: 'page', title: 'Citation Auditor (/verify)', subtitle: 'Verify every scripture citation & quote across eleven traditions', href: '/verify' },
   { id: 'page-weigh', kind: 'page', title: 'Weigh a Claim (/weigh)', subtitle: 'Score supporting & counter passages per tradition', href: '/weigh' },
-  { id: 'page-ask', kind: 'page', title: 'Cross-Examine (/ask)', subtitle: 'Ask one question across all 9 sacred traditions', href: '/ask' },
-  { id: 'page-read', kind: 'page', title: 'Read Scripture (/read)', subtitle: 'Browse chapters across all 9 corpora', href: '/read' },
+  { id: 'page-ask', kind: 'page', title: 'Cross-Examine (/ask)', subtitle: 'Ask one question across all eleven sacred traditions', href: '/ask' },
+  { id: 'page-read', kind: 'page', title: 'Read Scripture (/read)', subtitle: 'Browse chapters across all eleven corpora', href: '/read' },
   { id: 'page-journeys', kind: 'page', title: 'Study Journeys (/journeys)', subtitle: 'Guided world-tradition paths & your own notes', href: '/journeys' },
   { id: 'page-figures', kind: 'page', title: 'Shared Figures (/figures)', subtitle: '11 figures across Arabic, Hebrew & Greek', href: '/figures' },
   { id: 'page-library', kind: 'page', title: 'Saved Library (/library)', subtitle: 'Your saved verses & collections', href: '/library' },
@@ -314,7 +314,7 @@ export function resolveQuickCommand(input: string): QuickJumpItem[] {
         id: 'cmd-verify',
         kind: 'command',
         title: 'Open Citation Auditor (/verify)',
-        subtitle: 'Deterministically verify citations & quotes across 9 traditions',
+        subtitle: 'Deterministically verify citations & quotes across eleven traditions',
         href: '/verify',
       },
     ];
@@ -344,7 +344,7 @@ export function resolveQuickCommand(input: string): QuickJumpItem[] {
         id: 'cmd-ask',
         kind: 'command',
         title: q ? `Cross-Examine: “${q}”` : 'Open Cross-Examine (/ask)',
-        subtitle: 'Compare all 9 traditions side by side with silence verdicts',
+        subtitle: 'Compare all eleven traditions side by side with silence verdicts',
         href: q ? `/ask?q=${encodeURIComponent(q)}` : '/ask',
       },
     ];
@@ -370,14 +370,14 @@ export function resolveQuickCommand(input: string): QuickJumpItem[] {
       id: 'cmd-hint-weigh',
       kind: 'command',
       title: '> weigh',
-      subtitle: 'Weigh a claim across all 9 sacred traditions',
+      subtitle: 'Weigh a claim across all eleven sacred traditions',
       href: '/weigh',
     },
     {
       id: 'cmd-hint-ask',
       kind: 'command',
       title: '> ask',
-      subtitle: 'Cross-examine all 9 traditions on a question',
+      subtitle: 'Cross-examine all eleven traditions on a question',
       href: '/ask',
     },
   ];
@@ -458,14 +458,14 @@ export function buildQuickJumpSections(
           id: 'action-ask',
           kind: 'ask',
           title: `Cross-examine “${q}”`,
-          subtitle: 'Compare all 9 traditions side by side with silence verdicts',
+          subtitle: 'Compare all eleven traditions side by side with silence verdicts',
           href: `/ask?q=${encodeURIComponent(q)}`,
         },
         {
           id: 'action-search',
           kind: 'search',
           title: `Search “${q}”`,
-          subtitle: 'Full-text + concept-bridged search across all 9 corpora',
+          subtitle: 'Full-text + concept-bridged search across all eleven corpora',
           href: `/?q=${encodeURIComponent(q)}`,
         },
         {

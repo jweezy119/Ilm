@@ -40,11 +40,13 @@ const FILES = [
   'src/app/[locale]/ask/AskClient.tsx',
   'src/app/[locale]/explore/page.tsx',
   'src/app/[locale]/settings/SettingsClient.tsx',
+  'src/app/[locale]/read/page.tsx',
+  'src/app/[locale]/SearchClient.tsx',
+  'src/components/ReadingComfortBar.tsx',
+  'src/components/ReadingRoomShelf.tsx',
+  'src/components/ReadingRoomBrowser.tsx',
   // The legal pages use getTranslations on the server; this guard only parses
   // client-side useTranslations bindings.
-  // read/page.tsx used to be here with a `speechT` it never called, which made
-  // two assertions fail on clean master. It declares no translator now, so it
-  // has no keys for this guard to check.
 ];
 
 function flatKeys(obj: Record<string, unknown>, prefix = ''): Set<string> {

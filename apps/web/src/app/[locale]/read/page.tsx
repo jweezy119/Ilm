@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Languages,
+  ListTree,
   Loader2,
   Pause,
   Play,
@@ -26,7 +27,7 @@ import { runWhenIdle } from '@/lib/idle';
 import { Page } from '@/components/Shell';
 import { usePodcast } from '@/components/PodcastContext';
 import { AddToJourney } from '@/components/AddToJourney';
-import { ReadingComfortBar, useReadingScale } from '@/components/ReadingComfortBar';
+import { ReadingComfortBar, ReadingLeadingBar, READING_LEADING_STYLE, useReadingLeading, useReadingScale } from '@/components/ReadingComfortBar';
 import { ProvenanceFlip } from '@/components/ProvenanceCard';
 import { verseLabel } from '@/lib/reciters';
 import { track } from '@/lib/events';
@@ -36,7 +37,7 @@ import type { BookMetadata, TextId } from '@ilm/shared';
  * Reading a book, and searching inside it.
  *
  * Two jobs that the app could do separately and did not do at all: opening a book
- * and reading it through, and asking a question of one book rather than all five
+ * and reading it through, and asking a question of one book rather than all eleven
  * corpora. They live on one page because a reader who is working through a chapter
  * and a reader who is hunting a phrase inside it are doing the same thing, and
  * making them switch pages to change their mind is a tax for no benefit.
@@ -335,8 +336,8 @@ function BookPicker({
           This wrapped, so the Quran rendered 114 surah names as a wall of full-width
           lines that pushed the scripture itself off the bottom of the page. A book
           switcher is a strip, not a list, and this is the one control in the app
-          where the number of options was the problem: the other five corpora are 5
-          to 39 books and wrapped harmlessly, which is probably why it went unnoticed
+          where the number of options was the problem: the other ten corpora are 1
+          to 97 books and wrapped harmlessly, which is probably why it went unnoticed
           until the Quran made it impossible to miss.
 
           overflow-x-auto rather than a carousel, so a trackpad and a keyboard's
@@ -464,6 +465,9 @@ function ReadingPane({
   } = usePodcast();
 
   const t = useTranslations('read');
+  const rt = useTranslations('reading');
+  const { leading, setLeading } = useReadingLeading();
+  const [tocOpen, setTocOpen] = useState(false);
   const currentQueueId = data ? `${textId}:${bookId}:${data.chapter}:${data.translationId}` : null;
   const chapterTitle = data
     ? data.chapterCount > 1
@@ -547,6 +551,38 @@ function ReadingPane({
     }
     startFromVerse(0);
   }, [isThisChapterLoaded, togglePlayback, startFromVerse]);
+
+  /*
+   * Left/right turn the chapter; Escape closes the table of contents.
+   *
+   * These are browser-level shortcuts, not buttons, so they must not fire while
+   * the reader is typing a book search or a translation select. The guard is
+   * the target, not the event phase: a keystroke in an input belongs to the
+   * input. When the contents drawer is open it owns Escape and the chapter
+   * shortcuts still work, which is useful when the TOC is long.
+   */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target?.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '');
+      if (typing) return;
+      if (event.key === 'Escape' && tocOpen) {
+        setTocOpen(false);
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        onNext();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        onPrev();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tocOpen, onNext, onPrev]);
 
   useEffect(() => {
     let cancelled = false;
@@ -670,7 +706,17 @@ function ReadingPane({
             </button>
           ) : null}
 
+          <ReadingLeadingBar value={leading} onChange={setLeading} />
           <ReadingComfortBar />
+          <button
+            type="button"
+            onClick={() => setTocOpen(true)}
+            aria-haspopup="dialog"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/70 px-2.5 py-1 text-[11px] text-fg-muted transition-colors hover:bg-panel hover:text-fg"
+          >
+            <ListTree className="h-3.5 w-3.5" aria-hidden />
+            {rt('readingToc')}
+          </button>
 
           <span className="ms-auto flex items-center gap-1">
             <button
@@ -789,6 +835,7 @@ function ReadingPane({
               {showOriginal && verse.originalText && verse.originalText !== verse.text ? (
                 <p
                   dir={direction}
+                  style={READING_LEADING_STYLE[leading]}
                   className={cn('mb-1.5 text-fg-muted', readingScale.classes.original, getScriptFont(verse.language))}
                 >
                   {verse.originalText}
@@ -800,7 +847,7 @@ function ReadingPane({
                 Quranic verse reversed its punctuation and right-aligned it, which
                 reads as a rendering fault rather than as a translation.
               */}
-              <p dir="ltr" className={readingScale.classes.translation}>
+              <p dir="ltr" style={READING_LEADING_STYLE[leading]} className={readingScale.classes.translation}>
                 {segIndex !== -1 ? (
                   <button
                     type="button"
@@ -884,6 +931,56 @@ function ReadingPane({
           <span />
         )}
       </nav>
+
+      {tocOpen ? (
+        <div
+          className="fixed inset-0 z-50 bg-bg/60 backdrop-blur-sm"
+          onClick={() => setTocOpen(false)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={rt('readingToc')}
+            onClick={(event) => event.stopPropagation()}
+            className="absolute inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col border-e border-line bg-panel shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h2 className="text-sm font-medium">{rt('readingToc')}</h2>
+              <button
+                type="button"
+                onClick={() => setTocOpen(false)}
+                className="icon-btn"
+                aria-label={rt('readingClose')}
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-2">
+              {data.chapters.map((chapter) => (
+                <button
+                  key={chapter.chapter}
+                  type="button"
+                  onClick={() => {
+                    onChapter(chapter.chapter);
+                    setTocOpen(false);
+                  }}
+                  aria-current={chapter.chapter === data.chapter ? 'true' : undefined}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors ${
+                    chapter.chapter === data.chapter
+                      ? 'bg-accent-soft text-accent'
+                      : 'text-fg-muted hover:bg-panel hover:text-fg'
+                  }`}
+                >
+                  <span className="tabular-nums">{chapter.chapter}</span>
+                  <span className="text-[11px] text-fg-faint">
+                    {chapter.verseCount} {rt('readingVerses', { count: chapter.verseCount })}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </article>
   );
 }

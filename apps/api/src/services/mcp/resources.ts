@@ -5,6 +5,7 @@
  * shared figures, and published lexicons as direct `ilm://` URIs.
  */
 
+import { CORPUS_MANIFEST } from '@ilm/shared';
 import { getCorpusStats, getPassageByKey, resolvePassage } from '../passage';
 import { getBrainStats } from '../brain';
 import { getFigure, listFigures } from '../figures';
@@ -12,9 +13,12 @@ import { lookupWord } from '../lexicon';
 import { boundedString, safeDecodeParam } from '../../lib/security';
 import { passageWebUrl } from './tools';
 
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
+
 const ILM_SKILL_MARKDOWN = `# Ilm Scripture Research Skill
 
-Use Ilm's hosted MCP server (47,669 primary-source passages across 9 traditions: Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching) with zero generated commentary.
+Use Ilm's hosted MCP server (${passages} primary-source passages across ${traditions} traditions: Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching) with zero generated commentary.
 
 ## Grounding Rules
 1. Never quote scripture from memory — call \`ilm_verify_citation\` or \`ilm_get_passage\` first.
@@ -45,7 +49,7 @@ export const MCP_RESOURCES: McpResourceDefinition[] = [
     uri: 'ilm://corpora',
     name: 'Ilm Sacred Text Corpora Catalog',
     description:
-      'Live verse counts, scripts, and canonical passageKey grammar across 9 sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching).',
+      `Live verse counts, scripts, and canonical passageKey grammar across ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching).`,
     mimeType: 'application/json',
   },
   {
@@ -76,7 +80,7 @@ export const MCP_RESOURCE_TEMPLATES: McpResourceTemplateDefinition[] = [
     uriTemplate: 'ilm://passage/{passageKey}',
     name: 'Verbatim Sacred Passage',
     description:
-      'Read any of the 47,669 primary-source passages directly by canonical key (e.g. ilm://passage/quran:2:1:255, ilm://passage/nt:John:3:16, or ilm://passage/gita:bhagavad-gita:2:47).',
+      `Read any of the ${passages} primary-source passages directly by canonical key (e.g. ilm://passage/quran:2:1:255, ilm://passage/nt:John:3:16, or ilm://passage/gita:bhagavad-gita:2:47).`,
     mimeType: 'application/json',
   },
   {

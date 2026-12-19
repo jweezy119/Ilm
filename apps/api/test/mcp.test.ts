@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CORPUS_MANIFEST } from '@ilm/shared';
 import {
   buildMcpServerCard,
   compareClaimedQuote,
@@ -192,7 +193,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(card.capabilities.tools).toHaveLength(12);
     expect(card.capabilities.prompts).toHaveLength(5);
     expect(card.capabilities.resources).toContain('ilm://skill');
-    expect(card.description).toContain('9 sacred traditions');
+    expect(card.description).toContain('eleven sacred traditions');
     expect(card.authentication.schemes).toContain('x402');
   });
 
@@ -207,7 +208,7 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(contents).toHaveLength(1);
     expect(contents[0]?.mimeType).toBe('text/markdown');
     expect(contents[0]?.text).toContain('ilm_verify_citation');
-    expect(contents[0]?.text).toContain('9 traditions');
+    expect(contents[0]?.text).toContain(`${CORPUS_MANIFEST.traditionsCount} traditions`);
   });
 
   it('builds canonical clickable passage URLs and exposes excludeKeys pagination on ilm_search_passages', () => {
@@ -265,10 +266,10 @@ describe('OpenAPI 3.1 & llms.txt', () => {
         '/api/lexicon',
       ])
     );
-    expect(spec.info.description).toContain('9 sacred traditions');
+    expect(spec.info.description).toContain(`${CORPUS_MANIFEST.traditionsCount} sacred traditions`);
   });
 
-  it('documents MCP v2, Server Card, OpenAPI, 9 traditions, and llms-full.txt', () => {
+  it('documents MCP v2, Server Card, OpenAPI, 11 traditions, and llms-full.txt', () => {
     expect(LLMS_TXT).toContain('/mcp');
     expect(LLMS_TXT).toContain('/.well-known/mcp.json');
     expect(LLMS_TXT).toContain('/llms-full.txt');

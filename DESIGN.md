@@ -1,6 +1,6 @@
 # Ilm Design System (`DESIGN.md`)
 
-Ilm is a zero-prose comparative scripture engine across nine traditions in **English (LTR)**, **Arabic (RTL)**, and **Hebrew (RTL)**. Every visual decision serves three goals: primary-source legibility, verifiable provenance without visual noise, and equal polish across LTR and RTL scripts.
+Ilm is a zero-prose comparative scripture engine across eleven traditions in **English (LTR)**, **Arabic (RTL)**, and **Hebrew (RTL)**. Every visual decision serves three goals: primary-source legibility, verifiable provenance without visual noise, and equal polish across LTR and RTL scripts.
 
 ---
 
@@ -77,12 +77,12 @@ Enforced by `ilm-design-system/logical-properties` (ESLint error on governed com
 
 ## 5. Brand Mark, Accent & Source Hues
 
-The interface accent and the logo mark are one colour: `--accent` (`#1a73e8` in
-light, `#8ab4f8` in dark) and the mark is drawn in solid `#1a73e8` in both
-themes. The old emerald `--brand` tokens were removed — along with their Tailwind
-entries — so an action, link, or focus ring cannot quietly drift back to green.
-`design-tokens.test.ts` fails if the tokens return or if a `-brand*` utility
-appears in `src/app` or `src/components`.
+The interface accent is one token per theme: `#1a73e8` in light and the
+Yada Ilm emerald `#34d399` in dark, with `--accent-hover` / `--accent-soft`
+following the same hue. Primary actions, active pills and focus rings all read
+that token, so dark mode cannot quietly fall back to a royal-blue action color.
+The logo mark is drawn in solid `#1a73e8` in both themes; it is the signature
+mark, not an interactive state, and stays legible against both surfaces.
 
 Source hues are categorical, not the accent. Each tradition keeps its own hue in
 text chips and the journey graph (Quran emerald, Torah blue, Talmud brown, and

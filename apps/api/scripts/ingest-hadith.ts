@@ -131,6 +131,42 @@ async function main(): Promise<void> {
   process.env.DATABASE_URL = process.env.ILM_PILOT_DB ?? process.env.DATABASE_URL ?? '';
   const { prisma } = await import('../src/services/passage');
 
+  /**
+   * The public corpus is English-readable only. A passage with no primary
+   * translation, or no English translation row at all, is never displayed: it
+   * is pruned here so a re-run cannot resurrect a malformed source row.
+   */
+  async function pruneUntranslated(textId: string): Promise<number> {
+    const rows = await prisma.$queryRaw<Array<{ id: string; chapter_ref: string }>>`
+      SELECT p.id, p.chapter_ref
+      FROM passages p
+      WHERE p.text_id = ${textId}
+        AND (
+          length(btrim(coalesce(p.primary_translation, ''))) = 0
+          OR NOT EXISTS (
+            SELECT 1
+            FROM passage_translations pt
+            JOIN translations t ON t.id = pt.translation_id
+            WHERE pt.passage_id = p.id AND t.language = 'english'
+          )
+        )
+    `;
+    if (rows.length === 0) return 0;
+
+    const ids = rows.map((row) => row.id);
+    const chapterIds = [...new Set(rows.map((row) => row.chapter_ref))];
+    await prisma.$transaction(async (tx) => {
+      await tx.passageTheme.deleteMany({ where: { passageId: { in: ids } } });
+      await tx.passageTranslation.deleteMany({ where: { passageId: { in: ids } } });
+      await tx.passage.deleteMany({ where: { id: { in: ids } } });
+      for (const chapterId of chapterIds) {
+        const remaining = await tx.passage.count({ where: { chapterRef: chapterId } });
+        if (remaining === 0) await tx.chapter.deleteMany({ where: { id: chapterId } });
+      }
+    });
+    return rows.length;
+  }
+
   for (const textId of wanted as Array<'bukhari' | 'muslim'>) {
     if (!EDITIONS.some((e) => e.textId === textId)) {
       throw new Error(`unknown hadith corpus: ${textId}`);
@@ -140,9 +176,35 @@ async function main(): Promise<void> {
     const english = await fetchEdition(textId, 'eng');
 
     const englishByNumber = new Map(english.map((h) => [h.hadithnumber, h]));
-    const rows = arabic.slice(0, limit === Number.POSITIVE_INFINITY ? undefined : limit);
 
-    console.log(`\n${textId}: ${rows.length.toLocaleString()} hadiths from ${arabic.length.toLocaleString()}`);
+    // The public corpus is English-readable only. Arabic rows without an English
+    // edition are skipped, and any older empty/untranslated rows are pruned before
+    // this run writes its upsert set.
+    const pruned = await pruneUntranslated(textId);
+    const seenKeys = new Set<string>();
+    const eligible = arabic.filter((h) => {
+      const english = englishByNumber.get(h.hadithnumber);
+      if (!english?.text.trim()) return false;
+
+      const kitab = h.reference?.book;
+      const number = h.reference?.hadith;
+      if (!kitab || !number) return false;
+
+      // The source contains a few rows that share a kitab:hadith reference but
+      // are duplicate submissions. One passage key cannot hold two rows, so keep
+      // the first and let the upsert count match the database.
+      const key = `${textId}:${kitab}:${number}:1`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+    const rows = eligible.slice(0, limit === Number.POSITIVE_INFINITY ? undefined : limit);
+    const skipped = arabic.length - eligible.length;
+
+    console.log(
+      `\n${textId}: ${rows.length.toLocaleString()} hadiths from ${arabic.length.toLocaleString()} ` +
+        `(skipped ${skipped.toLocaleString()} without usable English/citation, pruned ${pruned.toLocaleString()} empty/untranslated rows)`
+    );
 
     // The kitab is the book, and the hadith number is the chapter, so the citation
     // reads book:chapter — al-Bukhari 2:4 — straight off the reference, with no
@@ -165,7 +227,7 @@ async function main(): Promise<void> {
       const chapterId = `${bookId}:${number}`;
       const passageKey = `${bookId}:${number}:1`;
 
-      if (!kitabs.has(kitab)) kitabs.set(kitab, (kitabs.get(kitab) ?? 0) + 1);
+      kitabs.set(kitab, (kitabs.get(kitab) ?? 0) + 1);
       chapters.push({ id: chapterId, bookId, num: number });
 
       const eng = englishByNumber.get(h.hadithnumber);
@@ -248,7 +310,11 @@ async function main(): Promise<void> {
     for (let i = 0; i < books.length; i += 500) {
       await prisma.$transaction(
         books.slice(i, i + 500).map((b) =>
-          prisma.book.upsert({ where: { id: b.id }, create: b as never, update: { chapterCount: b.chapterCount } })
+          prisma.book.upsert({
+            where: { id: b.id },
+            create: b as never,
+            update: { chapterCount: b.chapterCount, verseCount: b.verseCount },
+          })
         )
       );
     }
@@ -347,6 +413,26 @@ async function main(): Promise<void> {
        WHERE p2.id = p.id AND p2.text_id = $1`,
       textId
     );
+
+    const untranslated = await prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT count(*)::bigint AS count
+      FROM passages p
+      WHERE p.text_id = ${textId}
+        AND (
+          length(btrim(coalesce(p.primary_translation, ''))) = 0
+          OR NOT EXISTS (
+            SELECT 1
+            FROM passage_translations pt
+            JOIN translations t ON t.id = pt.translation_id
+            WHERE pt.passage_id = p.id AND t.language = 'english'
+          )
+        )
+    `;
+    if (Number(untranslated[0]?.count ?? 0) > 0) {
+      throw new Error(
+        `${textId}: ${untranslated[0]?.count} passages lack an English translation; refusing to publish`
+      );
+    }
 
     const withChain = (await prisma.passage.findMany({
       where: { textId },

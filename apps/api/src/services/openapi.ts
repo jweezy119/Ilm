@@ -3,13 +3,18 @@
  * Custom GPTs, LangChain, CrewAI, and OpenAI Agents SDK.
  */
 
+import { CORPUS_MANIFEST, TEXT_IDS } from '@ilm/shared';
+
+const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
+const traditions = CORPUS_MANIFEST.traditionsCount;
+
 export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 
 > Primary-source retrieval, statement weighing, cross-corpus silence verdicts,
 > side-by-side alignment, shared figures, and published multi-script lexicons
-> across 47,669 passages from 9 sacred traditions (Quran, Torah, Talmud/Mishnah,
-> Old Testament, New Testament, Book of Enoch, Bhagavad Gita, Dhammapada, and
-> Tao Te Ching). Zero generated prose — every score carries explicit provenance
+> across ${passages} passages from ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah,
+> Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim,
+> Bhagavad Gita, Dhammapada, and Tao Te Ching). Zero generated prose — every score carries explicit provenance
 > (jev | laya | local | derived | ngram).
 
 ## Machine-Readable Endpoints
@@ -36,6 +41,8 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - New Testament: \`nt:John:1:1\`
 - Talmud (Mishnah): \`talmud:Berakhot:1:1\`
 - Book of Enoch: \`enoch:1:1:1\`
+- Sahih al-Bukhari: \`bukhari:book:chapter:verse\`
+- Sahih Muslim: \`muslim:book:chapter:verse\`
 - Bhagavad Gita: \`gita:bhagavad-gita:2:47\`
 - Dhammapada: \`dhammapada:dhammapada:1:5\`
 - Tao Te Ching: \`tao:tao-te-ching:1:1\`
@@ -51,7 +58,7 @@ Every passage is addressed as \`textId:book:chapter:verse\`:
 - POST /mcp — Hosted Streamable HTTP MCP v2.2 server (12 tools, resources, prompts)
 - POST /api/audit — one-shot document/transcript scripture citation & quote auditor (web UI at /en/verify)
 - POST /api/search — unified full-text + cross-lingual + semantic rerank + corpus silence verdict
-- GET  /api/cross-examine?q= — per-corpus verdict matrix across all 9 traditions (addressed | partial | unaddressed | unknown)
+- GET  /api/cross-examine?q= — per-corpus verdict matrix across all ${traditions} traditions (addressed | partial | unaddressed | unknown)
 - POST /api/weigh — weigh a statement or question per tradition with closed-set stance labels
 - POST /api/compare — align 2–8 passages side by side in a single batched pass
 - GET  /api/passages/by-key/:key — exact primary-source text, original script & translations
@@ -109,8 +116,8 @@ Read-only tools are free at 600/min anonymously and 500/month on a free key. The
 
 | Tool | Required Args | Optional Args | Access | What It Returns |
 | --- | --- | --- | --- | --- |
-| \`ilm_search_passages\` | \`query\` (1–500 chars) | \`texts\` (9-tradition enum), \`limit\` (1–20, default 8), \`excludeKeys\` (up to 100 keys), \`semantic\` (bool) | Free (600/min) | Ranked passages with \`passageKey\`, \`url\`, \`score\`, \`originalText\`, \`translation\`, plus corpus-level \`verdict\` and \`rerankSource\`. |
-| \`ilm_cross_examine_corpora\` | \`query\` (2–500 chars) | — | Free (600/min) | Per-corpus verdict matrix across all 9 traditions (\`addressed\` \\| \`partial\` \\| \`unaddressed\` \\| \`unknown\`) with top passages & \`url\`. |
+| \`ilm_search_passages\` | \`query\` (1–500 chars) | \`texts\` (${traditions}-tradition enum), \`limit\` (1–20, default 8), \`excludeKeys\` (up to 100 keys), \`semantic\` (bool) | Free (600/min) | Ranked passages with \`passageKey\`, \`url\`, \`score\`, \`originalText\`, \`translation\`, plus corpus-level \`verdict\` and \`rerankSource\`. |
+| \`ilm_cross_examine_corpora\` | \`query\` (2–500 chars) | — | Free (600/min) | Per-corpus verdict matrix across all ${traditions} traditions (\`addressed\` \\| \`partial\` \\| \`unaddressed\` \\| \`unknown\`) with top passages & \`url\`. |
 | \`ilm_compare_passages\` | \`passageKeys\` (2–8 keys) | — | Free (600/min) | Full primary texts, pairwise alignments, verbatim shared phrases, and shared themes. |
 | \`ilm_get_passage\` | \`passageKey\` | — | Free (600/min) | Exact primary-source text, original script, alternative translations, themes, and \`url\`. |
 | \`ilm_verify_citation\` | \`citation\` | \`claimedQuote\` | Free (600/min) | Anti-hallucination verifier: confirms whether a citation exists and compares any claimed quote against verbatim scripture. |
@@ -138,7 +145,7 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
       // tools. Kept independent of the package version, which tracks the app.
       version: '1.2.0',
       description:
-        'Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across 47,669 passages in 9 sacred traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).',
+        `Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across ${passages} passages in ${traditions} sacred traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).`,
       license: { name: 'GNU AGPL-3.0', url: 'https://github.com/jweezy119/Ilm/blob/master/LICENSE' },
     },
     servers: [{ url: serverUrl, description: 'Production Ilm API' }],
@@ -172,7 +179,7 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
                           type: 'array',
                           items: {
                             type: 'string',
-                            enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'],
+                            enum: [...TEXT_IDS],
                           },
                         },
                       },
@@ -218,7 +225,7 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
                       type: 'array',
                       items: {
                         type: 'string',
-                        enum: ['quran', 'torah', 'talmud', 'ot', 'nt', 'enoch', 'gita', 'dhammapada', 'tao'],
+                        enum: [...TEXT_IDS],
                       },
                     },
                     limit: { type: 'integer', minimum: 1, maximum: 5, default: 3 },
