@@ -43,6 +43,31 @@ describe('glossary data', () => {
       expect(glossaryEntry(term), `${term} should be in the glossary`).toBeDefined();
     }
   });
+
+  it('includes the expanded vocabulary, including terms that shape practice and theology', () => {
+    for (const term of [
+      'Faith',
+      'Hope',
+      'Justice',
+      'Equality',
+      'Tawhid',
+      'Shirk',
+      'Permissible and forbidden',
+      'Successor / deputy',
+      'Leader / guide',
+    ]) {
+      expect(glossaryEntry(term), `${term} should be in the glossary`).toBeDefined();
+    }
+  });
+
+  it('gives the selected entries a root, form, usage, and caution', () => {
+    for (const entry of GLOSSARY) {
+      if (!entry.root) continue;
+      expect(entry.form, `${entry.term} has no form`).toBeTruthy();
+      expect(entry.usage, `${entry.term} has no usage`).toBeTruthy();
+      expect(entry.caution, `${entry.term} has no caution`).toBeTruthy();
+    }
+  });
 });
 
 describe('segmentForGlossary', () => {

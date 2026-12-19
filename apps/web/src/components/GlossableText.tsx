@@ -98,6 +98,28 @@ function GlossaryPanel({ id, entry, onClose }: { id: string; entry: GlossaryEntr
       <p className="text-sm text-fg">{entry.short}</p>
       {entry.detail ? <p className="mt-2 text-sm leading-relaxed text-fg-muted">{entry.detail}</p> : null}
 
+      {entry.root || entry.form || entry.usage || entry.caution ? (
+        <div className="mt-3 rounded-lg border border-line bg-raised/40 p-3">
+          <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-fg-faint">Linguistics</p>
+          {entry.root ? (
+            <p className="text-xs leading-relaxed text-fg-muted">
+              <span className="font-medium text-fg">Root</span> {entry.root}
+            </p>
+          ) : null}
+          {entry.form ? (
+            <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+              <span className="font-medium text-fg">Form</span> {entry.form}
+            </p>
+          ) : null}
+          {entry.usage ? <p className="mt-2 text-xs leading-relaxed text-fg-muted">{entry.usage}</p> : null}
+          {entry.caution ? (
+            <p className="mt-2 border-l-2 border-accent/40 pl-2 text-xs leading-relaxed text-fg-muted">
+              {entry.caution}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {entry.refs?.length ? (
         <div className="mt-3 border-t border-line pt-3">
           <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-fg-faint">In the text</p>
