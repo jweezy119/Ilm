@@ -78,4 +78,4 @@ primary_region = "iad"
 
 [[vm]]
   size = "shared-cpu-6x"
-  memory = "1536mb"
+  memory = "3072mb"
