@@ -190,9 +190,12 @@ export async function getBookReading(
    * enough to serve a reading session and short enough that a re-ingest shows up
    * without a redeploy.
    */
+  const pack = getPackStoreIfEnabled();
   const [translations, passages, chapters] = await Promise.all([
     getReaderTranslations(textId),
-    getPassagesByChapter(textId, book.id, chapter),
+    pack
+      ? pack.getPassagesByChapter(textId, book.id, chapter)
+      : getPassagesByChapter(textId, book.id, chapter),
     chapterSummaries(textId, book.id),
   ]);
   if (translations.length === 0) return null;
