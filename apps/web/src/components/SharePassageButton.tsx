@@ -43,13 +43,14 @@ export function SharePassageButton({
     }
   }, [text, title]);
 
-  const label = state === 'copied' ? t('copied') : state === 'failed' ? t('failed') : (title ?? t('open'));
+  const label = state === 'copied' ? t('copied') : state === 'failed' ? t('failed') : t('open');
+  const accessibleLabel = title ? `${label}: ${title}` : label;
 
   return (
     <button
       type="button"
       onClick={() => void share()}
-      aria-label={label}
+      aria-label={accessibleLabel}
       title={label}
       className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-panel/70 text-fg-muted transition-colors hover:bg-panel hover:text-fg"
     >

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
+import { useTheme } from '@/components/ThemeProvider';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -96,6 +97,8 @@ function RelaxedChip() {
 }
 
 function SearchInner() {
+  const { resolvedTheme } = useTheme();
+  const logoSrc = resolvedTheme === 'dark' ? '/brand/yada-ilm-mark-dark.png' : '/brand/yada-ilm-mark-light.png';
   const router = useRouter();
   const params = useSearchParams();
   const t = useTranslations('search');
@@ -603,7 +606,7 @@ function SearchInner() {
 
             <div className="relative flex flex-col items-center">
               <Image
-                src="/brand/yada-ilm-mark-192.png"
+                src={logoSrc}
                 alt=""
                 width={56}
                 height={56}

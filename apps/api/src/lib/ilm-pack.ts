@@ -113,7 +113,18 @@ export interface DecodedIlmPack {
 export function defaultPackPath(): string {
   const configured = process.env.ILM_PACK_PATH?.trim();
   if (configured) return configured;
-  return fileURLToPath(new URL('../data/corpus.ilm.pack.br', import.meta.url));
+  // The bundled server runs from dist/index.js (../data), while `tsx src/index.ts`
+  // runs from src/lib (../../data). Accept either layout so dev and production
+  // resolve the same committed pack.
+  const candidates = [
+    new URL('../data/corpus.ilm.pack.br', import.meta.url),
+    new URL('../../data/corpus.ilm.pack.br', import.meta.url),
+  ];
+  for (const candidate of candidates) {
+    const filePath = fileURLToPath(candidate);
+    if (existsSync(filePath)) return filePath;
+  }
+  return fileURLToPath(candidates[0]);
 }
 
 function quantizeU8(value: number): number {
