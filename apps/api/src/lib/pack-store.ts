@@ -32,6 +32,8 @@ export class PackStore {
   private readonly keyToDoc = new Map<string, number>();
   private readonly booksByText = new Map<TextId, BookMetadata[]>();
   private readonly bookByKey = new Map<string, BookMetadata>();
+  private readonly bookIdxByKey = new Map<string, number>();
+  private readonly chapterSummaries = new Map<string, Array<{ chapter: number; verseCount: number }>>();
   private readonly docsByText = new Map<TextId, number[]>();
   private readonly docsByBook = new Map<string, number[]>();
   private readonly docsByChapter = new Map<string, number[]>();
@@ -50,6 +52,7 @@ export class PackStore {
       list.push(bm);
       this.booksByText.set(bm.textId, list);
       this.bookByKey.set(`${bm.textId}:${bm.id}`, bm);
+      this.bookIdxByKey.set(`${bm.textId}:${bm.id}`, payload.books.indexOf(rawBook));
     }
     for (const list of this.booksByText.values()) {
       list.sort((a, b) => a.order - b.order);
@@ -154,6 +157,30 @@ export class PackStore {
 
   getBook(textId: TextId, bookId: string): BookMetadata | null {
     return this.bookByKey.get(`${textId}:${bookId}`) ?? null;
+  }
+
+  getChapterSummaries(textId: TextId, bookId: string): Array<{ chapter: number; verseCount: number }> {
+    const key = `${textId}:${bookId}`;
+    const cached = this.chapterSummaries.get(key);
+    if (cached) return cached;
+
+    const bookIdx = this.bookIdxByKey.get(key);
+    const textIdx = this.pack.payload.texts.indexOf(textId);
+    if (bookIdx === undefined || textIdx === -1) return [];
+
+    const counts = new Map<number, number>();
+    const { payload } = this.pack;
+    for (let docId = 0; docId < payload.count; docId += 1) {
+      if (payload.textIdx[docId] !== textIdx || payload.bookIdx[docId] !== bookIdx) continue;
+      const chapter = payload.chapters[docId];
+      counts.set(chapter, (counts.get(chapter) ?? 0) + 1);
+    }
+
+    const summaries = [...counts.entries()]
+      .map(([chapter, verseCount]) => ({ chapter, verseCount }))
+      .sort((a, b) => a.chapter - b.chapter);
+    this.chapterSummaries.set(key, summaries);
+    return summaries;
   }
 
   getXlingualTermsForTheme(theme: string, limit = 4): XlingualTerm[] {

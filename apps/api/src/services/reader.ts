@@ -21,7 +21,9 @@
  */
 import { prisma } from '../lib/db';
 import { cached, catalogueCache, corpusCache } from '../lib/corpus-cache';
+import { getPackStoreIfEnabled } from '../lib/pack-store';
 import { getBooks, getPassagesByChapter } from './passage';
+import { TEXT_METADATA } from '@ilm/shared/constants';
 import type { Passage, TextId } from '@ilm/shared';
 
 export interface ReaderTranslation {
@@ -70,6 +72,22 @@ export interface BookReading {
 
 /** English translations available for a text, primary first. */
 export async function getReaderTranslations(textId: TextId): Promise<ReaderTranslation[]> {
+  const pack = getPackStoreIfEnabled();
+  if (pack) {
+    // The pack carries one primary English rendering per passage; expose that
+    // primary rather than inventing translations the corpus does not have.
+    return cached(
+      `translations:${textId}`,
+      () => {
+        const name = TEXT_METADATA[textId]?.englishTranslations[0] ?? textId;
+        return Promise.resolve([
+          { id: `pack:${textId}:primary`, name, translator: null, year: null, isPrimary: true },
+        ]);
+      },
+      catalogueCache
+    );
+  }
+
   // Which translations exist for a corpus is fixed by ingestion, and this is read
   // on every chapter open.
   return cached(
@@ -104,6 +122,9 @@ export async function getReaderTranslations(textId: TextId): Promise<ReaderTrans
  * chapters in one book does not each run the same aggregate.
  */
 async function chapterSummaries(textId: TextId, bookSlug: string): Promise<ReaderChapterSummary[]> {
+  const pack = getPackStoreIfEnabled();
+  if (pack) return pack.getChapterSummaries(textId, bookSlug);
+
   return cached(
     `chapter-counts:${textId}:${bookSlug}`,
     async () => {
