@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Passage } from '@ilm/shared';
 import { containsKeyword, classifyThemesAndDensity } from '../src/services/typesafe';
-import { setJevJudge, resetJevJudge, type JevJudge, type JevQuestion } from '../src/services/typesafe-client';
+import { setJevJudge, resetJevJudge, type JevJudge, type JevQuestion, type JevVerdict } from '../src/services/typesafe-client';
 import { expandForIndex, fold } from '../src/lib/script-normalize';
 import { stemGreek, stemGreekTokens } from '../src/lib/greek-stem';
 
@@ -56,7 +56,7 @@ describe('classifyThemesAndDensity Jev batching', () => {
               themes: { value: 0.9, probabilities: { mercy: 0.85, forgiveness: 0.4 }, confidence: 0.9, choice: 'mercy' },
               density: { value: 0.72, probabilities: {}, confidence: 0.85 },
             },
-          };
+          } as unknown as JevVerdict;
         }
         return {
           source: 'jev',
@@ -64,7 +64,7 @@ describe('classifyThemesAndDensity Jev batching', () => {
             s0: { value: 0.88, probabilities: {}, confidence: 0.9 },
             s1: { value: 0.52, probabilities: {}, confidence: 0.8 },
           },
-        };
+        } as unknown as JevVerdict;
       },
     };
     setJevJudge(stub);

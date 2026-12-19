@@ -233,7 +233,7 @@ describe('Savant Deep Read', () => {
       }),
     });
     const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
-    const subject = { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 };
+    const subject = { subjectKey: 'device:test', tier: 'anonymous' as const, savantLimit: 10 };
 
     await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
       quotaSubject: subject,
@@ -285,7 +285,7 @@ describe('Savant Deep Read', () => {
       }),
     });
     const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
-    const subject = { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 };
+    const subject = { subjectKey: 'device:test', tier: 'anonymous' as const, savantLimit: 10 };
     const allowed = {
       tier: 'anonymous',
       period: '2026-12',

@@ -166,6 +166,8 @@ describe('rerankForQuery', () => {
 
   it('degrades to null when the request throws', async () => {
     setJevJudge({
+      id: 'jev',
+      label: 'stub',
       available: true,
       reason: 'stub',
       async ask() {
@@ -303,6 +305,8 @@ describe('computeAlignments', () => {
 
   it('falls back per pair when the request fails, rather than dropping the comparison', async () => {
     setJevJudge({
+      id: 'jev',
+      label: 'stub',
       available: true,
       reason: 'stub',
       async ask() {

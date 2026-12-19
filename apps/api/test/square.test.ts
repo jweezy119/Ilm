@@ -82,6 +82,7 @@ describe('Square subscription events', () => {
       status: 'ACTIVE',
       customerId: 'cust_1',
       chargedThroughDate: '2027-01-05',
+      planVariationId: 'pv_test',
     };
     const customer = { id: 'cust_1', email: 'Buyer@Example.com' };
     const base = { subscription, customer, requestedEmail: 'buyer@example.com', existingLicenseId: null };
