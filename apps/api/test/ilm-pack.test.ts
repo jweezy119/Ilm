@@ -1,8 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEXT_IDS } from '@ilm/shared/constants';
 import { loadPackStore, setPackStoreForTests } from '../src/lib/pack-store';
 import { readIlmPack } from '../src/lib/ilm-pack';
 import { getBookReading } from '../src/services/reader';
+
+beforeAll(() => {
+  process.env.ILM_STORAGE = 'pack';
+});
+
+afterAll(() => {
+  setPackStoreForTests(null);
+  delete process.env.ILM_STORAGE;
+});
 
 describe('portable corpus pack', () => {
   it('contains all eleven texts, including Bukhari and Muslim', () => {
