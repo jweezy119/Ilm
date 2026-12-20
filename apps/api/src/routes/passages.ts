@@ -11,7 +11,7 @@ import { TextId, TextIdSchema, parseCitation, ComparisonRequestSchema } from '@i
 import { PassageKeySchema, RecommendationBodySchema, WeightsBodySchema } from './schemas';
 import { ok, fail, parse, identityOf } from './shared';
 import { boundedString, clampInt, safeDecodeParam } from '../lib/security';
-import { HttpError } from '../lib/errors';
+import { HttpError, NotFoundError } from '../lib/errors';
 import { cached, catalogueCache, onCorpusInvalidated } from '../lib/corpus-cache';
 import { indexedTextIds, isIndexReady, engineName } from '../search/engine';
 import {
@@ -700,7 +700,12 @@ app.post('/api/recommendations', {
   config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
 }, async (request: FastifyRequest) => {
   const body = parse(RecommendationBodySchema, request.body);
-  return ok(await generateRecommendations({ ...body, weights: normalizeWeights(body.weights) }));
+  const { passageId, passageKey, weights, ...rest } = body;
+  const sourceRef = passageId ?? passageKey;
+  if (!sourceRef) throw new HttpError(400, 'MISSING_PASSAGE', 'passageId or passageKey is required');
+  const source = await resolvePassage(sourceRef);
+  if (!source) throw new NotFoundError(`Passage not found: ${sourceRef}`);
+  return ok(await generateRecommendations({ ...rest, passageId: source.id, weights: normalizeWeights(weights) }));
 });
 
 app.get(

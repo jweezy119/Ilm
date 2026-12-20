@@ -32,12 +32,15 @@ expand: z.boolean().default(true),
 export const PassageKeySchema = SharedPassageKeySchema;
 
 export const RecommendationBodySchema = z.object({
-passageId: z.string().min(1),
+passageId: z.string().min(1).optional(),
+passageKey: PassageKeySchema.optional(),
 weights: RecommendationWeightsInputSchema.optional(),
 limit: z.number().int().positive().max(25).default(10),
 excludeTexts: z.array(TextIdSchema).optional(),
 excludeSameBook: z.boolean().default(false),
 minScore: z.number().min(0).max(1).default(0.15),
+}).refine((v) => Boolean(v.passageId || v.passageKey), {
+  message: 'passageId or passageKey is required',
 });
 
 // The comparison body is validated by the shared schema rather than a second copy
