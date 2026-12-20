@@ -23,15 +23,29 @@ import * as compact from './compact';
 import { isPackStorageEnabled } from '../lib/pack-store';
 
 const EXPLICIT_ENGINE = process.env.SEARCH_ENGINE?.trim().toLowerCase();
-const ENGINE = (process.env.SEARCH_ENGINE ?? 'postgres').toLowerCase();
+
+/**
+ * Choose the retrieval engine.
+ *
+ * Pack storage is the whole corpus and has no complete Postgres view: the old
+ * `SEARCH_ENGINE=postgres` setting built the search index from the partial DB,
+ * which silently dropped every Bukhari/Muslim hadith while the reader still
+ * served them from the pack. Pack wins over an explicit postgres request.
+ */
+export function selectSearchEngine(
+  explicit: string | undefined,
+  pack: boolean
+): 'postgres' | 'orama' | 'compact' {
+  if (pack) return 'compact';
+  if (explicit === 'orama') return 'orama';
+  if (explicit === 'compact') return 'compact';
+  return 'postgres';
+}
+
+const ENGINE = selectSearchEngine(EXPLICIT_ENGINE, isPackStorageEnabled());
 
 /** Which engine is live, for /health. */
-export const engineName: 'postgres' | 'orama' | 'compact' =
-  ENGINE === 'orama'
-    ? 'orama'
-    : ENGINE === 'compact' || (!EXPLICIT_ENGINE && isPackStorageEnabled())
-      ? 'compact'
-      : 'postgres';
+export const engineName: 'postgres' | 'orama' | 'compact' = ENGINE;
 
 const active = engineName === 'orama' ? orama : engineName === 'compact' ? compact : postgres;
 

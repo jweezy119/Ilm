@@ -21,7 +21,9 @@ primary_region = "iad"
   CORS_ORIGIN = "https://yadailm.org,https://www.yadailm.org,https://ilm-web.fly.dev"
   # The public site origin used in the MCP server card and discovery links.
   PUBLIC_SITE_URL = "https://yadailm.org"
-  SEARCH_ENGINE = "postgres"
+  # Pack storage is the corpus; search must read the same pack. An explicit
+  # postgres engine builds from the partial DB and silently drops hadith.
+  SEARCH_ENGINE = "compact"
   # The bundled pack carries the full 62,154-passage corpus, including Bukhari
   # and Muslim. Without it the API serves the older 47,669-row DB view and the
   # Reading Room shelf hides both collections.
@@ -73,8 +75,8 @@ primary_region = "iad"
   port = 4000
   path = "/metrics"
 
-# The compact engine reloads from Postgres quickly, but the Orama cache and the
-# TTS cache need somewhere writable that survives a machine restart.
+# The compact index builds from the pack at boot; the TTS cache needs somewhere
+# writable that survives a machine restart.
 [mounts]
   source = "ilm_api_data"
   destination = "/app/data"
