@@ -223,9 +223,10 @@ export function ShareCardButton({
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn('btn btn-secondary text-xs', className)}
+        aria-label={label ?? t('shareSave')}
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Share2 className="h-3.5 w-3.5" aria-hidden />}
-        <span>{label ?? t('shareSave')}</span>
+        <span className="hidden sm:inline">{label ?? t('shareSave')}</span>
       </button>
 
       {open ? (

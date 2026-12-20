@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Link } from '@/i18n/navigation';
 import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
@@ -19,7 +20,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { getTextLabel, getLanguageDirection, getScriptFont, TEXT_IDS, cn } from '@/lib/utils';
+import { getTextLabel, getLanguageDirection, getScriptFont, TEXT_IDS, cn, truncate } from '@/lib/utils';
 import { useTextBooks } from '@/lib/useTextBooks';
 import { useInBookSearch } from '@/lib/useInBookSearch';
 import { useInView } from '@/lib/useInView';
@@ -29,7 +30,10 @@ import { usePodcast } from '@/components/PodcastContext';
 import { AddToJourney } from '@/components/AddToJourney';
 import { ReadingComfortBar, ReadingLeadingBar, READING_LEADING_STYLE, useReadingLeading, useReadingScale } from '@/components/ReadingComfortBar';
 import { ProvenanceFlip } from '@/components/ProvenanceCard';
-import { SharePassageButton } from '@/components/SharePassageButton';
+const ShareCardButton = dynamic(
+  () => import('@/components/ShareCardButton').then((m) => m.ShareCardButton),
+  { ssr: false }
+);
 import { verseLabel } from '@/lib/reciters';
 import { track } from '@/lib/events';
 import type { BookMetadata, TextId } from '@ilm/shared';
@@ -718,10 +722,14 @@ function ReadingPane({
             <ListTree className="h-3.5 w-3.5" aria-hidden />
             {rt('readingToc')}
           </button>
-          <SharePassageButton
-            text={`${data.bookName} ${data.chapter} — ${getTextLabel(data.textId)}`}
-            title={`${data.bookName} ${data.chapter}`}
-          />
+          {data.verses[0] ? (
+            <ShareCardButton
+              cardUrl={`/og/passage?key=${encodeURIComponent(data.verses[0].passageKey)}`}
+              filename={`ilm-${data.textId}-${data.bookId.replace(/[^a-z0-9]+/gi, '-')}-ch${data.chapter}.png`}
+              title={`${data.bookName} ${data.chapter} · ${getTextLabel(data.textId)}`}
+              shareText={`“${truncate(data.verses[0].text, 220)}” — ${data.bookName} ${data.chapter}`}
+            />
+          ) : null}
 
           <span className="ms-auto flex items-center gap-1">
             <button
