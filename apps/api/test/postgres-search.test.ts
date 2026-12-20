@@ -59,9 +59,9 @@ describe('postgres retrieval', () => {
     expect(source).toContain('FROM passage_themes pt');
   });
 
-  it('defaults to postgres and keeps orama reachable', () => {
+  it('keeps the postgres fallback and the orama rollback path reachable', () => {
     // The rollback path is the reason the Orama module was not deleted.
-    expect(engine).toContain("process.env.SEARCH_ENGINE ?? 'postgres'");
-    expect(engine).toContain("ENGINE === 'orama'");
+    expect(engine).toContain('selectSearchEngine');
+    expect(engine).toContain("explicit === 'orama'");
   });
 });
