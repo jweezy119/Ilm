@@ -12,8 +12,8 @@ import { PassageKeySchema, RecommendationBodySchema, WeightsBodySchema } from '.
 import { ok, fail, parse, identityOf } from './shared';
 import { boundedString, clampInt, safeDecodeParam } from '../lib/security';
 import { HttpError } from '../lib/errors';
-import { cached, catalogueCache } from '../lib/corpus-cache';
-import { indexedTextIds } from '../search/engine';
+import { cached, catalogueCache, onCorpusInvalidated } from '../lib/corpus-cache';
+import { indexedTextIds, isIndexReady, engineName } from '../search/engine';
 import {
   prisma,
   getPassageById,
@@ -89,42 +89,233 @@ embeddedMemo = { at: Date.now(), value: embedded };
 return embedded;
 }
 
+let coverageInflight: Promise<Coverage> | null = null;
+
 async function coverageCache(passages: number): Promise<Coverage> {
-if (coverageMemo && Date.now() - coverageMemo.at < 60_000) return coverageMemo.value;
+  if (coverageMemo && Date.now() - coverageMemo.at < 60_000) return coverageMemo.value;
+  if (coverageInflight) return coverageInflight;
 
-// Awaited once, here. The Orama engine answers from configuration; the Postgres
-// engine has to ask the database, and the route used to call this a second time
-// for the same answer.
-const indexedTexts = await indexedTextIds();
+  // Concurrent misses share one load. Without this, a burst of /api/texts
+  // requests could each query the texts table and duplicate the same cheap
+  // coverage read while the first load is still in flight.
+  coverageInflight = (async () => {
+    try {
+      // Awaited once, here. The Orama engine answers from configuration; the Postgres
+      // engine has to ask the database, and the route used to call this a second time
+      // for the same answer.
+      const indexedTexts = await indexedTextIds();
 
-/*
- * The Postgres engine indexes every text, so there is no subset to describe and
- * the DISTINCT plus per-text count below is pure cost on the one route the
- * platform polls. It was enough to push /health past 500ms on a cold pool and
- * get the service restarted for being slow — three queries to report a
- * coverage gap that does not exist.
- */
-/*
- * The corpus list comes from the `texts` table, which holds one row per corpus.
- * A DISTINCT over `passages` is the obvious way to get the same five values and
- * scans 45,453 rows to do it; the texts table is a five-row lookup.
- */
-const rows = await prisma.$queryRaw<Array<{ text_id: string }>>`
-  SELECT text_id FROM texts ORDER BY text_id
-`;
-const allTexts = rows.map((r) => r.text_id);
-const value: Coverage = {
-  allTexts,
-  indexedTexts,
-  // A per-text count is only meaningful when the engine holds a subset. When it
-  // holds everything, counting again is the same number the caller already has.
-  indexedPassages: indexedTexts
-    ? await prisma.passage.count({ where: { textId: { in: indexedTexts as never[] } } })
-    : passages,
-};
-coverageMemo = { at: Date.now(), value };
-return value;
+      /*
+       * The Postgres engine indexes every text, so there is no subset to describe and
+       * the DISTINCT plus per-text count below is pure cost on the one route the
+       * platform polls. It was enough to push /health past 500ms on a cold pool and
+       * get the service restarted for being slow — three queries to report a
+       * coverage gap that does not exist.
+       */
+      /*
+       * The corpus list comes from the `texts` table, which holds one row per corpus.
+       * A DISTINCT over `passages` is the obvious way to get the same five values and
+       * scans 45,453 rows to do it; the texts table is a five-row lookup.
+       */
+      const rows = await prisma.$queryRaw<Array<{ text_id: string }>>`
+        SELECT text_id FROM texts ORDER BY text_id
+      `;
+      const allTexts = rows.map((r) => r.text_id);
+      const value: Coverage = {
+        allTexts,
+        indexedTexts,
+        // A per-text count is only meaningful when the engine holds a subset. When it
+        // holds everything, counting again is the same number the caller already has.
+        indexedPassages: indexedTexts
+          ? await prisma.passage.count({ where: { textId: { in: indexedTexts as never[] } } })
+          : passages,
+      };
+      coverageMemo = { at: Date.now(), value };
+      return value;
+    } finally {
+      coverageInflight = null;
+    }
+  })();
+
+  return coverageInflight;
 }
+
+// ---------------------------------------------------------------------------
+// /api/texts manifest
+// ---------------------------------------------------------------------------
+//
+// The route's counts are a snapshot of the corpus, which changes only on ingest.
+// Serving a cached snapshot (rather than recomputing per request) keeps a cold
+// miss from becoming a multi-second request during a burst. The snapshot is
+// invalidated by ingest through the cache callback; if a refresh is slow or
+// fails, the last snapshot is served with `stale: true`, and a cold start with
+// no snapshot fails fast with 503 instead of holding the request open.
+
+type CorpusStats = Awaited<ReturnType<typeof getCorpusStats>>;
+
+interface CorpusManifest {
+  stats: CorpusStats;
+  coverage: Coverage;
+  generatedAt: number;
+  version: number;
+  stale?: boolean;
+  partial?: boolean;
+}
+
+const MANIFEST_TTL_MS = Number(process.env.CORPUS_MANIFEST_TTL_MS ?? 60 * 60 * 1000);
+const MANIFEST_LOAD_TIMEOUT_MS = Number(process.env.CORPUS_MANIFEST_TIMEOUT_MS ?? 3000);
+const READY_TIMEOUT_MS = Number(process.env.CORPUS_READY_TIMEOUT_MS ?? 4000);
+const CONTEXT_TIMEOUT_MS = Number(process.env.CONTEXT_TIMEOUT_MS ?? 3000);
+const CONTEXT_RELATION_TIMEOUT_MS = Number(process.env.CONTEXT_RELATION_TIMEOUT_MS ?? 1500);
+
+let manifest: CorpusManifest | null = null;
+let manifestStale: CorpusManifest | null = null;
+let manifestVersion = 0;
+let manifestBuild: Promise<CorpusManifest> | null = null;
+
+function withTimeout<T>(value: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Corpus manifest load timed out after ${ms}ms`)),
+      ms,
+    );
+    value.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+function buildCorpusManifest(): Promise<CorpusManifest> {
+  return (async () => {
+    const stats = await getCorpusStats();
+    const coverage = await coverageCache(stats.totals.passages);
+    return { stats, coverage, generatedAt: Date.now(), version: manifestVersion };
+  })();
+}
+
+function startManifestBuild(): Promise<CorpusManifest> {
+  if (manifestBuild) return manifestBuild;
+
+  const buildVersion = manifestVersion;
+  manifestBuild = buildCorpusManifest().then(
+    (value) => {
+      // If ingest invalidated the manifest while this load was running, discard
+      // the result: it describes the old corpus.
+      if (buildVersion === manifestVersion) {
+        manifest = value;
+        manifestStale = null;
+      }
+      return value;
+    },
+    (error) => {
+      if (buildVersion === manifestVersion) manifestBuild = null;
+      throw error;
+    },
+  );
+  return manifestBuild;
+}
+
+async function getCorpusManifest(): Promise<CorpusManifest> {
+  if (manifest && Date.now() - manifest.generatedAt <= MANIFEST_TTL_MS) return manifest;
+
+  if (manifest) {
+    // Expired but still usable: refresh in the background, answer immediately.
+    const stale = manifest;
+    manifestVersion += 1;
+    void startManifestBuild().catch(() => {});
+    return { ...stale, stale: true };
+  }
+
+  if (manifestStale) {
+    // Ingest replaced the corpus; serve the last snapshot while the fresh one loads.
+    manifestVersion += 1;
+    void startManifestBuild().catch(() => {});
+    return { ...manifestStale, stale: true };
+  }
+
+  try {
+    return await withTimeout(startManifestBuild(), MANIFEST_LOAD_TIMEOUT_MS);
+  } catch {
+    if (!manifestStale) {
+      throw new HttpError(503, 'CORPUS_UNAVAILABLE', 'Corpus manifest is temporarily unavailable; retry shortly.');
+    }
+    const stale = manifestStale as CorpusManifest;
+    return {
+      stats: stale.stats,
+      coverage: stale.coverage,
+      generatedAt: stale.generatedAt,
+      version: stale.version,
+      stale: true,
+      partial: stale.partial,
+    };
+  }
+}
+
+// Register the manifest as a route-level snapshot. It is cleared on ingest, but
+// the previous snapshot is retained as stale so requests do not fail mid-deploy.
+onCorpusInvalidated(() => {
+  if (manifest) manifestStale = manifest;
+  manifest = null;
+  manifestVersion += 1;
+  manifestBuild = null;
+  coverageMemo = null;
+  coverageInflight = null;
+});
+
+// ---------------------------------------------------------------- readiness
+/*
+ * Fly checks /ready before routing traffic. The old check only asked whether
+ * the search index was loaded; it did not know whether the /api/texts manifest
+ * existed, so a cold machine could route readers into the 503 path (or, worse,
+ * a slow manifest build could masquerade as ready).
+ *
+ * This lives with the manifest so it can see the same snapshot and build it
+ * once, shareably. A 503 here is a real not-ready; Fly holds traffic until it
+ * succeeds. Once a snapshot exists, it answers immediately, including a stale
+ * snapshot that is being refreshed in the background.
+ */
+app.get('/ready', async (_request, reply) => {
+  if (!isIndexReady()) {
+    return reply.status(503).send({
+      success: false,
+      status: 'not_ready',
+      reason: 'compact index is not loaded',
+      search: { ready: false, engine: engineName },
+    });
+  }
+
+  if (!manifest && !manifestStale) {
+    try {
+      await withTimeout(startManifestBuild(), READY_TIMEOUT_MS);
+    } catch (error) {
+      return reply.status(503).send({
+        success: false,
+        status: 'not_ready',
+        reason: 'corpus manifest is still loading',
+        error: (error as Error).message,
+        search: { ready: true, engine: engineName },
+      });
+    }
+  }
+
+  const snapshot = manifest ?? manifestStale;
+  if (!snapshot) {
+    return reply.status(503).send({
+      success: false,
+      status: 'not_ready',
+      reason: 'corpus manifest is unavailable',
+      search: { ready: true, engine: engineName },
+    });
+  }
+
+  return ok({
+    status: 'ready',
+    manifest: {
+      version: snapshot.version,
+      generatedAt: snapshot.generatedAt,
+      stale: snapshot.stale ?? false,
+    },
+    search: { ready: true, engine: engineName },
+  });
+});
 // ---------------------------------------------------------------- passages
 app.get('/api/passages/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
   const passage = await getPassageById(boundedString(safeDecodeParam(request.params.id), 200));
@@ -256,16 +447,45 @@ app.get('/api/passages/:id/figures', async (request: FastifyRequest<{ Params: { 
  */
 app.get('/api/passages/:id/context', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
   const id = boundedString(safeDecodeParam(request.params.id), 200);
-  const passage = await getPassageById(id);
+
+  // The page's primary read is the passage; a hang there must not leave the
+  // browser on a spinner. If the passage itself cannot be read, fail fast with
+  // 503 and Retry-After rather than waiting for an unbounded DB query.
+  let passage: Awaited<ReturnType<typeof getPassageById>>;
+  try {
+    passage = await withTimeout(getPassageById(id), CONTEXT_TIMEOUT_MS);
+  } catch (error) {
+    request.log.warn({ err: error, id }, 'passage context: passage read timed out');
+    return reply.status(503).header('Retry-After', '2').send({
+      success: false,
+      error: { code: 'PASSAGE_UNAVAILABLE', message: 'Passage context is temporarily unavailable; retry shortly.' },
+    });
+  }
   if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${id}`);
 
-  const [figures, related] = await Promise.all([
-    getFiguresForPassage(passage.id),
-    getRelatedPassages(passage.id, { limit: 8 }),
+  // Figures and related passages are enrichment. If either hangs, return the
+  // passage with the other side intact and a `degraded` flag; never hold the
+  // whole bundle for the slowest enrichment.
+  const [figuresResult, relatedResult] = await Promise.allSettled([
+    withTimeout(getFiguresForPassage(passage.id), CONTEXT_RELATION_TIMEOUT_MS),
+    withTimeout(getRelatedPassages(passage.id, { limit: 8 }), CONTEXT_RELATION_TIMEOUT_MS),
   ]);
+  const figures = figuresResult.status === 'fulfilled' ? figuresResult.value : [];
+  const related = relatedResult.status === 'fulfilled' ? relatedResult.value : [];
+  const degraded = figuresResult.status === 'rejected' || relatedResult.status === 'rejected';
+  if (degraded) {
+    request.log.warn(
+      {
+        id,
+        figures: figuresResult.status === 'rejected' ? (figuresResult.reason as Error).message : null,
+        related: relatedResult.status === 'rejected' ? (relatedResult.reason as Error).message : null,
+      },
+      'passage context: partial enrichment response',
+    );
+  }
 
   reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
-  return ok({ passage, figures, related });
+  return ok({ passage, figures, related, degraded });
 });
 
 app.get('/api/passages/:id/related', async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit?: string } }>, reply: FastifyReply) => {
@@ -366,9 +586,14 @@ app.post('/api/passages/batch', async (request: FastifyRequest<{ Body: { keys?: 
  */
 app.get('/api/texts', async (request: FastifyRequest<{ Querystring: { include?: string } }>, reply: FastifyReply) => {
   reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
-  const stats = await getCorpusStats();
+  // Serve the cached manifest snapshot instead of recomputing counts on every
+  // request. On ingest the previous snapshot is served as stale while a refresh
+  // loads; if there is no snapshot at all, fail fast rather than serialize the
+  // whole burst behind a cold build.
+  const snapshot = await getCorpusManifest();
+  const stats = snapshot.stats;
   const passages = stats.totals.passages;
-  const coverage = await coverageCache(passages);
+  const coverage = snapshot.coverage;
 
   const wanted = (request.query?.include ?? '').split(',').includes('embeddings');
   const embeddingConfig = getEmbeddingConfig();
@@ -387,6 +612,12 @@ app.get('/api/texts', async (request: FastifyRequest<{ Querystring: { include?: 
       model: embeddingConfig?.model ?? null,
       embedded: wanted ? await embeddedPassageCount() : null,
       of: passages,
+    },
+    manifest: {
+      version: snapshot.version,
+      generatedAt: snapshot.generatedAt,
+      stale: snapshot.stale ?? false,
+      partial: snapshot.partial ?? false,
     },
   });
 });

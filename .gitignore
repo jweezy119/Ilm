@@ -83,3 +83,6 @@ deploy/backups/
 *.jks
 keystore.properties
 android/app/*.jks
+
+# local agent tooling
+.hermes/

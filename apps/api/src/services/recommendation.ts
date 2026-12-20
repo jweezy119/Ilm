@@ -14,6 +14,7 @@ import {
   scoreCandidates,
   scoreAffinity,
   localAffinity,
+  localAffinityScores,
   localTextFeatures,
   embeddingSimilarity,
   embeddingNorm,
@@ -25,6 +26,7 @@ import {
 import { getPassageById, getPassagesByKeys, prisma } from './passage';
 import { NotFoundError } from '../lib/errors';
 import { searchIndex } from '../search/engine';
+import { getPackStoreIfEnabled } from '../lib/pack-store';
 
 const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt'];
 
@@ -38,6 +40,12 @@ const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt'];
  * tokens.
  */
 const SHORTLIST_SIZE = Number(process.env.RECOMMEND_SHORTLIST ?? 12);
+/**
+ * Hard ceiling for the Jev stage. If the judge is slow, the reader gets a
+ * local lexical ranking now instead of a request that holds the connection
+ * open for minutes. This is a response budget, not a claim that Jev is slow.
+ */
+const SCORE_BUDGET_MS = Number(process.env.RECOMMENDATION_SCORE_BUDGET_MS ?? 2000);
 
 /** Candidate passages pulled per corpus before local ranking. */
 const CANDIDATES_PER_TEXT = 120;
@@ -177,19 +185,58 @@ export async function rankCandidates(
   // Stage 2: Jev scores the shortlist in one request — but only the pairs that
   // have never been judged. A passage the reader has already visited, or a pair
   // scored before a weight change, is recombined from the cache instead.
-  const cached = await readCachedAffinities(
-    source.id,
-    shortlist.map((p) => p.id)
-  );
+  //
+  // Pack mode keys passages by passageKey, not the cuid `passages.id`, so it
+  // must not read or write the affinity table. Scores are recomputed per
+  // request in pack mode (Jev if available, otherwise local lexical). Candidate
+  // retrieval is separate and may still query Postgres for themes; this change
+  // is specifically the affinity-cache FK, which is symmetric (no read/write)
+  // rather than write-only.
+  const packMode = Boolean(getPackStoreIfEnabled());
+  const cached = packMode
+    ? new Map<string, CachedAffinity>()
+    : await readCachedAffinities(source.id, shortlist.map((p) => p.id));
   const misses = shortlist.filter((p) => !cached.has(p.id));
 
-  const fresh = misses.length > 0 ? await scoreCandidates(source, misses, weights as Record<AffinityDimension, number>) : [];
+  // The judge is the only part that can take seconds. Bound it: a timeout or a
+  // judge outage falls back to the same local scores that the pre-rank already
+  // computed, so a slow model cannot turn a recommendation request into a
+  // multi-minute hang.
+  let fresh: Awaited<ReturnType<typeof scoreCandidates>> | null = null;
+  if (misses.length > 0) {
+    try {
+      const run = scoreCandidates(source, misses, weights as Record<AffinityDimension, number>);
+      fresh = await Promise.race([
+        run,
+        new Promise<null>((resolve) => {
+          const timer = setTimeout(() => resolve(null), SCORE_BUDGET_MS);
+          timer.unref?.();
+        }),
+      ]);
+    } catch (error) {
+      console.warn('[recommendations] judge scoring failed; using local scores:', (error as Error).message);
+      fresh = null;
+    }
+  }
 
-  if (fresh.length > 0) {
-    await writeCachedAffinities(
-      source.id,
-      fresh.map((f) => ({ targetPassageId: f.candidate.id, scores: f.scores, source: f.source, confidence: f.confidence }))
-    );
+  const judged = fresh && fresh.length > 0 ? fresh : misses.map((candidate) => ({
+    candidate,
+    scores: localAffinityScores(source, candidate, weights as Record<AffinityDimension, number>, sourceFeatures),
+    source: 'derived' as const,
+    confidence: 0,
+  }));
+
+  if (judged.length > 0 && !packMode) {
+    try {
+      await writeCachedAffinities(
+        source.id,
+        judged.map((f) => ({ targetPassageId: f.candidate.id, scores: f.scores, source: f.source, confidence: f.confidence }))
+      );
+    } catch (error) {
+      // A cache write is an optimization. Never let it fail the reader's
+      // recommendations, especially if the pack keys do not match the FK.
+      console.warn('[recommendations] could not cache affinity scores:', (error as Error).message);
+    }
   }
 
   let cachedCount = 0;
@@ -199,9 +246,9 @@ export async function rankCandidates(
       cachedCount += 1;
       return { candidate, scores: hit.scores, source: hit.source, confidence: hit.confidence, cached: true };
     }
-    const judged = fresh.find((f) => f.candidate.id === candidate.id);
-    if (!judged) return null;
-    return { candidate, scores: judged.scores, source: judged.source, confidence: judged.confidence, cached: false };
+    const result = judged.find((f) => f.candidate.id === candidate.id);
+    if (!result) return null;
+    return { candidate, scores: result.scores, source: result.source, confidence: result.confidence, cached: false };
   });
 
   // The composite is derived here from whichever dimension scores we ended up
@@ -408,8 +455,13 @@ export async function getRecommendationExplanation(
 
   // The explanation asks for the same five dimensions the relations list already
   // scored for this pair, so it is read from the cache rather than asking the model
-  // again. Clicking "why this passage?" should not cost a request.
-  const cached = (await readCachedAffinities(source.id, [target.id])).get(target.id);
+  // again. Clicking "why this passage?" should not cost a request. Pack mode
+  // has no reliable passage id for the FK and no required Postgres, so it scores
+  // the pair directly instead of touching the affinity table.
+  const packMode = Boolean(getPackStoreIfEnabled());
+  const cached = packMode
+    ? null
+    : (await readCachedAffinities(source.id, [target.id])).get(target.id);
 
   const judged = cached
     ? { value: withComposite(cached.scores, resolved as Record<AffinityDimension, number>), source: cached.source, confidence: cached.confidence }

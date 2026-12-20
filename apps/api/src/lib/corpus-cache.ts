@@ -224,6 +224,17 @@ export async function cached<T>(key: string, load: () => Promise<T>, store = cor
   return promise;
 }
 
+const corpusInvalidators = new Set<() => void>();
+
+/**
+ * Register a listener that must run when the corpus is replaced. Route-level
+ * snapshots (such as the /api/texts manifest) keep a last-known value so a
+ * request during ingest can serve stale data instead of falling over.
+ */
+export function onCorpusInvalidated(invalidator: () => void): void {
+  corpusInvalidators.add(invalidator);
+}
+
 /**
  * Drop everything. Called when ingestion finishes, so a re-index is visible at
  * once rather than whenever the oldest entries happen to expire.
@@ -232,4 +243,5 @@ export function invalidateCorpusCache(): void {
   corpusCache.clear();
   catalogueCache.clear();
   searchCache.clear();
+  for (const invalider of corpusInvalidators) invalider();
 }

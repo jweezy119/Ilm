@@ -91,25 +91,6 @@ app.get('/health', async () => {
     cache: { corpus: corpusCache.stats, catalogue: catalogueCache.stats, search: searchCache.stats },
   });
 });
-// ---------------------------------------------------------------- readiness
-/*
- * Fly's traffic check must be able to distinguish "process is up" from
- * "corpus is searchable". /health stays liveness-only and cheap; /ready is the
- * one the platform probes before routing traffic, and it fails while the compact
- * index is still loading. A 503 here is a real "not ready", not a restart.
- */
-app.get('/ready', async (_request, reply) => {
-  if (!isIndexReady()) {
-    return reply.status(503).send({
-      success: false,
-      status: 'not_ready',
-      reason: 'compact index is not loaded',
-      search: { ready: false, engine: engineName },
-    });
-  }
-  return ok({ status: 'ready', search: { ready: true, engine: engineName } });
-});
-
 // ---------------------------------------------------------------- observability
 /*
  * Prometheus 0.0.4 text exposition for Fly.io managed Grafana (`[metrics]`

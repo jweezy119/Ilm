@@ -327,6 +327,13 @@ function buildChain(): JevJudge[] {
 
   const layaJudge = new LayaJudge();
   const localJudge = new LocalNeuralJudge();
+  // The ONNX cross-encoder owns a multi-GB native arena and blocked the event
+  // loop long enough to take /health and /ready down. Keep it available for
+  // local development and tests, but do not let a stray production secret
+  // re-enable it in the API process; run it as a separate memory-capped
+  // service if it is ever needed in production.
+  const localJudgeAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LOCAL_JUDGE === '1';
+  const layaJudgeAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LAYA === '1';
 
   const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
   const mode =
@@ -339,8 +346,8 @@ function buildChain(): JevJudge[] {
   // In `laya-only` mode, never instantiate SdkJudge even if TYPESAFE_API_KEY
   // happens to be set in the environment — guarantees $0.00 hosted spend.
   if (mode === 'laya-only') {
-    if (layaJudge.available) chain.push(layaJudge);
-    if (localJudge.available) chain.push(localJudge);
+    if (layaJudgeAllowed && layaJudge.available) chain.push(layaJudge);
+    if (localJudgeAllowed && localJudge.available) chain.push(localJudge);
     return chain;
   }
 
@@ -356,7 +363,7 @@ function buildChain(): JevJudge[] {
         )
       : new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set');
 
-  if (mode === 'laya-first' && layaJudge.available) {
+  if (mode === 'laya-first' && layaJudgeAllowed && layaJudge.available) {
     if (jevJudge.available) {
       chain.push(new HybridEscalationJudge(layaJudge, jevJudge));
     } else {
@@ -364,10 +371,10 @@ function buildChain(): JevJudge[] {
     }
   } else {
     chain.push(jevJudge);
-    if (layaJudge.available) chain.push(layaJudge);
+    if (layaJudgeAllowed && layaJudge.available) chain.push(layaJudge);
   }
 
-  if (localJudge.available) {
+  if (localJudgeAllowed && localJudge.available) {
     chain.push(localJudge);
   }
 
