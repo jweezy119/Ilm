@@ -903,6 +903,14 @@ function ReadingPane({
                   </Link>
                 ))}
                 <div className="ms-auto flex items-center gap-1.5">
+                  <ShareCardButton
+                    cardUrl={`/og/passage?key=${encodeURIComponent(verse.passageKey)}`}
+                    filename={`ilm-${data.textId}-${data.bookId.replace(/[^a-z0-9]+/gi, '-')}-v${verse.verse}.png`}
+                    title={`${data.bookName} ${verse.chapter}:${verse.verse} · ${getTextLabel(data.textId)}`}
+                    shareText={`“${truncate(verse.text, 220)}” — ${data.bookName} ${verse.chapter}:${verse.verse}`}
+                    shareUrl={`/passage/${verse.passageKey.split(':').map(encodeURIComponent).join('/')}`}
+                    className="h-8 w-8 shrink-0 px-0 sm:hidden"
+                  />
                   <Link
                     href={`/passage/${verse.passageKey.split(':').map(encodeURIComponent).join('/')}`}
                     className="text-[11px] text-fg-faint hover:text-accent hover:underline"
