@@ -231,9 +231,9 @@ export function ShareCardButton({
 
       {open ? (
         <div
-          ref={menuRef}
+          ref="menuRef"
           role="menu"
-          className="glass-surface absolute end-0 top-full z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl"
+          className="glass-surface absolute bottom-full left-1/2 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line p-2 shadow-xl max-h-[50vh] sm:bottom-auto sm:top-full sm:mt-2 sm:mb-0 sm:max-h-[70vh]"
         >
           <span className="sr-only" role="status" aria-live="polite">
             {doneLabel}
