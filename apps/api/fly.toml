@@ -29,14 +29,14 @@ primary_region = "iad"
   # Reading Room shelf hides both collections.
   ILM_STORAGE = "pack"
   API_HEAP_MB = "512"
-  // The local cross-encoder is a multi-GB native arena on first load and it
-  // blocked the event loop long enough to take /health and /ready down. The
-  // hosted judge plus the derived fallback cover the reader path; keep the
-  // local model off the API origin. If local judging is required again, run it
-  // as a separate memory-capped service rather than in the API process.
+  # The local cross-encoder is a multi-GB native arena on first load and it
+  # blocked the event loop long enough to take /health and /ready down. The
+  # hosted judge plus the derived fallback cover the reader path; keep the
+  # local model off the API origin. If local judging is required again, run it
+  # as a separate memory-capped service rather than in the API process.
   LOCAL_JUDGE_ENABLED = "0"
-  // Hard ceiling on the judge stage. If Jev is slow/saturated, return a local
-  // lexical ranking quickly instead of holding the request open.
+  # Hard ceiling on the judge stage. If Jev is slow/saturated, return a local
+  # lexical ranking quickly instead of holding the request open.
   RECOMMENDATION_SCORE_BUDGET_MS = "2000"
   # If the database stops answering, exit after N consecutive probes so Fly
   # restarts the machine with a fresh connection pool. /health alone cannot
@@ -45,7 +45,7 @@ primary_region = "iad"
   DB_WATCHDOG_FAILURES = "5"
   DB_WATCHDOG_TIMEOUT_MS = "3000"
   SEFARIA_DELAY_MS = "750"
-  # Default budget is 4 GB; this volume is 1 GB. Keep the audio cache well
+    # Default TTS cache budget is 4 GB; this volume is 1 GB. Keep the audio cache well
   # inside it so a busy deployment cannot fill the disk.
   TTS_CACHE_MAX_BYTES = "512000000"
   # Judge caps. Spend is per process and resets on restart; /health reports both
@@ -93,7 +93,7 @@ primary_region = "iad"
 
 [[vm]]
   size = "shared-cpu-6x"
-  // Local ONNX/Laya are excluded in production, and the measured baseline is
-  // ~0.5–0.6 GB RSS. 3 GB keeps ample headroom for pack/index and bursts
-  // without paying for memory the process does not use.
+  # Local ONNX/Laya are excluded in production, and the measured baseline is
+  # ~0.5–0.6 GB RSS. 3 GB keeps ample headroom for pack/index and bursts
+  # without paying for memory the process does not use.
   memory = "3072mb"
