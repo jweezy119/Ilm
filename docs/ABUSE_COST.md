@@ -33,6 +33,19 @@ The earlier local `SKIP_MIGRATE=1` test instance that returned
 `P2022 licenses.api_daily_quota` did not have migration 26 applied; that was
 a test-environment artifact, not the deployed API.
 
+### Follow-up deployment — de605ea
+
+PR #20 (`feat(api): export Jev metrics and add migration/keyed API smoke test`)
+was merged and deployed to `ilm-api` (web unchanged). The API release command
+completed and `/health` returned 200; `/metrics` exposes the Jev counters
+(0 before traffic), and anonymous `/api/search` still returns 403
+`EDGE_ORIGIN_REQUIRED`. No schema migration was required for this follow-up.
+
+The integration guard now runs as part of `npm run test:integration`: it
+applies migration 26 to a real Postgres, boots a pack-mode API, verifies the
+three schema objects, proves a keyed `/api/texts` request and an anonymous
+expensive-route 403, and checks `/metrics` for the Jev counter series.
+
 ## Topology and edge trust
 
 The intended path is:
