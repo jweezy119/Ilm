@@ -8,18 +8,20 @@
 
 interface JevCounters {
   callsByPriority: Record<'key' | 'anon', number>;
-  callsByOutcome: Record<'jev' | 'laya' | 'derived' | 'busy' | 'budget', number>;
+  callsByOutcome: Record<'jev' | 'laya' | 'derived' | 'busy' | 'budget' | 'provider_error', number>;
   busyRejections: number;
   queueWaitMs: number;
   budgetExhausted: number;
+  providerErrors: number;
 }
 
 const counters: JevCounters = {
   callsByPriority: { key: 0, anon: 0 },
-  callsByOutcome: { jev: 0, laya: 0, derived: 0, busy: 0, budget: 0 },
+  callsByOutcome: { jev: 0, laya: 0, derived: 0, busy: 0, budget: 0, provider_error: 0 },
   busyRejections: 0,
   queueWaitMs: 0,
   budgetExhausted: 0,
+  providerErrors: 0,
 };
 
 export function recordJevCall(priority: 'key' | 'anon', outcome: 'jev' | 'laya' | 'derived'): void {
@@ -37,6 +39,11 @@ export function recordJevBudgetExhausted(): void {
   counters.callsByOutcome.budget += 1;
 }
 
+export function recordJevProviderError(): void {
+  counters.providerErrors += 1;
+  counters.callsByOutcome.provider_error += 1;
+}
+
 export function recordJevQueueWait(ms: number): void {
   if (Number.isFinite(ms) && ms > 0) counters.queueWaitMs += Math.round(ms);
 }
@@ -48,6 +55,7 @@ export function getJevMetrics() {
     busyRejections: counters.busyRejections,
     queueWaitMs: counters.queueWaitMs,
     budgetExhausted: counters.budgetExhausted,
+    providerErrors: counters.providerErrors,
   };
 }
 
@@ -58,7 +66,7 @@ export function appendJevMetrics(lines: string[]): void {
   for (const priority of ['key', 'anon'] as const) {
     lines.push(`ilm_jev_calls_total{priority="${priority}"} ${counters.callsByPriority[priority]}`);
   }
-  for (const outcome of ['jev', 'laya', 'derived', 'busy', 'budget'] as const) {
+  for (const outcome of ['jev', 'laya', 'derived', 'busy', 'budget', 'provider_error'] as const) {
     lines.push(`ilm_jev_calls_total{outcome="${outcome}"} ${counters.callsByOutcome[outcome]}`);
   }
 
@@ -73,4 +81,8 @@ export function appendJevMetrics(lines: string[]): void {
   lines.push('# HELP ilm_jev_budget_exhausted_total Calls refused by the shared spend ledger.');
   lines.push('# TYPE ilm_jev_budget_exhausted_total counter');
   lines.push(`ilm_jev_budget_exhausted_total ${counters.budgetExhausted}`);
+
+  lines.push('# HELP ilm_jev_provider_errors_total Jev provider requests that failed (timeout, 5xx, network).');
+  lines.push('# TYPE ilm_jev_provider_errors_total counter');
+  lines.push(`ilm_jev_provider_errors_total ${counters.providerErrors}`);
 }
