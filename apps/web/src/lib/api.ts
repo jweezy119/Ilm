@@ -54,11 +54,17 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    message: string
+    message: string,
+    readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/** True for 429 responses; callers should show a retry affordance, not a fault. */
+export function isRateLimitError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 429;
 }
 
 /** Gateway statuses a rolling deploy briefly returns while the API moves. */
@@ -117,7 +123,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!settled.ok || payload?.success === false) {
     const error = payload?.error ?? {};
-    throw new ApiError(settled.status, error.code ?? 'ERROR', error.message ?? `Request failed with ${settled.status}`);
+    const retryAfter = Number(settled.headers.get('retry-after'));
+    throw new ApiError(
+      settled.status,
+      error.code ?? 'ERROR',
+      error.message ?? `Request failed with ${settled.status}`,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+    );
   }
 
   return payload.data as T;

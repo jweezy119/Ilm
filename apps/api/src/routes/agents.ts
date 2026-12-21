@@ -13,7 +13,7 @@ import { SavantScopeIdSchema } from '@ilm/shared';
 import { ok, fail, savantSubjectOf } from './shared';
 import { LruCache, cached, catalogueCache } from '../lib/corpus-cache';
 import { prisma } from '../services/passage';
-import { extractApiKey } from '../lib/security';
+import { extractApiKey, cleanUserText } from '../lib/security';
 import { auditText, MAX_AUDIT_TEXT_CHARS } from '../services/audit';
 import { getSavantClient } from '../services/savant';
 import { runSavantDeepRead, SAVANT_SCOPES } from '../services/savant-deep-read';
@@ -37,7 +37,6 @@ app.post(
   '/api/audit',
   {
     bodyLimit: 64 * 1024,
-    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
   },
   async (request: FastifyRequest<{ Body: { text?: string } }>, reply: FastifyReply) => {
     const text = typeof request.body?.text === 'string' ? request.body.text.trim() : '';
@@ -144,7 +143,9 @@ app.get('/api/corpus/compact', async (request, reply: FastifyReply) => {
 app.post(
   '/api/savant/deep-read',
   {
-    config: { rateLimit: { max: 3, timeWindow: '1 minute' } },
+    // 3/min anonymous and 30/min licensed are in lib/quotas; a tiny body
+    // because the route is model-heavy and should not accept a large prompt.
+    bodyLimit: 16 * 1024,
   },
   async (
     request: FastifyRequest<{ Body: { scope?: string; query?: string } }>,
@@ -154,7 +155,7 @@ app.post(
     if (!parsedScope.success) {
       return fail(reply, 400, 'VALIDATION_ERROR', 'Valid scope is required');
     }
-    const query = typeof request.body?.query === 'string' ? request.body.query.trim() : '';
+    const query = cleanUserText(request.body?.query, 400);
     if (query.length < 3 || query.length > 400) {
       return fail(reply, 400, 'VALIDATION_ERROR', 'query must be between 3 and 400 characters');
     }
@@ -240,7 +241,9 @@ app.delete('/mcp', async (_request, reply: FastifyReply) => {
 
 app.post('/mcp', {
   // A JSON-RPC batch is capped at 20 items in the dispatcher; bounding the body
-  // and the rate keeps one caller from spending the instance on a single post.
+  // keeps one caller from spending the instance on a single post. MCP v2.2.0
+  // compatibility: /mcp stays anonymous by design and keeps its own 60/min
+  // bucket rather than the expensive-route gate.
   bodyLimit: 256 * 1024,
   config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
 }, async (request: FastifyRequest, reply: FastifyReply) => {

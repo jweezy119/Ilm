@@ -240,7 +240,13 @@ function SearchInner() {
         if (isStale()) return;
         // A sentinel, not a translated string: `t` is not in the callback's
         // dependencies, and adding it would rebuild the search on every render.
-        setError(caught instanceof ApiError ? caught.message : 'search-failed');
+        setError(
+          caught instanceof ApiError && caught.status === 429
+            ? 'rate-limited'
+            : caught instanceof ApiError
+              ? caught.message
+              : 'search-failed'
+        );
         setResponse(null);
       } finally {
         // Only the newest search owns the loading state, or the skeleton clears
@@ -845,10 +851,25 @@ function SearchInner() {
             ) : null}
 
             {error ? (
-              <p className="mt-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+              <div className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                {error === 'search-failed' ? t('searchFailed') : error}
-              </p>
+                <span className="flex-1">
+                  {error === 'rate-limited'
+                    ? t('rateLimited')
+                    : error === 'search-failed'
+                      ? t('searchFailed')
+                      : error}
+                </span>
+                {error === 'rate-limited' ? (
+                  <button
+                    type="button"
+                    onClick={() => void runSearch(input, activeTexts, effectiveSemantic)}
+                    className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900/40"
+                  >
+                    {t('retry')}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
 
             {trayFull ? <p className="mt-6 text-xs text-fg-muted">{t('trayFull')}</p> : null}

@@ -10,8 +10,11 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TextId, TextIdSchema, parseCitation, ComparisonRequestSchema } from '@ilm/shared';
 import { PassageKeySchema, RecommendationBodySchema, WeightsBodySchema } from './schemas';
 import { ok, fail, parse, identityOf } from './shared';
-import { boundedString, clampInt, safeDecodeParam } from '../lib/security';
+import { boundedString, clampInt, isSafeTtsLang, safeDecodeParam } from '../lib/security';
 import { HttpError, NotFoundError } from '../lib/errors';
+import { apiDailyQuotaPreHandler, resolveRateLimitMax } from '../lib/quotas';
+import { turnstilePreHandler } from '../lib/turnstile';
+import { jevGuard } from '../lib/jev-guard';
 import { cached, catalogueCache, onCorpusInvalidated } from '../lib/corpus-cache';
 import { indexedTextIds, isIndexReady, engineName } from '../search/engine';
 import {
@@ -697,7 +700,10 @@ app.get(
 
 // ---------------------------------------------------------------- recommendations
 app.post('/api/recommendations', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  // 20/min anonymous, 600/min licensed, optional per-key daily cap, and a
+  // semaphore admission check before the expensive ranking starts.
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 32 * 1024,
 }, async (request: FastifyRequest) => {
   const body = parse(RecommendationBodySchema, request.body);
   const { passageId, passageKey, weights, ...rest } = body;
@@ -820,7 +826,9 @@ app.put('/api/users/:userId/weights', async (request: FastifyRequest<{ Params: {
 
 // ---------------------------------------------------------------- comparison
 app.post('/api/compare', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  // Compare is model-heavy on some paths; keep it on the same budget as weigh.
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 32 * 1024,
 }, async (request: FastifyRequest, reply: FastifyReply) => {
   const body = parse(ComparisonRequestSchema, request.body);
   const result = await comparePassages(body);

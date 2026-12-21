@@ -180,10 +180,7 @@ app.get('/api/themes', async () => ok({ themes: await listThemes() }));
  * "which surface is used", not "who used it". Unknown names are rejected so the
  * public endpoint cannot be used to fill the dashboard with arbitrary rows.
  */
-app.post(
-  '/api/events',
-  { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
-  async (request: FastifyRequest<{ Body: { event?: string } }>, reply: FastifyReply) => {
+app.post('/api/events', { bodyLimit: 16 * 1024 }, async (request: FastifyRequest<{ Body: { event?: string } }>, reply: FastifyReply) => {
     const event = boundedString(request.body?.event, 64);
     if (!isWebEvent(event)) return fail(reply, 400, 'INVALID_INPUT', 'Unknown event');
     recordTraffic('web', event, 0);

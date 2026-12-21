@@ -540,6 +540,9 @@ model License {
   workspaceUserId String    @map("workspace_user_id")
   status          String    @default("active") // active | revoked
   rateLimitPerMin Int       @default(600) @map("rate_limit_per_min")
+  /// Per-API-day cap for expensive routes; 0 means unlimited. Separate from
+  /// dailyQuota, which is the MCP read-only bucket.
+  apiDailyQuota   Int       @default(0) @map("api_daily_quota")
   requestsUsed    Int       @default(0) @map("requests_used")
   /// MCP tool calls allowed per UTC day. Zero means unlimited.
   dailyQuota      Int       @default(10000) @map("daily_quota")
@@ -577,6 +580,36 @@ model McpQuota {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@map("mcp_quota")
+}
+
+// Shared daily Jev spend ledger. One row per UTC day and currency; spent_cents
+// includes in-flight reservations so a provider call cannot overshoot the cap.
+// The row is the only authority across processes/instances.
+model AiSpendLedger {
+  id         String   @id @default(cuid())
+  day        String   // YYYY-MM-DD UTC
+  currency   String   @default("USD")
+  spentCents Int      @default(0) @map("spent_cents")
+  limitCents Int      @default(0) @map("limit_cents")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, currency])
+  @@map("ai_spend_ledger")
+}
+
+// Per-key daily budget for expensive API routes (not MCP). 0 on the license
+// means unlimited; the counter row exists only while a cap is configured.
+model ApiQuotaDaily {
+  id        String   @id @default(cuid())
+  licenseId String   @map("license_id")
+  day        String   // YYYY-MM-DD UTC
+  used      Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([licenseId, day])
+  @@index([licenseId, day])
+  @@map("api_quota_daily")
 }
 
 // Singleton-ish daily counter for the self-serve free-key endpoint. The id is

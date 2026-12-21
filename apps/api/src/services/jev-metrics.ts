@@ -1,0 +1,76 @@
+/**
+ * In-process Jev metrics.
+ *
+ * Aggregate counters only. No query text, no IP, no key, no prompt. The
+ * Prometheus renderer and the admin JSON snapshot both consume this module, so
+ * the same numbers appear in the scrape and the dashboard.
+ */
+
+interface JevCounters {
+  callsByPriority: Record<'key' | 'anon', number>;
+  callsByOutcome: Record<'jev' | 'laya' | 'derived' | 'busy' | 'budget', number>;
+  busyRejections: number;
+  queueWaitMs: number;
+  budgetExhausted: number;
+}
+
+const counters: JevCounters = {
+  callsByPriority: { key: 0, anon: 0 },
+  callsByOutcome: { jev: 0, laya: 0, derived: 0, busy: 0, budget: 0 },
+  busyRejections: 0,
+  queueWaitMs: 0,
+  budgetExhausted: 0,
+};
+
+export function recordJevCall(priority: 'key' | 'anon', outcome: 'jev' | 'laya' | 'derived'): void {
+  counters.callsByPriority[priority] += 1;
+  counters.callsByOutcome[outcome] += 1;
+}
+
+export function recordJevBusy(): void {
+  counters.busyRejections += 1;
+  counters.callsByOutcome.busy += 1;
+}
+
+export function recordJevBudgetExhausted(): void {
+  counters.budgetExhausted += 1;
+  counters.callsByOutcome.budget += 1;
+}
+
+export function recordJevQueueWait(ms: number): void {
+  if (Number.isFinite(ms) && ms > 0) counters.queueWaitMs += Math.round(ms);
+}
+
+export function getJevMetrics() {
+  return {
+    callsByPriority: { ...counters.callsByPriority },
+    callsByOutcome: { ...counters.callsByOutcome },
+    busyRejections: counters.busyRejections,
+    queueWaitMs: counters.queueWaitMs,
+    budgetExhausted: counters.budgetExhausted,
+  };
+}
+
+/** Append Jev counters to an already-started Prometheus exposition. */
+export function appendJevMetrics(lines: string[]): void {
+  lines.push('# HELP ilm_jev_calls_total Jev judge calls by caller priority and outcome.');
+  lines.push('# TYPE ilm_jev_calls_total counter');
+  for (const priority of ['key', 'anon'] as const) {
+    lines.push(`ilm_jev_calls_total{priority="${priority}"} ${counters.callsByPriority[priority]}`);
+  }
+  for (const outcome of ['jev', 'laya', 'derived', 'busy', 'budget'] as const) {
+    lines.push(`ilm_jev_calls_total{outcome="${outcome}"} ${counters.callsByOutcome[outcome]}`);
+  }
+
+  lines.push('# HELP ilm_jev_busy_rejections_total Requests refused because every Jev slot was busy.');
+  lines.push('# TYPE ilm_jev_busy_rejections_total counter');
+  lines.push(`ilm_jev_busy_rejections_total ${counters.busyRejections}`);
+
+  lines.push('# HELP ilm_jev_queue_wait_ms_total Total milliseconds Jev callers waited for a slot.');
+  lines.push('# TYPE ilm_jev_queue_wait_ms_total counter');
+  lines.push(`ilm_jev_queue_wait_ms_total ${counters.queueWaitMs}`);
+
+  lines.push('# HELP ilm_jev_budget_exhausted_total Calls refused by the shared spend ledger.');
+  lines.push('# TYPE ilm_jev_budget_exhausted_total counter');
+  lines.push(`ilm_jev_budget_exhausted_total ${counters.budgetExhausted}`);
+}

@@ -9,8 +9,12 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TextId, TextIdSchema } from '@ilm/shared';
 import { SearchBodySchema } from './schemas';
 import { ok, fail, parse, headerValue } from './shared';
-import { boundedString, clampInt, isSafeTtsLang, safeDecodeParam } from '../lib/security';
+import { boundedString, clampInt, cleanUserText, isSafeTtsLang, safeDecodeParam } from '../lib/security';
 import { HttpError } from '../lib/errors';
+import { apiDailyQuotaPreHandler } from '../lib/quotas';
+import { jevGuard } from '../lib/jev-guard';
+import { turnstilePreHandler } from '../lib/turnstile';
+import { requestIdentity } from '../lib/edge-trust';
 import { searchPassages, logSearch, getIndexStats } from '../services/search';
 import { crossExamine } from '../services/cross-examine';
 import { weighInput } from '../services/weigh';
@@ -19,12 +23,43 @@ import { lookupWord } from '../services/lexicon';
 import { classifySearchIntent } from '../services/typesafe';
 import { getWordConcordance } from '../services/concordance';
 import { synthesise } from '../services/tts';
+import { LruCache } from '../lib/corpus-cache';
+
+/**
+ * Autocomplete is cheap but not free: it runs the full retrieval path on every
+ * keystroke. A 45-second TTL is enough for typing behaviour and bounds the
+ * cost of a client that hammers one prefix. Suggestions are not personalized.
+ */
+const suggestCache = new LruCache<string[]>({ ttlMs: 45_000, max: 500 });
 
 export async function registerSearchRoutes(app: FastifyInstance): Promise<void> {
 app.post('/api/search', {
-  config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+  // 32 KiB bounds a filter-heavy request before Zod sees it; the route quota is
+  // 30/min anonymous and 600/min licensed (see lib/quotas).
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 32 * 1024,
 }, async (request: FastifyRequest, reply: FastifyReply) => {
   const body = parse(SearchBodySchema, request.body);
+  body.query = cleanUserText(body.query, 500);
+  if (!body.query) throw new HttpError(400, 'INVALID_INPUT', 'Query is required');
+  if (body.filters) {
+    if (body.filters.books) body.filters.books = body.filters.books.map((book) => cleanUserText(book, 100));
+    if (body.filters.themes) body.filters.themes = body.filters.themes.map((theme) => cleanUserText(theme, 100));
+  }
+  const identity = await requestIdentity(request);
+  if (identity.kind === 'anon') {
+    // Anonymous search is cheap by server-side policy, not by client promise:
+    // ignore semantic/expand flags and intent classification, and cap deep
+    // pagination. Licensed requests keep the full quality path.
+    if (body.offset > 1000) {
+      throw new HttpError(400, 'DEEP_PAGINATION', 'Anonymous offset may not exceed 1000; use a licensed key for deeper paging');
+    }
+    body.semantic = false;
+    body.expand = false;
+    body.intent = 'unknown';
+  } else if (body.offset > 5000) {
+    throw new HttpError(400, 'DEEP_PAGINATION', 'Offset may not exceed 5000');
+  }
   const result = await searchPassages(body);
 
   void logSearch({
@@ -41,37 +76,57 @@ app.post('/api/search', {
 });
 
 app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>, reply: FastifyReply) => {
-  const q = boundedString(request.query.q, 500);
-  const limit = clampInt(request.query.limit, 1, 20, 5);
+  const q = cleanUserText(request.query.q, 500);
+  // Autocomplete is capped at ten suggestions so a client cannot use it as a
+  // paginated passage enumerator; 120/min anonymous and 600/min licensed.
+  const limit = clampInt(request.query.limit, 1, 10, 5);
   if (q.length < 2) return ok({ suggestions: [] });
+
+  const cacheKey = `${q.toLowerCase()}:${limit}`;
+  const cached = suggestCache.get(cacheKey);
+  if (cached) {
+    return reply.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=300').send({
+      success: true,
+      data: { suggestions: cached.slice(0, limit) },
+    });
+  }
 
   // Autocomplete must be literal: expansion/Judging per keystroke would make
   // the endpoint as expensive as a real search and add latency to typing.
   const result = await searchPassages({ query: q, limit, offset: 0, includeScores: false, semantic: false, expand: false });
   const suggestions = result.results.map((r) => `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`);
-  return reply.header('Cache-Control', 'no-store').send({ success: true, data: { suggestions: [...new Set(suggestions)].slice(0, limit) } });
+  const unique = [...new Set(suggestions)].slice(0, limit);
+  suggestCache.set(cacheKey, unique);
+  return reply.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=300').send({
+    success: true,
+    data: { suggestions: unique },
+  });
 });
 
 app.post('/api/search/intent', {
-  config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
-}, async (request: FastifyRequest<{ Body: { query?: string } }>) => {
-  const query = boundedString(request.body?.query, 500);
+  // Anonymous callers never reach this route (the edge hook returns 403); the
+  // daily cap and semaphore apply to licensed callers only.
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 16 * 1024,
+}, async (request: FastifyRequest) => {
+  const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
   if (query.length < 3) return ok({ intent: 'unknown', confidence: 0, source: 'derived' });
   return ok(await classifySearchIntent(query));
 });
 
 app.post('/api/cross-examine', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-}, async (request: FastifyRequest<{ Body: { query?: string } }>) => {
-  const query = boundedString(request.body?.query, 500);
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 16 * 1024,
+}, async (request: FastifyRequest) => {
+  const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   return ok(await crossExamine(query));
 });
 
 app.get('/api/cross-examine', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-}, async (request: FastifyRequest<{ Querystring: { q?: string } }>, reply: FastifyReply) => {
-  const query = boundedString(request.query.q, 500);
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+}, async (request: FastifyRequest, reply: FastifyReply) => {
+  const query = cleanUserText((request.query as { q?: string } | undefined)?.q, 500);
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
   return ok(await crossExamine(query));
@@ -85,17 +140,19 @@ app.get('/api/cross-examine', {
  * is not cached by intermediaries.
  */
 app.post('/api/weigh', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-}, async (request: FastifyRequest<{ Body: { input?: string; texts?: string[]; limit?: number } }>) => {
-  const input = boundedString(request.body?.input, 1000);
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
+  bodyLimit: 16 * 1024,
+}, async (request: FastifyRequest) => {
+  const body = request.body as { input?: string; texts?: string[]; limit?: number } | undefined;
+  const input = cleanUserText(body?.input, 1000);
   if (input.length < 2) {
     return ok({ input, inputKind: 'statement', overall: 'unknown', traditions: [], source: 'derived', tookMs: 0 });
   }
 
-  const texts = Array.isArray(request.body?.texts)
-    ? request.body.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success)
+  const texts = Array.isArray(body?.texts)
+    ? body.texts.filter((t): t is TextId => TextIdSchema.safeParse(t).success).slice(0, 20)
     : undefined;
-  const limit = Math.min(5, Math.max(1, Number(request.body?.limit ?? 3) || 3));
+  const limit = Math.min(5, Math.max(1, Number(body?.limit ?? 3) || 3));
 
   return ok(await weighInput({ input, texts, limit }));
 });
@@ -104,13 +161,15 @@ app.post('/api/weigh', {
  * The default voice is an unofficial free endpoint with no published quota.
  * One reader replaying a chapter is fine; a crawler hammering /api/tts would
  * get that endpoint blocked for everyone. Cap this route independently of the
- * global 600/60s limit — 30 a minute is still a chapter at normal speed.
+ * global 600/60s limit — 10 a minute anonymous is still a short clip, and a
+ * licensed key gets the higher key bucket.
  */
 app.get('/api/tts', {
-  config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-}, async (request: FastifyRequest<{ Querystring: { text?: string; lang?: string } }>, reply: FastifyReply) => {
-  const text = typeof request.query.text === 'string' ? request.query.text.trim() : '';
-  const lang = boundedString(request.query.lang, 16) || 'en';
+  preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler],
+}, async (request: FastifyRequest, reply: FastifyReply) => {
+  const query = request.query as { text?: string; lang?: string } | undefined;
+  const text = cleanUserText(query?.text, 500);
+  const lang = cleanUserText(query?.lang, 16) || 'en';
   if (!text) return fail(reply, 400, 'INVALID_INPUT', 'Text is required');
   // The language tag is interpolated into the upstream URL; only a real tag
   // shape is allowed through.
@@ -139,7 +198,7 @@ app.get('/api/tts', {
 });
 
 app.get('/api/lexicon', async (request: FastifyRequest<{ Querystring: { word?: string } }>, reply: FastifyReply) => {
-  const word = (request.query.word ?? '').trim();
+  const word = cleanUserText(request.query.word, 64);
   if (!word) throw new HttpError(400, 'VALIDATION_ERROR', 'A word is required');
   reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
   // Bounded so a long sentence cannot be sent as one lookup.
@@ -150,7 +209,7 @@ app.get('/api/lexicon', async (request: FastifyRequest<{ Querystring: { word?: s
 app.get(
   '/api/lexicon/concordance',
   async (request: FastifyRequest<{ Querystring: { word?: string; limit?: string } }>, reply: FastifyReply) => {
-    const word = (request.query.word ?? '').trim();
+    const word = cleanUserText(request.query.word, 64);
     if (!word) return fail(reply, 400, 'VALIDATION_ERROR', 'A word is required');
     if (word.length > 64) return fail(reply, 400, 'VALIDATION_ERROR', 'That is too long to be a single word');
     const limit = Math.min(12, Math.max(1, Number(request.query.limit ?? 6) || 6));

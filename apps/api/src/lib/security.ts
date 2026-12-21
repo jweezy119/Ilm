@@ -10,6 +10,7 @@
 
 import { createHash } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
+import { HttpError } from './errors';
 
 /** One mebibyte. Generous for every JSON body this API accepts, small enough to bound a request. */
 export const DEFAULT_BODY_LIMIT_BYTES = 1_048_576;
@@ -69,6 +70,21 @@ export function safeDecodeParam(value: string | undefined): string {
 /** A trimmed, length-bounded string from untrusted input. Non-strings become ''. */
 export function boundedString(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/**
+ * Normalize a user-facing string before it reaches a model or a SQL predicate:
+ * NFKC compatibility folding, whitespace collapse, and a hard bound. C0/C1
+ * controls and NUL are rejected rather than silently stripped: a control byte
+ * in a query is almost always a client bug or an attempt to confuse logs, and
+ * a clear 400 is better than a silently altered search.
+ */
+export function cleanUserText(value: unknown, max: number): string {
+  const raw = boundedString(value, max);
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(raw)) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Control characters are not allowed in this field');
+  }
+  return raw.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 /**

@@ -1,0 +1,289 @@
+/**
+ * Shared, durable Jev spend ledger.
+ *
+ * The old cap was per process, so it reset on every deploy/restart and was
+ * multiplied by the number of instances. This ledger is one Postgres row per
+ * UTC day and currency; every Jev call reserves its estimated cost before the
+ * provider call and reconciles to actual token usage afterward.
+ *
+ * Reservation is the important half: a request checks the cap before invoking
+ * the provider, so an exhausted budget cannot create a bill and then discover it.
+ * The reservation is an estimate, not a promise; actual usage is reconciled
+ * after the response. On any error before the provider call the reservation is
+ * released; after the provider has been invoked, the estimate stays spent
+ * because a timed-out request may still have been billed.
+ *
+ * The ledger is intentionally fail-closed for spend: if Postgres is
+ * unavailable, a Jev call is refused and the caller falls back to derived
+ * scoring rather than spending with no cap.
+ */
+
+import { randomUUID } from 'node:crypto';
+import { prisma } from './passage';
+import { recordJevBudgetExhausted } from './jev-metrics';
+
+const USD_PER_MILLION_INPUT_TOKENS = 0.042;
+const CURRENCY = 'USD';
+const LEDGER_BACKEND = (process.env.JEV_LEDGER_BACKEND ?? (process.env.DATABASE_URL ? 'postgres' : 'memory')).toLowerCase();
+const DAILY_LIMIT_USD = Number(process.env.JEV_DAILY_LIMIT_USD ?? process.env.JEV_BUDGET_USD ?? 0);
+const LIMIT_CENTS = Number.isFinite(DAILY_LIMIT_USD) && DAILY_LIMIT_USD > 0 ? Math.round(DAILY_LIMIT_USD * 100) : 0;
+
+interface LedgerRow {
+  spentCents: number;
+  limitCents: number;
+}
+
+// Process mirror of the shared row, so /health and the sync budget helper are
+// cheap. The database remains authoritative; the mirror is updated on every
+// reserve/reconcile.
+let mirror: LedgerRow = { spentCents: 0, limitCents: LIMIT_CENTS };
+const memoryRows = new Map<string, LedgerRow>();
+const alertedThresholds = new Set<number>();
+let refused = 0;
+
+function dayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function centsForTokens(inputTokens: number): number {
+  if (!Number.isFinite(inputTokens) || inputTokens <= 0) return 0;
+  // 4.2 cents per million input tokens; round up so a small call cannot be
+  // recorded for free.
+  return Math.max(1, Math.ceil((inputTokens / 1_000_000) * 4.2));
+}
+
+function isMemory(): boolean {
+  return LEDGER_BACKEND === 'memory';
+}
+
+function readRow(day: string): LedgerRow {
+  const existing = memoryRows.get(day) ?? (isMemory() ? undefined : undefined);
+  if (isMemory()) {
+    return existing ?? { spentCents: 0, limitCents: LIMIT_CENTS };
+  }
+  // Postgres path never calls this synchronously; kept for the memory test seam.
+  return existing ?? { spentCents: 0, limitCents: LIMIT_CENTS };
+}
+
+function writeRow(day: string, row: LedgerRow): void {
+  if (isMemory()) memoryRows.set(day, { ...row });
+  mirror = { spentCents: row.spentCents, limitCents: row.limitCents };
+}
+
+function checkAlerts(day: string, row: LedgerRow): void {
+  if (row.limitCents <= 0) return;
+  const ratio = row.spentCents / row.limitCents;
+  for (const threshold of [50, 80, 100]) {
+    if (ratio * 100 >= threshold && !alertedThresholds.has(threshold)) {
+      alertedThresholds.add(threshold);
+      const message =
+        `[jev-budget] ${threshold}% of daily Jev ledger spent: ${row.spentCents}c / ${row.limitCents}c on ${day}`;
+      if (threshold === 100) console.error(message);
+      else console.warn(message);
+    }
+  }
+}
+
+export interface JevReservation {
+  estimatedCents: number;
+  day: string;
+  currency: string;
+}
+
+/**
+ * Reserve estimated spend before a provider call. Returns null when the shared
+ * daily cap is exhausted or the ledger is unavailable.
+ */
+export async function reserveJevCall(estimatedInputTokens = 0): Promise<JevReservation | null> {
+  const day = dayKey();
+  const estimatedCents = centsForTokens(estimatedInputTokens);
+
+  if (isMemory()) {
+    const row = readRow(day);
+    if (LIMIT_CENTS > 0 && row.spentCents + estimatedCents > row.limitCents) {
+      refused += 1;
+      recordJevBudgetExhausted();
+      return null;
+    }
+    const next = { spentCents: row.spentCents + estimatedCents, limitCents: row.limitCents };
+    writeRow(day, next);
+    checkAlerts(day, next);
+    return { estimatedCents, day, currency: CURRENCY };
+  }
+
+  try {
+    // The conditional UPDATE/INSERT is one statement: the cap check and the
+    // reservation cannot interleave with another instance.
+    const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+      INSERT INTO ai_spend_ledger (id, day, currency, spent_cents, limit_cents, updated_at)
+      VALUES (${randomUUID()}, ${day}, ${CURRENCY}, ${estimatedCents}, ${LIMIT_CENTS}, now())
+      ON CONFLICT (day, currency) DO UPDATE
+      SET spent_cents = ai_spend_ledger.spent_cents + EXCLUDED.spent_cents,
+          updated_at = now()
+      WHERE ${LIMIT_CENTS} = 0
+         OR ai_spend_ledger.spent_cents + EXCLUDED.spent_cents <= ai_spend_ledger.limit_cents
+      RETURNING spent_cents, limit_cents
+    `;
+    if (rows.length === 0) {
+      refused += 1;
+      recordJevBudgetExhausted();
+      return null;
+    }
+    const row = rows[0]!;
+    writeRow(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
+    checkAlerts(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
+    return { estimatedCents, day, currency: CURRENCY };
+  } catch (error) {
+    // A ledger outage must not become an open-ended spend. Fail closed to
+    // derived scoring; the route/log shows the outage separately.
+    console.error('[jev-budget] ledger unavailable; refusing Jev call', error);
+    refused += 1;
+    return null;
+  }
+}
+
+/**
+ * Reconcile a reservation with actual provider usage. A negative delta refunds
+ * the unused estimate; a positive delta charges the difference (the estimate
+ * was reserved, so the cap was already checked for that amount).
+ */
+export async function confirmJevUsage(reservation: JevReservation, actualInputTokens: number): Promise<void> {
+  const actualCents = centsForTokens(actualInputTokens);
+  const delta = actualCents - reservation.estimatedCents;
+  if (delta === 0) return;
+
+  if (isMemory()) {
+    const row = readRow(reservation.day);
+    const raw = Math.max(0, row.spentCents + delta);
+    // Never let reconciliation push a hard-capped day past its limit. The
+    // estimate was reserved before the call, so this is a rare reconciliation
+    // overage; capping keeps the invariant the cap promises.
+    const next = {
+      spentCents: row.limitCents > 0 ? Math.min(raw, row.limitCents) : raw,
+      limitCents: row.limitCents,
+    };
+    if (next.spentCents !== raw) {
+      console.warn(
+        `[jev-budget] provider usage exceeded daily cap: projected ${raw}c / limit ${row.limitCents}c; enforced ${next.spentCents}c`
+      );
+    }
+    writeRow(reservation.day, next);
+    checkAlerts(reservation.day, next);
+    return;
+  }
+
+  try {
+    // Lock the day row while projecting actual usage, so an overage can be
+    // logged without relying on a post-clamp value that hides how much was
+    // billed. The update itself remains a single atomic statement.
+    const before = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+      SELECT spent_cents, limit_cents
+      FROM ai_spend_ledger
+      WHERE day = ${reservation.day} AND currency = ${reservation.currency}
+      FOR UPDATE
+    `;
+    const previous = before[0];
+    const projected = previous ? Number(previous.spent_cents) + delta : delta;
+    if (
+      previous &&
+      Number(previous.limit_cents) > 0 &&
+      projected > Number(previous.limit_cents)
+    ) {
+      console.warn(
+        `[jev-budget] provider usage exceeded daily cap: projected ${projected}c / limit ${Number(previous.limit_cents)}c; enforcing cap`
+      );
+    }
+
+    const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+      UPDATE ai_spend_ledger
+      SET spent_cents = CASE
+            WHEN limit_cents > 0 THEN LEAST(limit_cents, spent_cents + ${delta})
+            ELSE spent_cents + ${delta}
+          END,
+          updated_at = now()
+      WHERE day = ${reservation.day} AND currency = ${reservation.currency}
+      RETURNING spent_cents, limit_cents
+    `;
+    if (rows.length > 0) {
+      const row = rows[0]!;
+      writeRow(reservation.day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
+      checkAlerts(reservation.day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
+    }
+  } catch (error) {
+    console.error('[jev-budget] could not reconcile usage', error);
+  }
+}
+
+/** Release a reservation made before the provider was invoked. */
+export async function releaseJevCall(reservation: JevReservation): Promise<void> {
+  if (reservation.estimatedCents === 0) return;
+  if (isMemory()) {
+    const row = readRow(reservation.day);
+    writeRow(reservation.day, {
+      spentCents: Math.max(0, row.spentCents - reservation.estimatedCents),
+      limitCents: row.limitCents,
+    });
+    return;
+  }
+  try {
+    await prisma.$executeRaw`
+      UPDATE ai_spend_ledger
+      SET spent_cents = GREATEST(0, spent_cents - ${reservation.estimatedCents}), updated_at = now()
+      WHERE day = ${reservation.day} AND currency = ${reservation.currency}
+    `;
+  } catch (error) {
+    console.error('[jev-budget] could not release reservation', error);
+  }
+}
+
+export interface JudgeBudgetSnapshot {
+  spentUsd: number;
+  spentCents: number;
+  limitUsd: number | null;
+  exhausted: boolean;
+  refused: number;
+}
+
+export function judgeBudget(): JudgeBudgetSnapshot {
+  return {
+    spentUsd: Number(((mirror.spentCents / 100).toFixed(6))),
+    spentCents: mirror.spentCents,
+    limitUsd: mirror.limitCents > 0 ? Number((mirror.limitCents / 100).toFixed(6)) : null,
+    exhausted: mirror.limitCents > 0 && mirror.spentCents >= mirror.limitCents,
+    refused,
+  };
+}
+
+export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
+  if (isMemory()) return judgeBudget();
+  try {
+    const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+      SELECT spent_cents, limit_cents
+      FROM ai_spend_ledger
+      WHERE day = ${dayKey()} AND currency = ${CURRENCY}
+      LIMIT 1
+    `;
+    if (rows.length === 0) return judgeBudget();
+    const row = rows[0]!;
+    const spentCents = Number(row.spent_cents);
+    const limitCents = Number(row.limit_cents);
+    return {
+      spentUsd: Number((spentCents / 100).toFixed(6)),
+      spentCents,
+      limitUsd: limitCents > 0 ? Number((limitCents / 100).toFixed(6)) : null,
+      exhausted: limitCents > 0 && spentCents >= limitCents,
+      refused,
+    };
+  } catch (error) {
+    console.error('[jev-budget] could not read ledger', error);
+    return judgeBudget();
+  }
+}
+
+/** Test seam: forget this process's mirror and memory rows. */
+export function resetJudgeBudget(): void {
+  mirror = { spentCents: 0, limitCents: LIMIT_CENTS };
+  memoryRows.clear();
+  alertedThresholds.clear();
+  refused = 0;
+}

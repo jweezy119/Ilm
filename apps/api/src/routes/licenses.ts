@@ -137,7 +137,7 @@ app.post('/api/workspace/import', {
   return ok(await importWorkspace(userId, bundle));
 });
 
-app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; monthlyQuota?: number; isFree?: boolean; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
+app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: string; email?: string; expiresInDays?: number; dailyQuota?: number; apiDailyQuota?: number; monthlyQuota?: number; isFree?: boolean; rateLimitPerMin?: number; squareSubscriptionId?: string } }>, reply: FastifyReply) => {
   const denied = requireAdmin(request, reply);
   if (denied) return denied;
   const tier = parse(LicenseTierSchema, request.body?.tier ?? 'scholar');
@@ -151,6 +151,9 @@ app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: 
     email: request.body?.email ?? null,
     expiresAt,
     ...(Number.isFinite(dailyQuota) && dailyQuota >= 0 ? { dailyQuota } : {}),
+    ...(Number.isFinite(Number(request.body?.apiDailyQuota)) && Number(request.body?.apiDailyQuota) >= 0
+      ? { apiDailyQuota: Number(request.body?.apiDailyQuota) }
+      : {}),
     ...(Number.isFinite(monthlyQuota) && monthlyQuota >= 0 ? { monthlyQuota } : {}),
     ...(typeof request.body?.isFree === 'boolean' ? { isFree: request.body.isFree } : {}),
     ...(Number.isFinite(rateLimitPerMin) && rateLimitPerMin > 0 ? { rateLimitPerMin } : {}),
@@ -169,7 +172,7 @@ app.post('/api/admin/licenses', async (request: FastifyRequest<{ Body: { tier?: 
  * explicit about quotas and expiry so an operator cannot create a silent
  * unlimited key. Raw keys are returned once, like every other mint.
  */
-app.post('/api/admin/licenses/batch', async (request: FastifyRequest<{ Body: { tier?: string; count?: number; email?: string; expiresInDays?: number; dailyQuota?: number; monthlyQuota?: number; rateLimitPerMin?: number; isFree?: boolean } }>, reply: FastifyReply) => {
+app.post('/api/admin/licenses/batch', async (request: FastifyRequest<{ Body: { tier?: string; count?: number; email?: string; expiresInDays?: number; dailyQuota?: number; apiDailyQuota?: number; monthlyQuota?: number; rateLimitPerMin?: number; isFree?: boolean } }>, reply: FastifyReply) => {
   const denied = requireAdmin(request, reply);
   if (denied) return denied;
 
@@ -183,9 +186,10 @@ app.post('/api/admin/licenses/batch', async (request: FastifyRequest<{ Body: { t
     return fail(reply, 400, 'INVALID_INPUT', 'Non-Scholar batch keys require explicit dailyQuota, monthlyQuota, and rateLimitPerMin');
   }
   const dailyQuota = Number(body.dailyQuota ?? 100);
+  const apiDailyQuota = Number(body.apiDailyQuota ?? 0);
   const monthlyQuota = Number(body.monthlyQuota ?? 1_000);
   const rateLimitPerMin = Number(body.rateLimitPerMin ?? 600);
-  if (![dailyQuota, monthlyQuota, rateLimitPerMin].every((value) => Number.isFinite(value) && value >= 0)) {
+  if (![dailyQuota, apiDailyQuota, monthlyQuota, rateLimitPerMin].every((value) => Number.isFinite(value) && value >= 0)) {
     return fail(reply, 400, 'INVALID_INPUT', 'Quotas must be finite numbers >= 0');
   }
   const days = body.expiresInDays === undefined ? 90 : Number(body.expiresInDays);
@@ -199,6 +203,7 @@ app.post('/api/admin/licenses/batch', async (request: FastifyRequest<{ Body: { t
       email: body.email ?? null,
       expiresAt,
       dailyQuota,
+      apiDailyQuota,
       monthlyQuota,
       rateLimitPerMin,
       isFree,

@@ -95,6 +95,7 @@ function toLicenseInfo(row: {
   rateLimitPerMin: number;
   requestsUsed: number;
   dailyQuota: number;
+  apiDailyQuota: number;
   monthlyQuota: number;
   isFree: boolean;
   squareSubscriptionId: string | null;
@@ -111,6 +112,7 @@ function toLicenseInfo(row: {
     rateLimitPerMin: row.rateLimitPerMin,
     requestsUsed: row.requestsUsed,
     dailyQuota: row.dailyQuota,
+    apiDailyQuota: row.apiDailyQuota,
     monthlyQuota: row.monthlyQuota,
     readOnlyQuota: row.monthlyQuota,
     savantQuota: savantLimitForLicense(row.tier, row.isFree),
@@ -128,6 +130,7 @@ export async function mintLicense(
     workspaceUserId?: string;
     rateLimitPerMin?: number;
     dailyQuota?: number;
+    apiDailyQuota?: number;
     monthlyQuota?: number;
     isFree?: boolean;
     squareSubscriptionId?: string | null;
@@ -149,6 +152,7 @@ export async function mintLicense(
       status: 'active',
       rateLimitPerMin,
       ...(input.dailyQuota !== undefined ? { dailyQuota: input.dailyQuota } : {}),
+      ...(input.apiDailyQuota !== undefined ? { apiDailyQuota: input.apiDailyQuota } : {}),
       ...(input.monthlyQuota !== undefined ? { monthlyQuota: input.monthlyQuota } : {}),
       ...(input.isFree !== undefined ? { isFree: input.isFree } : {}),
       ...(input.squareSubscriptionId ? { squareSubscriptionId: input.squareSubscriptionId } : {}),

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, clearApiReadCache } from './api';
+import { api, clearApiReadCache, isRateLimitError } from './api';
 
 function jsonResponse(data: unknown, status = 200) {
   return new Response(
@@ -40,6 +40,24 @@ describe('api client retries through a rolling deploy', () => {
 
     await expect(api.passage('p1')).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('exposes Retry-After on 429 so the UI can back off without retrying automatically', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Retry shortly.' } }), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '7' },
+      })
+    );
+
+    const error = await api.search({ query: 'mercy' }).catch((caught) => caught);
+    expect(error).toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: 7,
+    });
+    expect(isRateLimitError(error)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry a POST, which may have side effects', async () => {
