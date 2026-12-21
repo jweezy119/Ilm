@@ -1,7 +1,37 @@
 # Abuse / cost controls: deployment notes and verification
 
 This PR implements the abuse/cost assessment items 1–4 and the safe parts of 5–7.
-It is a code change only: **no deploy was performed**.
+
+## Deployment status — 2026-12-21
+
+Merged as PR #19 (`4ac7c38`) and deployed:
+
+- `ilm-api` release image deployed successfully. Its `[deploy] release_command`
+  runs `npm run db:deploy -w @ilm/api` before traffic; production now has
+  `ai_spend_ledger`, `api_quota_daily`, and `licenses.api_daily_quota`, and
+  `prisma migrate status` reports 26 migrations up to date.
+- `ilm-web` deployed successfully.
+- Production smoke: `/health` and `/ready` 200; anonymous `/api/search` and
+  `/api/search/intent` on `ilm-api.fly.dev` 403; a freshly minted free API key
+  got 200 on `/api/search`, `/api/recommendations`, and `/api/search/intent`
+  without an edge header; `/mcp` initialize 200 with `ilm-mcp` 2.2.0;
+  `yadailm.org/api/search` and `/api/recommendations` 200; anonymous
+  `yadailm.org/api/search/intent` 403.
+- The temporary test license used for the keyed smoke test was deleted.
+- `/api/texts` remains a public read and is intentionally 200 directly on
+  `ilm-api.fly.dev`; only expensive routes are edge-gated. The earlier review
+  smoke expecting `/api/texts` 403 should be read as “expensive routes 403.”
+
+Production migration used `DATABASE_URL` through the Fly pgbouncer endpoint
+because a direct `w867508pzp7r3pk4.flympg.net` host does not resolve from the
+Fly machine and `DIRECT_URL` is not configured. `prisma migrate deploy`
+succeeded through pgbouncer; future deploys use the same release command. If
+strict direct-connection migrations become a requirement, provision
+`DIRECT_URL` and re-run the release command.
+
+The earlier local `SKIP_MIGRATE=1` test instance that returned
+`P2022 licenses.api_daily_quota` did not have migration 26 applied; that was
+a test-environment artifact, not the deployed API.
 
 ## Topology and edge trust
 
