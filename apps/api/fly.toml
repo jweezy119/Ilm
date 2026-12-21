@@ -48,16 +48,31 @@ primary_region = "iad"
     # Default TTS cache budget is 4 GB; this volume is 1 GB. Keep the audio cache well
   # inside it so a busy deployment cannot fill the disk.
   TTS_CACHE_MAX_BYTES = "512000000"
-  # Judge caps. Spend is per process and resets on restart; /health reports both
-  # the dollars and the round-trip timings. With no TYPESAFE_API_KEY set these
-  # are inert — nothing is called, nothing is spent.
-  JEV_BUDGET_USD = "2"
+  # Judge caps. Spend is shared in Postgres via ai_spend_ledger, not per process;
+  # JEV_DAILY_LIMIT_USD is the daily USD cap. With no TYPESAFE_API_KEY set these
+  # are inert — nothing is charged.
+  JEV_DAILY_LIMIT_USD = "2"
+  # Global Jev admission: concurrent provider calls, max queue wait, and queue
+  # depth. Saturated requests get 429 Retry-After before the provider is called.
+  JEV_MAX_CONCURRENCY = "6"
+  JEV_MAX_WAIT_MS = "1500"
+  JEV_MAX_QUEUE = "100"
   # Savant spend is capped per process too; the key itself is a Fly secret.
   SAVANT_BUDGET_USD = "1"
   TYPESAFE_TIMEOUT_MS = "4000"
   TYPESAFE_MAX_RETRIES = "0"
   SEARCH_JUDGE_BUDGET_MS = "1500"
   SEARCH_RERANK_LIMIT = "12"
+  # Anonymous requests through the web proxy must arrive from a trusted Fly 6PN
+  # host. The API defaults to *.internal; set this explicitly if the web app
+  # reaches it through a different internal alias.
+  TRUSTED_PROXY_HOST_SUFFIXES = ".internal"
+
+# Apply the ledger/quota migration before the new API image starts serving.
+# The release command runs in the new image, so migration 26 is present even
+# though this image was built before it. Fail the deploy if migration fails.
+[deploy]
+  release_command = "npm run db:deploy -w @ilm/api"
 
 [http_service]
   internal_port = 4000

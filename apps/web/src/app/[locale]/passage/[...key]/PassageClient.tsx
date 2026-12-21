@@ -513,6 +513,7 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; message?: string; data?: Awaited<ReturnType<typeof api.recommendations>> }>({ status: 'loading' });
   const [expanded, setExpanded] = useState<string | null>(null);
   const [excludeSameText, setExcludeSameText] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -530,13 +531,21 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
         if (!cancelled) setState({ status: 'ready', data });
       })
       .catch((caught) => {
-        if (!cancelled) setState({ status: 'error', message: caught instanceof ApiError ? caught.message : 'load-failed' });
+        if (cancelled) return;
+        if (caught instanceof ApiError && caught.status === 429) {
+          // 429 is a transient throttle, not a broken page: show the retry
+          // affordance and re-run the same request without a blank panel.
+          setRetryKey((value) => value + 1);
+          setState({ status: 'error', message: 'rate-limited' });
+          return;
+        }
+        setState({ status: 'error', message: caught instanceof ApiError ? caught.message : 'load-failed' });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [passage.id, passage.textId, weights, excludeSameText]);
+  }, [passage.id, passage.textId, weights, excludeSameText, retryKey]);
 
   return (
     <aside className="rounded-xl border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-900">
@@ -573,9 +582,24 @@ function RecommendationPanel({ passage }: { passage: Passage }) {
       ) : null}
 
       {state.status === 'error' ? (
-        <p className="text-sm text-red-700 dark:text-red-300">
-          {state.message === 'load-failed' ? t('recommendationsLoadError') : state.message}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-red-700 dark:text-red-300">
+          <span>
+            {state.message === 'rate-limited'
+              ? t('rateLimited')
+              : state.message === 'load-failed'
+                ? t('recommendationsLoadError')
+                : state.message}
+          </span>
+          {state.message === 'rate-limited' ? (
+            <button
+              type="button"
+              onClick={() => setRetryKey((value) => value + 1)}
+              className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900/40"
+            >
+              {t('retry')}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {state.status === 'ready' ? (

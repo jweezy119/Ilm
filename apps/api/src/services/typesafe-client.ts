@@ -12,7 +12,10 @@
 import { TypeSafeClient, choice, noul, score } from '@typesafe-ai/sdk';
 import type { ChoiceCriteria, EntryType, Questions, ScoreCriteria } from '@typesafe-ai/sdk';
 import type { ScoreSource } from '@ilm/shared';
-import { judgeBudget, recordJudgeUsage, reserveJudgeCall } from './judge-budget';
+import { judgeBudget, reserveJevCall, confirmJevUsage, releaseJevCall } from './judge-budget';
+import { getJevPriority } from '../lib/jev-context';
+import { acquireJev, releaseJev, JevBusyError } from './jev-gate';
+import { recordJevBudgetExhausted, recordJevCall, recordJevBusy } from './jev-metrics';
 import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
 import { LayaJudge, isUncertainAnswer, layaHealth } from './laya-judge';
@@ -154,7 +157,32 @@ export class ChainedJudge implements JevJudge {
   }
 }
 
-class SdkJudge implements JevJudge {
+/**
+ * The shared daily ledger is exhausted (or unavailable), so no Jev call may be
+ * made. This is NOT admission saturation: callers should fall back to derived
+ * results rather than returning 429. `askJev` converts it to `null`.
+ */
+export class JevBudgetExhaustedError extends Error {
+  readonly code = 'JEV_BUDGET_EXHAUSTED';
+  constructor(message = 'Jev budget exhausted') {
+    super(message);
+    this.name = 'JevBudgetExhaustedError';
+  }
+}
+
+/**
+ * The provider failed (timeout, 5xx, network). Callers fall back to derived;
+ * this is not an admission decision and must not become 429.
+ */
+export class JevProviderError extends Error {
+  readonly code = 'JEV_PROVIDER_ERROR';
+  constructor(message: string, readonly reason?: unknown) {
+    super(message);
+    this.name = 'JevProviderError';
+  }
+}
+
+export class SdkJudge implements JevJudge {
   readonly available = true;
   readonly reason = 'configured';
   readonly id: ScoreSource = 'jev';
@@ -176,30 +204,71 @@ class SdkJudge implements JevJudge {
       }
     }
 
-    // The budget is checked here, in the one place every hosted request passes
-    // through, so a new caller cannot bypass it. Refusing is not an error: the
-    // chain moves to the next engine and, failing that, the caller falls back to
-    // its deterministic path and labels the result accordingly.
-    if (!reserveJudgeCall()) {
-      throw new Error(`Judge budget reached (${judgeBudget().spentUsd.toFixed(4)} spent)`);
-    }
-
-    const startedAt = Date.now();
-    let response;
+    // The global semaphore and the shared ledger are checked here, in the one
+    // place every hosted request passes through, so a new caller cannot bypass
+    // either. Refusing is not an error: the chain moves to the next engine and,
+    // failing that, the caller falls back to its deterministic path and labels
+    // the result accordingly. A saturated gate throws JevBusyError so the route
+    // guard can turn it into 429 when it happens before the handler.
+    const estimatedInputTokens = Math.max(1, Math.ceil(JSON.stringify(payload).length / 4));
+    const priority = getJevPriority();
+    let release: (() => void) | null = null;
     try {
-      response = await this.client.systemOne({ state, questions: payload as unknown as Questions });
-    } finally {
-      // Failed round-trips are real latency too: a timeout is exactly what an
-      // operator needs to see when deciding whether to enable a key.
-      recordJudgeLatency(Date.now() - startedAt);
+      release = await acquireJev({ priority });
+    } catch (error) {
+      if (error instanceof JevBusyError) recordJevBusy();
+      throw error;
     }
-    const { answers, usage } = response;
 
-    if (usage) recordJudgeUsage(usage.input_tokens, usage.output_tokens);
+    let reservation: Awaited<ReturnType<typeof reserveJevCall>> = null;
+    let answers: Record<string, unknown> | undefined;
+    let usage: { input_tokens?: number } | undefined;
+    let providerStarted = false;
+    try {
+      reservation = await reserveJevCall(estimatedInputTokens);
+      if (!reservation) {
+        recordJevBudgetExhausted();
+        throw new JevBudgetExhaustedError(
+          `Judge budget reached (${judgeBudget().spentUsd.toFixed(4)} spent)`
+        );
+      }
+
+      const startedAt = Date.now();
+      let response;
+      try {
+        providerStarted = true;
+        response = await this.client.systemOne({ state, questions: payload as unknown as Questions });
+      } catch (error) {
+        throw new JevProviderError('Jev provider request failed', error);
+      } finally {
+        // Failed round-trips are real latency too: a timeout is exactly what an
+        // operator needs to see when deciding whether to enable a key.
+        recordJudgeLatency(Date.now() - startedAt);
+      }
+      answers = response.answers as Record<string, unknown>;
+      usage = response.usage as { input_tokens?: number } | undefined;
+
+      if (usage && reservation) {
+        try {
+          await confirmJevUsage(reservation, usage.input_tokens ?? 0);
+        } catch (error) {
+          // Reconcile failure must not fail the reader's answer; the estimate
+          // is already reserved and the next call sees the conservative total.
+          console.error('[jev-budget] could not reconcile usage', error);
+        }
+      }
+      recordJevCall(priority, 'jev');
+    } finally {
+      // If the provider was never invoked, the estimate is only a local
+      // reservation and can be returned to the shared ledger. Once the provider
+      // call has started, keep it: a timeout may still have been billed.
+      if (reservation && !providerStarted) await releaseJevCall(reservation);
+      releaseJev(release);
+    }
 
     const out: Record<string, JevAnswer> = {};
     for (const q of questions) {
-      const answer = (answers as unknown as Record<string, Record<string, unknown>>)[q.id];
+      const answer = answers?.[q.id] as Record<string, unknown> | undefined;
       if (!answer) continue;
 
       if (q.kind === 'noul') {

@@ -14,15 +14,15 @@ query: z.string().min(1).max(500),
 intent: z.enum(['comparison', 'explanation', 'thematic_study', 'linguistic_analysis', 'cross_reference', 'reading', 'unknown']).optional(),
 filters: z
   .object({
-    texts: z.array(TextIdSchema).optional(),
-    books: z.array(z.string()).optional(),
-    chapters: z.array(z.number().int().positive()).optional(),
-    languages: z.array(z.enum(['arabic', 'hebrew', 'aramaic', 'greek', 'english'])).optional(),
-    themes: z.array(z.string()).optional(),
+    texts: z.array(TextIdSchema).max(50).optional(),
+    books: z.array(z.string().max(100)).max(50).optional(),
+    chapters: z.array(z.number().int().positive()).max(50).optional(),
+    languages: z.array(z.enum(['arabic', 'hebrew', 'aramaic', 'greek', 'english'])).max(50).optional(),
+    themes: z.array(z.string().max(100)).max(50).optional(),
   })
   .optional(),
-limit: z.number().int().positive().max(100).default(20),
-offset: z.number().int().nonnegative().default(0),
+limit: z.number().int().positive().max(50).default(20),
+offset: z.number().int().nonnegative().max(5000).default(0),
 includeScores: z.boolean().default(true),
 // One extra Jev request per search; turn it off for cheap literal search.
 semantic: z.boolean().default(true),

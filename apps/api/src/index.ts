@@ -4,6 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { loadLocalEnv } from './lib/env';
 
 loadLocalEnv();
@@ -32,8 +33,11 @@ import {
   REDACT_PATHS,
   extractApiKey,
   parseCorsOrigins,
-  rateLimitKey,
 } from './lib/security';
+import { enforceEdgeAccess, rateLimitIp, requestIdentity } from './lib/edge-trust';
+import { JevBusyError } from './services/jev-gate';
+import { resolveRateLimitMax } from './lib/quotas';
+import { enterJevPriority } from './lib/jev-context';
 
 async function main(): Promise<void> {
   const app = Fastify({
@@ -50,10 +54,11 @@ async function main(): Promise<void> {
     // route code runs: the body, the URL and a single path segment.
     bodyLimit: Number(process.env.BODY_LIMIT_BYTES ?? DEFAULT_BODY_LIMIT_BYTES),
     maxParamLength: MAX_PARAM_LENGTH,
-    // The API is reachable directly on Fly as well as through Caddy, so trusting
-    // X-Forwarded-For unconditionally would let a caller spoof its address and
-    // escape the per-IP rate limit. Opt in only behind a proxy you control.
-    trustProxy: process.env.TRUST_PROXY === '1',
+    // Never trust X-Forwarded-For globally: the public Fly hostname is reachable
+    // directly, so a caller could spoof its address and escape per-IP buckets.
+    // Edge-trust is decided per request in lib/edge-trust; the socket address is
+    // the fallback and is only replaced for a trusted internal/edge hop.
+    trustProxy: false,
   });
 
   // Reject an absurd URL before the router parses it. Kept as a hook rather than
@@ -65,6 +70,17 @@ async function main(): Promise<void> {
         error: { code: 'URI_TOO_LONG', message: 'Request URI is too long' },
       });
     }
+  });
+
+  // Origin/trust gate and per-request scheduling priority. This runs before the
+  // rate limiter so anonymous direct-public expensive traffic is refused with a
+  // clear code rather than being counted as an ordinary request, and so a valid
+  // key gets Jev queue priority.
+  app.addHook('onRequest', async (request, reply) => {
+    await enforceEdgeAccess(request, reply);
+    if (reply.sent) return;
+    const identity = await requestIdentity(request);
+    enterJevPriority(identity.kind === 'key' ? 'key' : 'anon');
   });
 
   // Aggregate traffic counters. /mcp is skipped here because the MCP dispatcher
@@ -120,18 +136,27 @@ async function main(): Promise<void> {
   });
 
   await app.register(fastifyRateLimit, {
-    // Bucket per API key when one is presented, per address otherwise.
-    keyGenerator: rateLimitKey,
+    // Bucket per API key when one is presented, per trusted client address
+    // otherwise. Client-supplied headers are ignored unless the request came
+    // through the trusted internal/edge hop (see lib/edge-trust).
+    keyGenerator: (request) => {
+      const rawKey = extractApiKey(request.headers);
+      if (rawKey) {
+        const hash = createHash('sha256').update(rawKey).digest('hex').slice(0, 32);
+        return `key:${hash}`;
+      }
+      return `ip:${rateLimitIp(request)}`;
+    },
     max: async (request) => {
       const rawKey = extractApiKey(request.headers);
       if (rawKey) {
         const lic = await verifyLicenseKey(rawKey);
         if (lic && lic.status === 'active') {
           recordApiKeyUsage(lic.id);
-          return lic.rateLimitPerMin;
+          return resolveRateLimitMax(request);
         }
       }
-      return Number(process.env.RATE_LIMIT_MAX ?? 600);
+      return resolveRateLimitMax(request);
     },
     timeWindow: Number(process.env.RATE_LIMIT_WINDOW ?? 60000),
     // The envelope every other response uses, so a client can branch on it.
@@ -181,14 +206,44 @@ async function main(): Promise<void> {
       });
     }
 
-    const status = typeof error.statusCode === 'number' ? error.statusCode : 500;
+    const output = error as {
+      statusCode?: number;
+      output?: { statusCode?: number; payload?: { error?: { code?: string } } };
+      code?: string;
+      message?: string;
+    };
+    // fastify-rate-limit raises a 429 error whose status is not consistently
+    // exposed on the error object. Detect the limiter by its stable code/message
+    // so it cannot fall through to a 500 and lose Retry-After.
+    const body = error as { success?: boolean; error?: { code?: string; details?: unknown }; message?: string };
+    const isRateLimited =
+      output.code === 'RATE_LIMITED' ||
+      output.code === 'FASTIFY_RATE_LIMIT' ||
+      output.output?.payload?.error?.code === 'RATE_LIMITED' ||
+      body.error?.code === 'RATE_LIMITED' ||
+      /too many requests/i.test(output.message ?? '');
+    const status = isRateLimited
+      ? 429
+      : typeof error.statusCode === 'number'
+        ? error.statusCode
+        : typeof output.output?.statusCode === 'number'
+          ? output.output.statusCode
+          : 500;
+    if (status === 429) {
+      reply.header('Retry-After', String(error instanceof JevBusyError ? error.retryAfterSeconds : 60));
+    }
     if (status >= 500) request.log.error({ err: error }, 'request failed');
 
     return reply.status(status).send({
       success: false,
       error: {
-        code: status >= 500 ? 'INTERNAL_ERROR' : (error.code ?? 'ERROR'),
-        message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Something went wrong' : error.message,
+        code: status === 429 ? 'RATE_LIMITED' : status >= 500 ? 'INTERNAL_ERROR' : (output.code ?? 'ERROR'),
+        message:
+          status === 429
+            ? 'Too many requests. Retry shortly.'
+            : status >= 500 && process.env.NODE_ENV === 'production'
+              ? 'Something went wrong'
+              : output.message ?? 'Request failed',
       },
     });
   });

@@ -1514,6 +1514,8 @@ export const LicenseInfoSchema = z.object({
   requestsUsed: z.number().int().nonnegative(),
   /** MCP tool calls allowed per UTC day; zero means unlimited. */
   dailyQuota: z.number().int().nonnegative(),
+  /** Expensive API route calls allowed per UTC day; zero means unlimited. */
+  apiDailyQuota: z.number().int().nonnegative().optional(),
   /** MCP tool calls allowed per UTC month; zero means unlimited. */
   monthlyQuota: z.number().int().nonnegative().default(0),
   /** Read-only MCP calls allowed per UTC month; zero means unlimited. */

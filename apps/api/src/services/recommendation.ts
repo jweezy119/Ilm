@@ -27,6 +27,8 @@ import { getPassageById, getPassagesByKeys, prisma } from './passage';
 import { NotFoundError } from '../lib/errors';
 import { searchIndex } from '../search/engine';
 import { getPackStoreIfEnabled } from '../lib/pack-store';
+import { LruCache } from '../lib/corpus-cache';
+import { JevBusyError } from './jev-gate';
 
 const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt'];
 
@@ -214,6 +216,10 @@ export async function rankCandidates(
         }),
       ]);
     } catch (error) {
+      // Keep 429/JEV_BUSY: the route must not report a successful derived
+      // answer while the expensive-work gate is saturated. Ordinary model
+      // failures still fall back to local scores.
+      if (error instanceof JevBusyError) throw error;
       console.warn('[recommendations] judge scoring failed; using local scores:', (error as Error).message);
       fresh = null;
     }
@@ -398,7 +404,43 @@ function sharedTermSample(translation: string): string[] {
     .map(([word]) => word);
 }
 
+/**
+ * Short-TTL response cache for recommendations.
+ *
+ * The affinity table already prevents re-judging known pairs, but pack mode has
+ * no affinity rows and a client can retry the same passage while a reader is
+ * loading. Recommendations are a pure function of the source passage, weights,
+ * and filters; they are not personalized, so caching by that key is safe. The
+ * TTL is short because a weight or corpus change should be visible quickly.
+ */
+const recommendationCache = new LruCache<RecommendationResponse>({
+  ttlMs: 60_000,
+  max: 500,
+});
+
+function recommendationCacheKey(request: RecommendationRequest): string {
+  const weights = normalizeWeights(request.weights);
+  return JSON.stringify({
+    passageId: request.passageId,
+    weights,
+    limit: request.limit ?? 10,
+    excludeTexts: [...(request.excludeTexts ?? [])].sort(),
+    excludeSameBook: Boolean(request.excludeSameBook),
+    minScore: request.minScore ?? 0.15,
+  });
+}
+
 export async function generateRecommendations(request: RecommendationRequest): Promise<RecommendationResponse> {
+  const key = recommendationCacheKey(request);
+  const cached = recommendationCache.get(key);
+  if (cached) return cached;
+
+  const result = await generateRecommendationsUncached(request);
+  recommendationCache.set(key, result);
+  return result;
+}
+
+async function generateRecommendationsUncached(request: RecommendationRequest): Promise<RecommendationResponse> {
   const sourcePassage = await getPassageById(request.passageId);
   if (!sourcePassage) throw new NotFoundError(`Passage not found: ${request.passageId}`);
 

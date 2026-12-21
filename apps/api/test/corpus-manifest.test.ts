@@ -13,7 +13,9 @@ import { CORPUS_MANIFEST } from '../../../packages/shared/src/corpus-manifest';
 import { loadLocalEnv } from '../src/lib/env';
 import { readCorpusCounts } from '../scripts/corpus-counts';
 
-const dbEnabled = process.env.CORPUS_MANIFEST_DB !== '0';
+loadLocalEnv();
+const dbEnabled =
+  process.env.CORPUS_MANIFEST_DB !== '0' && Boolean(process.env.DATABASE_URL ?? process.env.DIRECT_URL);
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 function walk(dir: string): string[] {
@@ -29,7 +31,6 @@ function walk(dir: string): string[] {
 
 describe.skipIf(!dbEnabled)('corpus manifest', () => {
   it('matches the live database exactly and is not partial', async () => {
-    loadLocalEnv();
     const counts = await readCorpusCounts();
     // CI applies migrations but does not seed the full corpus; the copy scan below
     // still runs there. A seeded non-empty database must match exactly.

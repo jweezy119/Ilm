@@ -17,7 +17,8 @@ import { Passage, CrossRef, CrossRefType, TextId, THEME_TAXONOMY, type ScoreSour
 // Re-exported so callers can keep importing the type from the module that uses it.
 export type { ScoreSource };
 import { createBoundedMemo } from '../lib/memo';
-import { getJevJudge } from './typesafe-client';
+import { JevBusyError } from './jev-gate';
+import { getJevJudge, JevBudgetExhaustedError, JevProviderError } from './typesafe-client';
 import type { EntryType, JevQuestion } from './typesafe-client';
 
 // ============================================================================
@@ -270,6 +271,14 @@ export async function askJev(state: EntryType, questions: JevQuestion[]): Promis
     if (Object.keys(verdict.answers).length === 0) return null;
     return { answers: verdict.answers, source: verdict.source };
   } catch (error) {
+    // A full semaphore is an admission decision, not a provider failure. Let the
+    // route turn it into 429 with Retry-After instead of silently substituting
+    // derived scoring after the caller already waited for a slot.
+    if (error instanceof JevBusyError) throw error;
+    // Budget exhaustion and provider failures are reader-visible fallbacks,
+    // not admission failures. Return null so the route's local path runs; do
+    // not turn either into 429.
+    if (error instanceof JevBudgetExhaustedError || error instanceof JevProviderError) return null;
     console.error('[judge] every engine failed, falling back to local scoring:', (error as Error).message);
     return null;
   }
@@ -397,6 +406,10 @@ export async function scoreCandidates(
       try {
         result = await askJev(state, questions);
       } catch (error) {
+        // A full semaphore is an admission decision (429), not a chunk-specific
+        // model failure. Falling back to local scores here would turn saturation
+        // into a silently cheaper answer; only ordinary judge failures degrade.
+        if (error instanceof JevBusyError) throw error;
         console.warn('[recommendations] Jev chunk failed; using local scores:', (error as Error).message);
       }
       return scoreChunk(offset, chunk, result);
