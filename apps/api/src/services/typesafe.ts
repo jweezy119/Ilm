@@ -315,6 +315,17 @@ export async function scoreAffinity(
 }
 
 /** Score many candidates against one source, batching every question into one call. */
+/**
+ * Score many candidates against one source, in chunks that share one state.
+ *
+ * A 12-candidate recommendation would send 60 score questions in one request;
+ * that answer payload exceeded the model's output limit
+ * (`max_tokens_exceeded`). Chunk the shortlist so each request stays small.
+ * Questions inside a chunk share one state; chunks run in parallel to keep
+ * latency near one call, and any chunk that fails falls back locally.
+ */
+const JEV_CHUNK_SIZE = Math.max(1, Number(process.env.RECOMMEND_JEV_CHUNK ?? 4));
+
 export async function scoreCandidates(
   source: Passage,
   candidates: Passage[],
@@ -322,53 +333,77 @@ export async function scoreCandidates(
 ): Promise<{ candidate: Passage; scores: AffinityScores; source: ScoreSource; confidence: number }[]> {
   if (candidates.length === 0) return [];
 
-  const questions: JevQuestion[] = [];
-  for (let i = 0; i < candidates.length; i += 1) {
-    for (const dim of AFFINITY_DIMENSIONS) {
-      questions.push({
-        kind: 'score',
-        id: `c${i}.${dim}`,
-        instructions: AFFINITY_QUESTION[dim](source, candidates[i]),
-        criteria: AFFINITY_RUBRIC[dim],
-      });
-    }
-  }
-
-  const state: EntryType = {
-    source: passageView(source),
-    candidates: candidates.map(passageView),
-  };
-
-  const result = await askJev(state, questions);
-
-  // The source is the same for every candidate, so its features are computed once.
   const sourceFeatures = localTextFeatures(source);
 
-  return candidates.map((candidate, i) => {
-    if (result) {
-      const scores = { composite: 0 } as AffinityScores;
-      let confidenceSum = 0;
+  function buildQuestions(offset: number, chunk: Passage[]): JevQuestion[] {
+    const questions: JevQuestion[] = [];
+    chunk.forEach((candidate, i) => {
+      const prefix = `c${offset + i}.`;
       for (const dim of AFFINITY_DIMENSIONS) {
-        const answer = result.answers[`c${i}.${dim}`];
-        scores[dim] = Math.min(1, Math.max(0, answer?.value ?? 0));
-        confidenceSum += answer?.confidence ?? 0;
+        questions.push({
+          kind: 'score',
+          id: `${prefix}${dim}`,
+          instructions: AFFINITY_QUESTION[dim](source, candidate),
+          criteria: AFFINITY_RUBRIC[dim],
+        });
       }
-      scores.composite = composite(scores, weights);
+    });
+    return questions;
+  }
+
+  function scoreChunk(offset: number, chunk: Passage[], result: Awaited<ReturnType<typeof askJev>>) {
+    return chunk.map((candidate, i) => {
+      const globalIndex = offset + i;
+      if (result) {
+        const scores = { composite: 0 } as AffinityScores;
+        let confidenceSum = 0;
+        for (const dim of AFFINITY_DIMENSIONS) {
+          const answer = result.answers[`c${globalIndex}.${dim}`];
+          scores[dim] = Math.min(1, Math.max(0, answer?.value ?? 0));
+          confidenceSum += answer?.confidence ?? 0;
+        }
+        scores.composite = composite(scores, weights);
+        return {
+          candidate,
+          scores,
+          source: result.source,
+          confidence: confidenceSum / AFFINITY_DIMENSIONS.length,
+        };
+      }
+
       return {
         candidate,
-        scores,
-        source: result.source,
-        confidence: confidenceSum / AFFINITY_DIMENSIONS.length,
+        scores: localAffinityScores(source, candidate, weights, sourceFeatures),
+        source: 'derived' as const,
+        confidence: 0,
       };
-    }
+    });
+  }
 
-    return {
-      candidate,
-      scores: localAffinityScores(source, candidate, weights, sourceFeatures),
-      source: 'derived' as const,
-      confidence: 0,
-    };
-  });
+  const chunks: Passage[][] = [];
+  for (let offset = 0; offset < candidates.length; offset += JEV_CHUNK_SIZE) {
+    chunks.push(candidates.slice(offset, offset + JEV_CHUNK_SIZE));
+  }
+
+  const chunkResults = await Promise.all(
+    chunks.map(async (chunk, chunkIndex) => {
+      const offset = chunkIndex * JEV_CHUNK_SIZE;
+      const questions = buildQuestions(offset, chunk);
+      const state: EntryType = {
+        source: passageView(source),
+        candidates: chunk.map(passageView),
+      };
+      let result: Awaited<ReturnType<typeof askJev>> = null;
+      try {
+        result = await askJev(state, questions);
+      } catch (error) {
+        console.warn('[recommendations] Jev chunk failed; using local scores:', (error as Error).message);
+      }
+      return scoreChunk(offset, chunk, result);
+    })
+  );
+
+  return chunkResults.flat();
 }
 
 function composite(scores: Omit<AffinityScores, 'composite'>, weights: Record<AffinityDimension, number>): number {
