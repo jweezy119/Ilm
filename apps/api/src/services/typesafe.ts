@@ -17,6 +17,7 @@ import { Passage, CrossRef, CrossRefType, TextId, THEME_TAXONOMY, type ScoreSour
 // Re-exported so callers can keep importing the type from the module that uses it.
 export type { ScoreSource };
 import { createBoundedMemo } from '../lib/memo';
+import { recordJevProviderError } from './jev-metrics';
 import { JevBusyError } from './jev-gate';
 import { getJevJudge, JevBudgetExhaustedError, JevProviderError } from './typesafe-client';
 import type { EntryType, JevQuestion } from './typesafe-client';
@@ -278,7 +279,11 @@ export async function askJev(state: EntryType, questions: JevQuestion[]): Promis
     // Budget exhaustion and provider failures are reader-visible fallbacks,
     // not admission failures. Return null so the route's local path runs; do
     // not turn either into 429.
-    if (error instanceof JevBudgetExhaustedError || error instanceof JevProviderError) return null;
+    if (error instanceof JevBudgetExhaustedError) return null;
+    if (error instanceof JevProviderError) {
+      recordJevProviderError();
+      return null;
+    }
     console.error('[judge] every engine failed, falling back to local scoring:', (error as Error).message);
     return null;
   }

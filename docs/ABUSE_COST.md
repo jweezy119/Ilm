@@ -177,6 +177,47 @@ The memory ledger logs projected vs. limit when actual usage would exceed the ca
 
 The migration `apps/api/prisma/migrations/26_jev_ledger_api_quotas/migration.sql` creates both tables and adds `licenses.api_daily_quota`; it is applied by `npm run db:deploy -w @ilm/api`. `JEV_DAILY_LIMIT_USD` is the single source of truth, with legacy `JEV_BUDGET_USD` as fallback only. The semaphore and caches are in-process; multi-instance deployment needs a Redis/Postgres semaphore and shared cache.
 
+## Jev metrics and alerts
+
+`GET /metrics` now exports the Jev counters that were previously only in memory:
+
+```
+ilm_jev_calls_total{priority="key|anon", outcome="jev|laya|derived|busy|budget|provider_error"}
+ilm_jev_busy_rejections_total
+ilm_jev_budget_exhausted_total
+ilm_jev_provider_errors_total
+ilm_jev_queue_wait_ms_total
+```
+
+Recommended alert rules (Prometheus syntax; adjust thresholds to traffic):
+
+```yaml
+- alert: IlmJevBusySpike
+  expr: sum(ilm_jev_busy_rejections_total) > 10
+  for: 10m
+  labels: { severity: warning }
+  annotations:
+    summary: "Ilm Jev saturation is rejecting requests"
+
+- alert: IlmJevBudgetHit
+  expr: increase(ilm_jev_budget_exhausted_total[5m]) > 0
+  for: 1m
+  labels: { severity: warning }
+  annotations:
+    summary: "Ilm Jev shared daily budget was exhausted"
+
+- alert: IlmJevProviderErrors
+  expr: increase(ilm_jev_provider_errors_total[5m]) > 0
+  for: 5m
+  labels: { severity: warning }
+  annotations:
+    summary: "Ilm Jev provider failures are falling back to derived"
+```
+
+`ilm_jev_provider_errors_total` increments in `askJev` when a Jev provider throws `JevProviderError`; budget exhaustion is counted when the ledger refuses a reservation. Busy rejections come from the semaphore and are the only path that becomes 429. Counters are per-process; on a multi-instance deployment, `sum()` them or use a shared backend before alerting on absolute thresholds. The `/metrics` endpoint is public for scraping and contains no prompts, keys, IPs, or query text.
+
+`apps/api/test/migration-api-key.integration.test.ts` is the deployment regression test: it applies migrations to a real Postgres, boots a pack-mode API against the migrated schema, verifies `ai_spend_ledger`, `api_quota_daily`, and `licenses.api_daily_quota`, then proves a keyed `/api/texts` request succeeds, an anonymous `/api/search` is 403, and `/metrics` exposes the Jev counters. It is part of `npm run test:integration`.
+
 ## Verification run
 
 Commands from the repository root:
@@ -194,8 +235,9 @@ Observed after the final code changes (all from the repository root):
 ```text
 npm run typecheck   PASS (shared, api, web)
 npm run lint        PASS (api tsc, web eslint)
-npm test            PASS 657 API tests / 410 web tests / 2 skipped API files
-npm run build       PASS (shared, api bundle, Next production build)
+npm test            PASS 666 API tests / 410 web tests
+npm run test:integration PASS 3 integration files / 7 tests (includes migration + keyed API smoke)
+npm run build       PASS (shared, api bundle, Next production build; requires NEXT_INTERNAL_API_URL)
 npm run budget      PASS (all 30 routes within budget)
 ```
 

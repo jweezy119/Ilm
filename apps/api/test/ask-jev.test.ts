@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Passage } from '@ilm/shared';
 import { askJev, scoreCandidates } from '../src/services/typesafe';
-import { setJevJudge, resetJevJudge, type JevJudge, type JevQuestion } from '../src/services/typesafe-client';
+import { setJevJudge, resetJevJudge, type JevJudge } from '../src/services/typesafe-client';
 import { JevBusyError } from '../src/services/jev-gate';
+import { JevProviderError } from '../src/services/typesafe-client';
+import { getJevMetrics } from '../src/services/jev-metrics';
 
 function stubJudge(implementation: () => Promise<never> | never): JevJudge {
   return {
@@ -51,6 +53,24 @@ describe('askJev admission failures', () => {
         },
       ])
     ).rejects.toBeInstanceOf(JevBusyError);
+  });
+
+  it('records provider errors while falling back to derived scoring', async () => {
+    setJevJudge(stubJudge(() => Promise.reject(new JevProviderError('Jev provider request failed', new Error('500')))));
+    const before = getJevMetrics().providerErrors;
+
+    await expect(
+      askJev({ search: 'mercy' }, [
+        {
+          kind: 'noul',
+          id: 'r0',
+          instructions: { question: 'Does this passage address mercy?', search: 'mercy', candidate: {} as never },
+          criteria: { true: 'yes', false: 'no' },
+        },
+      ])
+    ).resolves.toBeNull();
+
+    expect(getJevMetrics().providerErrors).toBe(before + 1);
   });
 
   it('returns null when the judge chain is unavailable', async () => {

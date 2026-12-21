@@ -12,6 +12,7 @@
  *      breakdown, and rate-limit hit counts.
  */
 
+import { appendJevMetrics } from './jev-metrics';
 import type {
   EndpointSnapshot,
   ObservabilitySnapshot,
@@ -523,6 +524,10 @@ export function renderPrometheusMetrics(): string {
     lines.push(`ilm_savant_duration_ms_sum${formatLabels({ scope })} ${Number(s.histogram.sum.toFixed(2))}`);
     lines.push(`ilm_savant_duration_ms_count${formatLabels({ scope })} ${s.histogram.count}`);
   }
+
+  // Jev admission/budget/provider counters must be scraped, not just kept in
+  // memory; alerts depend on these exact series.
+  appendJevMetrics(lines);
 
   return `${lines.join('\n')}\n`;
 }
