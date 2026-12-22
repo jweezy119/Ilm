@@ -23,6 +23,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Ops alert checker state (contains counters only, but is local runtime state)
+.ops-alerts-state.json
+
 # Local env files
 .env*.local
 .env

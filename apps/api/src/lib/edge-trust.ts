@@ -48,13 +48,16 @@ const GATED_ROUTES = new Set([
   '/api/compare',
   '/api/tts',
   '/api/savant/deep-read',
+  // Prometheus text can reveal routes, latency, and budget state. It is
+  // operational data, not a public corpus endpoint; trusted internal hops and
+  // API keys remain allowed.
+  '/metrics',
 ]);
 
 /** Routes that are public reads or the MCP endpoint; they do not need the edge. */
 const PUBLIC_ROUTES = new Set([
   '/health',
   '/ready',
-  '/metrics',
   '/llms.txt',
   '/llms-full.txt',
   '/openapi.json',

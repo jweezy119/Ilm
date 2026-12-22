@@ -1,0 +1,575 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  ChevronRight,
+  Cloud,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import type { OpsSnapshot, SpendTone } from '@/lib/ops';
+import {
+  formatNumber,
+  formatTime,
+  formatUsd,
+  healthManifest,
+  healthStatus,
+  spendLabel,
+  spendTone,
+} from '@/lib/ops';
+
+type View = 'loading' | 'login' | 'ready' | 'error';
+
+const AUTO_REFRESH_MS = 30_000;
+
+function StatusPill({ children, tone }: { children: React.ReactNode; tone: 'good' | 'warn' | 'bad' | 'muted' }) {
+  const className =
+    tone === 'good'
+      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+      : tone === 'warn'
+        ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+        : tone === 'bad'
+          ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+          : 'border-line bg-panel/40 text-fg-muted';
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+function Card({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-line bg-panel/40 p-4 sm:p-5">
+      <header className="mb-3 flex items-start justify-between gap-3">
+        <h2 className="text-sm font-semibold text-fg">{title}</h2>
+        {aside}
+      </header>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function SpendBar({ percent, tone }: { percent: number; tone: SpendTone }) {
+  const width = Math.max(0, Math.min(100, percent));
+  const color =
+    tone === 'red'
+      ? 'rgb(239 68 68)'
+      : tone === 'amber'
+        ? 'rgb(245 158 11)'
+        : tone === 'green'
+          ? 'rgb(16 185 129)'
+          : 'rgb(100 110 120)';
+  return (
+    <div>
+      <div className="mb-1 flex items-end justify-between gap-3 text-xs text-fg-muted">
+        <span>Today’s Jev spend</span>
+        <span className="font-mono tabular-nums text-fg">{Math.round(width)}%</span>
+      </div>
+      <svg
+        viewBox="0 0 100 10"
+        preserveAspectRatio="none"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(width)}
+        aria-label="Today's Jev spend as a percentage of the daily cap"
+        className="h-3 w-full overflow-hidden rounded-full bg-line-soft"
+      >
+        <rect x={0} y={0} width={100} height={10} rx={5} fill="rgb(226 232 240 / 0.5)" />
+        <rect x={0} y={0} width={width} height={10} rx={5} fill={color} />
+      </svg>
+    </div>
+  );
+}
+
+function EventList({ events }: { events: NonNullable<OpsSnapshot['jev']>['events'] }) {
+  if (events.length === 0) {
+    return <p className="text-sm text-fg-muted">No provider, budget, or saturation events recorded in this process yet.</p>;
+  }
+  return (
+    <ul className="divide-y divide-line-soft text-xs">
+      {events.slice(0, 20).map((event, index) => (
+        <li key={`${event.at}-${event.kind}-${index}`} className="flex items-start justify-between gap-3 py-1.5">
+          <span className="flex items-start gap-2">
+            <span
+              className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                event.kind === 'provider_error'
+                  ? 'bg-red-500'
+                  : event.kind === 'budget_exhausted'
+                    ? 'bg-amber-500'
+                    : 'bg-amber-500'
+              }`}
+              aria-hidden
+            />
+            <span>
+              <span className="font-medium text-fg">
+                {event.kind === 'provider_error'
+                  ? 'Provider error'
+                  : event.kind === 'budget_exhausted'
+                    ? 'Budget exhausted'
+                    : 'Semaphore busy'}
+              </span>
+              <span className="text-fg-muted"> — route not captured in this event log</span>
+            </span>
+          </span>
+          <time className="shrink-0 font-mono text-fg-faint" dateTime={event.at}>
+            {formatTime(event.at)}
+          </time>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function OpsClient() {
+  const [view, setView] = useState<View>('loading');
+  const [snapshot, setSnapshot] = useState<OpsSnapshot | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const requestRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/ops/overview', { cache: 'no-store' });
+      if (response.status === 401) {
+        if (requestId === requestRef.current) setView('login');
+        return;
+      }
+      if (!response.ok) {
+        if (requestId === requestRef.current) {
+          setError('Ops data is not available. Check that the admin token and API connection are configured.');
+          setView('error');
+        }
+        return;
+      }
+      const data = (await response.json()) as OpsSnapshot;
+      if (requestId !== requestRef.current) return;
+      setSnapshot(data);
+      setUpdatedAt(new Date());
+      setView('ready');
+    } catch {
+      if (requestId === requestRef.current) {
+        setError('Could not reach the ops data source.');
+        setView('error');
+      }
+    } finally {
+      if (requestId === requestRef.current) setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!autoRefresh || view !== 'ready') return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      void load();
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [autoRefresh, view, load]);
+
+  const login = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: password }),
+      });
+      if (!response.ok) throw new Error('Invalid admin token.');
+      setPassword('');
+      await load();
+    } catch {
+      setError('That token was not accepted.');
+      setView('login');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lock = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } finally {
+      setSnapshot(null);
+      setUpdatedAt(null);
+      setView('login');
+      setError(null);
+    }
+  };
+
+  if (view === 'loading') {
+    return (
+      <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-16 text-sm text-fg-muted">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        Loading operations…
+      </div>
+    );
+  }
+
+  if (view === 'login') {
+    return (
+      <div className="mx-auto w-full max-w-md px-4 py-16">
+        <div className="rounded-2xl border border-line bg-panel/40 p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-fg-muted" aria-hidden />
+            <h1 className="text-lg font-semibold text-fg">Operations</h1>
+          </div>
+          <p className="mb-4 text-sm text-fg-muted">
+            Sign in with the admin token. The browser keeps an HttpOnly session cookie; the token itself is not stored there.
+          </p>
+          <form onSubmit={(event) => void login(event)}>
+            <label className="text-xs font-medium text-fg-muted" htmlFor="ops-token">
+              Admin token
+            </label>
+            <input
+              id="ops-token"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Admin token"
+              autoComplete="current-password"
+              className="mt-2 h-9 w-full rounded-lg border border-line bg-bg px-2.5 text-sm text-fg outline-none focus:border-accent"
+            />
+            <button
+              type="submit"
+              disabled={busy || !password.trim()}
+              className="btn btn-primary mt-3 h-9 w-full"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
+              Unlock
+            </button>
+          </form>
+          {error ? <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'error') {
+    return (
+      <div className="mx-auto w-full max-w-2xl px-4 py-16">
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5">
+          <div className="mb-2 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden />
+            <h1 className="text-lg font-semibold text-fg">Ops data unavailable</h1>
+          </div>
+          <p className="text-sm text-fg-muted">{error}</p>
+          <button type="button" onClick={() => void load()} disabled={busy} className="btn btn-secondary mt-4 h-9">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const ledger = snapshot?.ledger;
+  const jev = snapshot?.jev ?? null;
+  const rssMb = snapshot?.process ? Math.round(snapshot.process.rssBytes / (1024 * 1024)) : null;
+  const budget = snapshot?.budget ?? null;
+  const tone = ledger ? spendTone(ledger.percent, ledger.exhausted) : 'neutral';
+  const status = ledger && jev ? healthStatus({ ledger, jev, budget }) : 'Ops data incomplete';
+  const statusTone = status.startsWith('Healthy') ? 'good' : status.startsWith('Busy') ? 'warn' : 'bad';
+  const manifest = snapshot?.system?.ready ? healthManifest(snapshot.system.ready) : null;
+  const totals = snapshot?.system?.texts ?? null;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-8">
+      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="mb-1 flex items-center gap-2 text-xs uppercase tracking-wider text-fg-muted">
+            <Activity className="h-3.5 w-3.5" aria-hidden />
+            Internal operations
+          </div>
+          <h1 className="text-2xl font-semibold text-fg">Ilm operations</h1>
+          <p className="mt-1 max-w-2xl text-sm text-fg-muted">
+            Plain-language status for the public site, Jev spend, and the API. Data is server-side and refreshed on demand.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-fg-muted">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(event) => setAutoRefresh(event.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--accent)]"
+            />
+            Refresh every 30s
+          </label>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={busy}
+            className="btn btn-secondary inline-flex h-9 items-center gap-2"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+            Refresh
+          </button>
+          <button type="button" onClick={() => void lock()} className="btn btn-secondary inline-flex h-9">
+            <Trash2 className="h-4 w-4" aria-hidden />
+            Lock
+          </button>
+        </div>
+      </header>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+        <StatusPill tone={statusTone}>{status}</StatusPill>
+        {ledger?.exhausted ? <StatusPill tone="bad">Serving derived</StatusPill> : null}
+        {jev?.busyRejections ? <StatusPill tone="warn">{formatNumber(jev.busyRejections)} busy rejections</StatusPill> : null}
+        {jev?.providerErrors ? <StatusPill tone="bad">{formatNumber(jev.providerErrors)} provider errors</StatusPill> : null}
+        <span className="ms-auto">
+          As of {updatedAt ? updatedAt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'} ·{' '}
+          {snapshot?.generatedAt ? `data ${formatTime(snapshot.generatedAt)}` : 'data time unavailable'}
+        </span>
+      </div>
+
+      {snapshot?.systemError || snapshot?.metricsError || snapshot?.budgetError ? (
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+          Some sources are unavailable: {[snapshot?.systemError, snapshot?.metricsError, snapshot?.budgetError].filter(Boolean).join(' · ')}
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          title="Today’s AI spend"
+          aside={<StatusPill tone={tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good'}>{spendLabel(ledger?.percent ?? 0, ledger?.exhausted ?? false)}</StatusPill>}
+        >
+          {ledger?.available ? (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <p className="text-2xl font-semibold text-fg">
+                  {formatUsd(ledger.spentUsd)} <span className="text-sm font-normal text-fg-muted">of {formatUsd(ledger.limitUsd)}</span>
+                </p>
+                <span className="font-mono text-sm text-fg-muted">{Math.round(ledger.percent)}%</span>
+              </div>
+              <SpendBar percent={ledger.percent} tone={tone} />
+              <p className="text-xs text-fg-muted">
+                {ledger.exhausted
+                  ? 'The daily cap is reached. Jev calls are refused and routes serve derived/local results instead.'
+                  : `Cap is ${formatUsd(ledger.limitUsd)} for this UTC day. Overage is logged, not silently allowed.`}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-fg-muted">Ledger unavailable{snapshot?.ledger?.error ? `: ${snapshot.ledger.error}` : '.'}</p>
+          )}
+        </Card>
+
+        <Card
+          title="AI health"
+          aside={<StatusPill tone={statusTone}>{status.startsWith('Healthy') ? 'Good' : 'Attention'}</StatusPill>}
+        >
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <HealthStat label="Provider errors" value={jev ? formatNumber(jev.providerErrors) : '—'} />
+            <HealthStat label="Busy rejections" value={jev ? formatNumber(jev.busyRejections) : '—'} />
+            <HealthStat label="Budget refusals" value={jev ? formatNumber(jev.budgetExhausted) : '—'} />
+            <HealthStat label="Queue wait" value={jev ? `${formatNumber(Math.round(jev.queueWaitMs / 1000))}s` : '—'} />
+          </dl>
+          <p className="text-xs text-fg-muted">
+            Counters are since this API process started, not 1h/24h windows. With more than one machine, each process has its own counters; the totals here are per process.
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
+            <StatusPill tone="muted">Jev calls: {jev ? formatNumber(jev.callsByOutcome.jev + jev.callsByOutcome.laya) : '—'}</StatusPill>
+            <StatusPill tone="muted">Derived: {jev ? formatNumber(jev.callsByOutcome.derived) : '—'}</StatusPill>
+            <StatusPill tone="muted">Provider errors: {jev ? formatNumber(jev.callsByOutcome.provider_error) : '—'}</StatusPill>
+          </div>
+        </Card>
+
+        <Card
+          title="Reader experience"
+          aside={<StatusPill tone="muted">Per process</StatusPill>}
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-xs">
+              <thead className="text-fg-muted">
+                <tr>
+                  <th className="pb-1 text-start font-normal">Route</th>
+                  <th className="pb-1 text-end font-normal">429s</th>
+                  <th className="pb-1 text-end font-normal">Calls</th>
+                  <th className="pb-1 text-end font-normal">Errors</th>
+                  <th className="pb-1 text-end font-normal">p95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(snapshot?.metrics?.endpoints ?? [])
+                  .filter((endpoint) => /search|recommendations|texts|weigh|cross-examine/.test(endpoint.route))
+                  .slice(0, 8)
+                  .map((endpoint) => (
+                    <tr key={endpoint.route} className="border-t border-line-soft">
+                      <td className="py-1 font-mono text-fg-muted">{endpoint.route}</td>
+                      <td className="py-1 text-end font-mono tabular-nums">
+                        {snapshot?.metrics?.rateLimits.byRoute.find((hit) => hit.route === endpoint.route)?.hits ?? 0}
+                      </td>
+                      <td className="py-1 text-end font-mono tabular-nums">{formatNumber(endpoint.calls)}</td>
+                      <td className="py-1 text-end font-mono tabular-nums">{formatNumber(endpoint.errors)}</td>
+                      <td className="py-1 text-end font-mono tabular-nums">{Math.round(endpoint.p95Ms)} ms</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-fg-faint">
+            Keyed vs anonymous is shown for Jev calls below; route-level 429s are aggregated. Derived-vs-Jev is across all Jev-capable routes, not per route.
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
+            <StatusPill tone="muted">Jev key calls: {jev ? formatNumber(jev.callsByPriority.key) : '—'}</StatusPill>
+            <StatusPill tone="muted">Jev anon calls: {jev ? formatNumber(jev.callsByPriority.anon) : '—'}</StatusPill>
+            <StatusPill tone="muted">Derived share: {jev ? `${Math.round((jev.callsByOutcome.derived / Math.max(1, jev.callsByOutcome.jev + jev.callsByOutcome.laya + jev.callsByOutcome.derived)) * 100)}%` : '—'}</StatusPill>
+          </div>
+        </Card>
+
+        <Card
+          title="Quotas & licenses"
+          aside={<StatusPill tone="muted">{snapshot?.quotas?.available && snapshot?.licenses?.available ? 'Available' : 'Partial'}</StatusPill>}
+        >
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <HealthStat label="Tracked keys" value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.trackedKeys) : '—'} />
+            <HealthStat label="Quota used" value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.usedTotal) : '—'} />
+            <HealthStat label="Licenses" value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.total) : '—'} />
+            <HealthStat label="Active licenses" value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.active) : '—'} />
+          </dl>
+          <p className="text-[11px] text-fg-faint">
+            {snapshot?.quotas?.available && snapshot?.licenses?.available
+              ? `Revoked: ${formatNumber(snapshot.licenses.revoked)} · Free: ${formatNumber(snapshot.licenses.free)}. Counts are daily aggregate keys and license statuses; no key material or user identifiers are shown.`
+              : 'Quota or license data is unavailable for this process; the aggregate counters will appear when the API and database are reachable.'}
+          </p>
+        </Card>
+
+        <Card
+          title="Cache & traffic"
+          aside={<StatusPill tone="muted">Optional</StatusPill>}
+        >
+          <div className="flex items-start gap-3 rounded-xl border border-line bg-bg/40 p-3">
+            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
+            <div className="text-xs text-fg-muted">
+              <p className="font-medium text-fg">Cloudflare analytics not connected</p>
+              <p className="mt-1">
+                Configure the optional Cloudflare integration on the web app to enable cache hit rate, requests,
+                unique visitors, origin bytes, top paths, and origin error rate. Until then this card stays deliberately blank rather than inventing numbers.
+              </p>
+              <a
+                href="https://dash.cloudflare.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center gap-1 text-accent hover:underline"
+              >
+                Open Cloudflare dashboard <ExternalLink className="h-3 w-3" aria-hidden />
+              </a>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[11px] text-fg-faint sm:grid-cols-4">
+            <span>Cache hit: —</span>
+            <span>Requests: —</span>
+            <span>Visitors: —</span>
+            <span>Origin MB: —</span>
+            <span>Top paths: —</span>
+            <span>Origin error rate: —</span>
+          </div>
+        </Card>
+
+        <Card
+          title="System health"
+          aside={<StatusPill tone={snapshot?.system ? 'good' : 'warn'}>{snapshot?.system ? 'Connected' : 'Partial'}</StatusPill>}
+        >
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <HealthStat label="API health" value={snapshot?.system?.health ? 'Up' : 'Unavailable'} />
+            <HealthStat label="API ready" value={snapshot?.system?.ready ? 'Ready' : 'Unavailable'} />
+            <HealthStat label="RSS" value={rssMb != null ? `${rssMb} MB` : '—'} />
+            <HealthStat label="CPU" value="—" />
+            <HealthStat label="Memory limit" value="—" />
+            <HealthStat label="Machines" value={machineCount(snapshot)} />
+          </dl>
+          <div className="grid gap-2 text-xs text-fg-muted sm:grid-cols-2">
+            <p>
+              <span className="text-fg-muted">Manifest:</span>{' '}
+              {manifest ? `v${manifest.version ?? 'unknown'} · ${manifest.generatedAt ? formatTime(manifest.generatedAt) : 'unknown'}` : '—'}
+              {manifest?.stale ? <span className="ms-1 text-amber-600">stale</span> : null}
+              {manifest?.partial ? <span className="ms-1 text-amber-600">partial</span> : null}
+            </p>
+            <p>
+              <span className="text-fg-muted">Corpus:</span>{' '}
+              {totals
+                ? `${formatNumber(totals.traditionCount)} texts/traditions · ${formatNumber(totals.passageCount)} passages · ${formatNumber(totals.bookCount)} books · ${formatNumber(totals.themeCount)} themes`
+                : 'Not available'}
+            </p>
+          </div>
+          <p className="text-[11px] text-fg-faint">
+            RSS is process memory from the API’s own metrics. CPU and the exact Fly memory limit appear only when
+            the optional Fly integration is configured; otherwise they are intentionally shown as unavailable rather than guessed.
+          </p>
+        </Card>
+
+        <Card
+          title="Recent events"
+          aside={<StatusPill tone="muted">Last 20</StatusPill>}
+        >
+          <EventList events={jev?.events ?? []} />
+          <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
+            <a href="https://fly.io/apps/ilm-api/logs" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+              Fly logs <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+            <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+              Cloudflare <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+          </div>
+        </Card>
+
+        <Card title="Quick links">
+          <div className="grid gap-2 text-xs sm:grid-cols-2">
+            <QuickLink href="https://fly.io/apps/ilm-api/monitoring" label="Fly dashboard" />
+            <QuickLink href="https://dash.cloudflare.com/" label="Cloudflare analytics" />
+            <QuickLink href="https://github.com/jweezy119/Ilm/actions" label="GitHub Actions" />
+            <QuickLink href="/api/ops/overview" label="Raw ops JSON (requires session)" />
+            <QuickLink href="/metrics" label="Metrics (internal/edge only)" />
+          </div>
+        </Card>
+      </div>
+
+      <footer className="mt-5 text-[11px] text-fg-faint">
+        Built for the Ilm operator. No secrets, raw IPs, query text, or key material are displayed. If more than one API machine is running,
+        per-process counters and caches can differ; the ledger remains shared.
+      </footer>
+    </div>
+  );
+}
+
+function HealthStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-fg-muted">{label}</dt>
+      <dd className="font-mono text-fg">{value}</dd>
+    </div>
+  );
+}
+
+function QuickLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg/40 px-2.5 py-2 hover:border-accent/40">
+      <span>{label}</span>
+      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-faint" aria-hidden />
+    </a>
+  );
+}
+
+function machineCount(snapshot: OpsSnapshot | null): string {
+  const health = snapshot?.system?.health as { data?: { ha?: { expectedApiInstances?: number } } } | null;
+  const count = health?.data?.ha?.expectedApiInstances;
+  return typeof count === 'number' ? `${count} expected` : '—';
+}

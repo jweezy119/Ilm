@@ -16,6 +16,7 @@ import { registerLicenseRoutes } from './licenses';
 import { registerAgentRoutes } from './agents';
 import { registerJourneyRoutes } from './journeys';
 import { registerAdminRoutes } from './admin';
+import { registerOpsRoutes } from './ops';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerSystemRoutes(app);
@@ -26,4 +27,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerAgentRoutes(app);
   await registerJourneyRoutes(app);
   await registerAdminRoutes(app);
+  await registerOpsRoutes(app);
 }

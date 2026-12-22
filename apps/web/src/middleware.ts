@@ -104,6 +104,15 @@ export default function middleware(request: NextRequest) {
    * It is the one path allowed to be framed. Everything else says DENY, which
    * is why this is set here rather than as a blanket header in next.config.js.
    */
+  // /ops is a single English-only page. Keep the public URL /ops and rewrite
+  // internally to the localized route so next-intl does not redirect it.
+  if (request.nextUrl.pathname === '/ops') {
+    const url = request.nextUrl.clone();
+    url.pathname = '/en/ops';
+    url.search = '';
+    return NextResponse.rewrite(url);
+  }
+
   if (request.nextUrl.pathname === '/embed' || request.nextUrl.pathname.startsWith('/embed/')) {
     const response = NextResponse.next();
     response.headers.set('Content-Security-Policy', 'frame-ancestors *');

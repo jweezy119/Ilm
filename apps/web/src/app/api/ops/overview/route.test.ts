@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { GET } from './route';
+import { ADMIN_SESSION_COOKIE, createAdminSession } from '@/lib/admin-session';
+
+const originalInternal = process.env.NEXT_INTERNAL_API_URL;
+const originalSecret = process.env.ADMIN_SESSION_SECRET;
+const originalToken = process.env.ADMIN_TOKEN;
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  if (originalInternal === undefined) delete process.env.NEXT_INTERNAL_API_URL;
+  else process.env.NEXT_INTERNAL_API_URL = originalInternal;
+  if (originalSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
+  else process.env.ADMIN_SESSION_SECRET = originalSecret;
+  if (originalToken === undefined) delete process.env.ADMIN_TOKEN;
+  else process.env.ADMIN_TOKEN = originalToken;
+});
+
+function requestWithSession(): NextRequest {
+  return new NextRequest('http://localhost/api/ops/overview', {
+    headers: { cookie: `${ADMIN_SESSION_COOKIE}=${createAdminSession()}` },
+  });
+}
+
+describe('ops overview proxy', () => {
+  it('rejects an unauthenticated request without calling upstream', async () => {
+    process.env.ADMIN_SESSION_SECRET = 'test-session-secret';
+    process.env.ADMIN_TOKEN = 'test-admin-token';
+    process.env.NEXT_INTERNAL_API_URL = 'http://ilm-api.internal:4000';
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await GET(new NextRequest('http://localhost/api/ops/overview'));
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+  });
+
+  it('returns the allowlisted ops snapshot and system probes without secrets', async () => {
+    process.env.ADMIN_SESSION_SECRET = 'test-session-secret';
+    process.env.ADMIN_TOKEN = 'test-admin-token';
+    process.env.NEXT_INTERNAL_API_URL = 'http://ilm-api.internal:4000';
+
+    const upstream = {
+      success: true,
+      data: {
+        generatedAt: '2026-12-21T18:00:00.000Z',
+        day: '2026-12-21',
+        metrics: {
+          endpoints: [],
+          rateLimits: { totalHits: 0, byRoute: [] },
+          savant: { totalCalls: 0, totalCostUsd: 0, overallCacheHitRatio: 0, fallbacks: {}, byScope: [] },
+          uptimeSeconds: 10,
+        },
+        metricsError: null,
+        jev: {
+          callsByPriority: { key: 1, anon: 2 },
+          callsByOutcome: { jev: 1, laya: 0, derived: 2, busy: 0, budget: 0, provider_error: 1 },
+          busyRejections: 0,
+          queueWaitMs: 100,
+          budgetExhausted: 0,
+          providerErrors: 1,
+          events: [{ at: '2026-12-21T17:59:00.000Z', kind: 'provider_error' }],
+        },
+        jevError: null,
+        budget: { spentUsd: 1, spentCents: 100, limitUsd: 2, exhausted: false, refused: 0 },
+        budgetError: null,
+        ledger: {
+          day: '2026-12-21',
+          spentCents: 100,
+          limitCents: 200,
+          spentUsd: 1,
+          limitUsd: 2,
+          percent: 50,
+          exhausted: false,
+          available: true,
+        },
+        quotas: { day: '2026-12-21', trackedKeys: 3, usedTotal: 10, available: true },
+        licenses: { total: 4, active: 3, revoked: 1, free: 1, available: true },
+        system: {
+          health: { data: { ha: { expectedApiInstances: 2 } } },
+          ready: { data: { manifest: { version: 'abc', generatedAt: '2026-12-21T17:00:00.000Z', stale: false, partial: false } } },
+          texts: { textCount: 114, passageCount: 62154, bookCount: 114, themeCount: 78 },
+        },
+        systemError: null,
+        // Must not survive the allowlist.
+        secret: 'SUPER_SECRET_TOKEN',
+        rawIp: '203.0.113.9',
+        query: 'mercy',
+      },
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/admin/ops')) {
+        return new Response(JSON.stringify(upstream), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/health')) {
+        return Response.json({ success: true, data: { ha: { expectedApiInstances: 2 } } });
+      }
+      if (url.endsWith('/ready')) {
+        return Response.json({
+          success: true,
+          data: { manifest: { version: 'abc', generatedAt: '2026-12-21T17:00:00.000Z', stale: false, partial: false } },
+        });
+      }
+      if (url.endsWith('/api/texts')) {
+        return Response.json({
+          success: true,
+          data: { texts: [{ passageCount: 10, bookCount: 2, themeCount: 3 }, { passageCount: 20, bookCount: 4, themeCount: 5 }] },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await GET(requestWithSession());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.generatedAt).toBe('2026-12-21T18:00:00.000Z');
+    expect(body.ledger).toMatchObject({ spentCents: 100, limitCents: 200, percent: 50 });
+    expect(body.system).toMatchObject({
+      texts: { textCount: 2, passageCount: 30, bookCount: 6, themeCount: 8 },
+    });
+    expect(JSON.stringify(body)).not.toContain('SUPER_SECRET_TOKEN');
+    expect(JSON.stringify(body)).not.toContain('203.0.113.9');
+    expect(JSON.stringify(body)).not.toContain('mercy');
+  });
+});

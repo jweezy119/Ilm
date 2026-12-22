@@ -12,6 +12,8 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           '/api/',
           '/embed/',
+          '/ops',
+          '/en/ops',
           '/en/admin',
           '/ar/admin',
           '/he/admin',

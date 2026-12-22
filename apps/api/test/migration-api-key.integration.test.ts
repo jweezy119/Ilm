@@ -100,8 +100,9 @@ describe.skipIf(!enabled)('migration and keyed API smoke', () => {
           ALLOW_LAYA: '0',
           ALLOW_LOCAL_JUDGE: '0',
           TYPESAFE_API_KEY: '',
-          EDGE_AUTH_SECRET: '',
+          EDGE_AUTH_SECRET: 'test-edge',
           EDGE_SECRET: '',
+          ADMIN_TOKEN: 'test-admin',
           JEV_LEDGER_BACKEND: 'memory',
           JEV_DAILY_LIMIT_USD: '100',
           LOG_LEVEL: 'error',
@@ -144,14 +145,46 @@ describe.skipIf(!enabled)('migration and keyed API smoke', () => {
     expect((body.data?.texts?.length ?? 0)).toBeGreaterThan(0);
   });
 
-  it('exposes Jev admission and fallback counters in /metrics', async () => {
-    const response = await fetch(`${baseUrl}/metrics`, { signal: AbortSignal.timeout(10_000) });
+  it('restricts /metrics to edge or internal requests and exposes Jev counters', async () => {
+    const denied = await fetch(`${baseUrl}/metrics`, { signal: AbortSignal.timeout(10_000) });
+    expect(denied.status).toBe(403);
 
+    const response = await fetch(`${baseUrl}/metrics`, {
+      headers: { 'x-ilm-edge': 'test-edge' },
+      signal: AbortSignal.timeout(10_000),
+    });
     expect(response.status).toBe(200);
     const metrics = await response.text();
     expect(metrics).toContain('ilm_jev_busy_rejections_total');
     expect(metrics).toContain('ilm_jev_budget_exhausted_total');
     expect(metrics).toContain('ilm_jev_provider_errors_total');
+  });
+
+  it('returns an admin-gated ops snapshot with ledger, quotas, and recent events', async () => {
+    const denied = await fetch(`${baseUrl}/api/admin/ops`, { signal: AbortSignal.timeout(10_000) });
+    expect(denied.status).toBe(401);
+
+    const response = await fetch(`${baseUrl}/api/admin/ops`, {
+      headers: { 'x-admin-token': 'test-admin' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      data?: {
+        ledger?: { available?: boolean; spentCents?: number; limitCents?: number };
+        quotas?: { available?: boolean; trackedKeys?: number };
+        licenses?: { available?: boolean; total?: number };
+        jev?: { events?: unknown[] };
+      };
+    };
+    expect(body.data?.ledger?.available).toBe(true);
+    expect(typeof body.data?.ledger?.spentCents).toBe('number');
+    expect(typeof body.data?.ledger?.limitCents).toBe('number');
+    expect(body.data?.quotas?.available).toBe(true);
+    expect(typeof body.data?.quotas?.trackedKeys).toBe('number');
+    expect(body.data?.licenses?.available).toBe(true);
+    expect(typeof body.data?.licenses?.total).toBe('number');
+    expect(Array.isArray(body.data?.jev?.events)).toBe(true);
   });
 
   it('rejects anonymous expensive search without the edge secret', async () => {

@@ -32,16 +32,37 @@ export function recordJevCall(priority: 'key' | 'anon', outcome: 'jev' | 'laya' 
 export function recordJevBusy(): void {
   counters.busyRejections += 1;
   counters.callsByOutcome.busy += 1;
+  recordJevEvent('busy');
 }
 
 export function recordJevBudgetExhausted(): void {
   counters.budgetExhausted += 1;
   counters.callsByOutcome.budget += 1;
+  recordJevEvent('budget_exhausted');
 }
 
 export function recordJevProviderError(): void {
   counters.providerErrors += 1;
   counters.callsByOutcome.provider_error += 1;
+  recordJevEvent('provider_error');
+}
+
+export interface JevEvent {
+  at: string;
+  kind: 'busy' | 'budget_exhausted' | 'provider_error';
+}
+
+const recentEvents: JevEvent[] = [];
+const MAX_RECENT_EVENTS = 50;
+
+function recordJevEvent(kind: JevEvent['kind']): void {
+  recentEvents.unshift({ at: new Date().toISOString(), kind });
+  if (recentEvents.length > MAX_RECENT_EVENTS) recentEvents.length = MAX_RECENT_EVENTS;
+}
+
+/** Most recent Jev admission/budget/provider events, newest first. */
+export function getJevEvents(limit = 20): JevEvent[] {
+  return recentEvents.slice(0, Math.max(0, Math.min(limit, recentEvents.length)));
 }
 
 export function recordJevQueueWait(ms: number): void {
