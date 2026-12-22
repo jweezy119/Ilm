@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { evaluateAlerts, parseMetrics } from './check-ops-alerts.mjs';
+import { evaluateAlerts, parseMetrics, sendAlerts } from './check-ops-alerts.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -100,6 +100,27 @@ test('evaluateAlerts emits a 50% spend alert only once per day', () => {
     now: Date.parse('2026-12-21T18:05:00.000Z'),
   });
   assert.ok(!second.alerts.some((alert) => alert.id === 'jev-spend-50'));
+});
+
+test('dry-run never posts to the webhook', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return new Response('{}', { status: 200 });
+  };
+
+  try {
+    await sendAlerts(
+      [{ id: 'test', severity: 'warning', title: 'Test', message: 'test' }],
+      'https://hooks.example.com/test',
+      true
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+
+  assert.equal(calls, 0);
 });
 
 test('dry-run CLI emits expected alert payloads from fixtures', async () => {

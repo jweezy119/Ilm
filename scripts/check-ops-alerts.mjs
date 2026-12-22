@@ -159,8 +159,12 @@ function updateState({ counters, providerStreak, spendAlerted, now }) {
   };
 }
 
-async function sendAlerts(alerts, webhookUrl) {
+export async function sendAlerts(alerts, webhookUrl, dryRun = false) {
   if (alerts.length === 0) return;
+  if (dryRun) {
+    for (const alert of alerts) console.error(`OPS_ALERT_DRY_RUN ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
+    return;
+  }
   const body = {
     text: alerts.map((alert) => `*${alert.severity.toUpperCase()}* — ${alert.title}\n${alert.message}`).join('\n\n'),
   };
@@ -251,7 +255,7 @@ Environment:
     await writeFile(stateFile, `${JSON.stringify(nextState, null, 2)}\n`);
   }
 
-  await sendAlerts(evaluated.alerts, webhookUrl);
+  await sendAlerts(evaluated.alerts, webhookUrl, dryRun);
 
   if (json) {
     console.log(JSON.stringify({ counters, alerts: evaluated.alerts, state: nextState }, null, 2));
