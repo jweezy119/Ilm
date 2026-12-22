@@ -9,6 +9,8 @@ describe('/ops visibility and privacy', () => {
     const nextConfig = read('apps/web/next.config.js');
     expect(nextConfig).toContain("source: '/ops'");
     expect(nextConfig).toContain("source: '/en/ops'");
+    expect(nextConfig).toContain("source: '/ar/ops'");
+    expect(nextConfig).toContain("source: '/he/ops'");
     expect(nextConfig).toContain("X-Robots-Tag");
     expect(nextConfig).toContain('no-store, max-age=0');
 
