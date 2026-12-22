@@ -2,8 +2,13 @@
 
 This page documents the private `/ops` dashboard, its data sources, the `/metrics`
 access restriction, and the alert checker. It is written for the owner and for the
-next engineer maintaining Ilm. Nothing here is a deployment instruction: the changes
-were prepared on a branch and are not deployed or merged.
+next engineer maintaining Ilm.
+
+The dashboard and `/metrics` gate are live: `https://yadailm.org/ops` serves the
+English dashboard, and the API is deployed at `https://ilm-api.fly.dev`. The alert
+checker is a repository script; it is not scheduled until the owner configures a
+webhook and a cron/scheduled workflow. Unsupported `/ar/ops` and `/he/ops` routes
+return 404 with `no-store` and `noindex` headers.
 
 ## 1. `/ops` access
 
