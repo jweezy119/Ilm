@@ -3,18 +3,19 @@
  * Small scheduled ops checker for Jev ledger alerts and Savant daily-spend
  * thresholds.
  *
- * It reads Prometheus text (or a fixture with --metrics-file) and the admin-gated
- * /api/admin/ops JSON (or --ops-file), computes deltas since the previous run,
- * and sends one Slack-compatible webhook message when a rule fires. No new
- * dependencies. Secrets are environment-only:
+ * It reads only the admin-gated /api/admin/ops JSON (or a fixture with
+ * --ops-file), computes deltas since the previous run, and sends one
+ * Slack-compatible webhook message when a rule fires. No new dependencies.
+ * /api/admin/ops already carries the Jev counters and the SQL-backed Savant
+ * daily roll-up, so the checker does not need /metrics or an edge secret.
+ * Secrets are environment-only:
  *
- *   OPS_METRICS_EDGE_SECRET   X-Ilm-Edge value for /metrics
  *   OPS_ADMIN_TOKEN           x-admin-token value for /api/admin/ops
  *   OPS_ALERT_WEBHOOK_URL     Slack incoming webhook URL
  *
  * Dry run:
  *   node scripts/check-ops-alerts.mjs --dry-run \
- *     --metrics-file /tmp/metrics.txt --ops-file /tmp/ops.json
+ *     --ops-file /tmp/ops.json
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -24,30 +25,25 @@ import path from 'node:path';
 const DEFAULT_STATE = '.ops-alerts-state.json';
 const LEDGER_THRESHOLDS = [50, 80];
 
-export function parseMetrics(text) {
-  const counters = {
-    providerErrors: 0,
-    budgetExhausted: 0,
-    busyRejections: 0,
-    calls: 0,
+/**
+ * Derive the counters evaluateAlerts needs from /api/admin/ops. Jev exposes
+ * providerErrors/budgetExhausted/busyRejections directly; total calls is the
+ * sum of its outcome buckets. Savant spend comes from the SQL daily roll-up in
+ * data.savant.today / data.savant.budget, not from these gauges.
+ */
+export function countersFromOps(ops) {
+  const jev = ops?.data?.jev ?? {};
+  const callsByOutcome = jev.callsByOutcome ?? {};
+  const calls = Object.values(callsByOutcome).reduce(
+    (sum, value) => sum + (Number.isFinite(Number(value)) ? Number(value) : 0),
+    0,
+  );
+  return {
+    providerErrors: Number(jev.providerErrors ?? 0),
+    budgetExhausted: Number(jev.budgetExhausted ?? 0),
+    busyRejections: Number(jev.busyRejections ?? 0),
+    calls,
   };
-
-  for (const rawLine of String(text).split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const match = line.match(/^(ilm_jev_[a-z_]+)(?:\{[^}]*\})?\s+([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)$/);
-    if (!match) continue;
-    const name = match[1];
-    const value = Number(match[2]);
-    if (!Number.isFinite(value)) continue;
-
-    if (name === 'ilm_jev_provider_errors_total') counters.providerErrors += value;
-    else if (name === 'ilm_jev_budget_exhausted_total') counters.budgetExhausted += value;
-    else if (name === 'ilm_jev_busy_rejections_total') counters.busyRejections += value;
-    else if (name === 'ilm_jev_calls_total') counters.calls += value;
-  }
-
-  return counters;
 }
 
 export function emptyState() {
@@ -219,52 +215,43 @@ async function main() {
   const webhookUrl = process.env.OPS_ALERT_WEBHOOK_URL;
 
   if (args.includes('--help') || args.includes('-h')) {
-    console.log(`Usage: node scripts/check-ops-alerts.mjs [--dry-run] [--json] [--metrics-file F] [--ops-file F] [--state-file F]
+    console.log(`Usage: node scripts/check-ops-alerts.mjs [--dry-run] [--json] [--ops-file F] [--state-file F]
 
 Environment:
-  OPS_METRICS_EDGE_SECRET   X-Ilm-Edge header value for /metrics
   OPS_ADMIN_TOKEN           x-admin-token value for /api/admin/ops
+  OPS_BASE_URL              API base URL (default https://ilm-api.fly.dev)
+  OPS_API_BASE_URL          legacy alias for OPS_BASE_URL
   OPS_ALERT_WEBHOOK_URL     Slack incoming webhook URL
   OPS_STATE_FILE            previous-counter state path (default ${DEFAULT_STATE})
 `);
     return 0;
   }
 
-  let metricsText;
+  if (metricsFile) {
+    console.error('--metrics-file is no longer supported; /api/admin/ops includes the Jev counters. Use --ops-file for a fixture.');
+    return 2;
+  }
+
   let ops;
-  if (metricsFile && opsFile) {
-    metricsText = await readFile(metricsFile, 'utf8');
+  if (opsFile) {
     ops = JSON.parse(await readFile(opsFile, 'utf8'));
   } else {
-    const base = (process.env.OPS_API_BASE_URL ?? 'https://ilm-api.fly.dev').replace(/\/$/, '');
-    const headers = {};
-    if (process.env.OPS_METRICS_EDGE_SECRET) headers['x-ilm-edge'] = process.env.OPS_METRICS_EDGE_SECRET;
-    if (process.env.OPS_ADMIN_TOKEN) headers['x-admin-token'] = process.env.OPS_ADMIN_TOKEN;
-    const isInternal = /\.internal(?::|\/|$)/.test(base) || /^https?:\/\/(localhost|127\.0\.0\.1)(?::|\/|$)/.test(base);
-    const missingEdge = !isInternal && !process.env.OPS_METRICS_EDGE_SECRET;
-    const missingAdmin = !process.env.OPS_ADMIN_TOKEN;
-    if (missingEdge || missingAdmin) {
-      console.error(
-        missingEdge
-          ? 'Set OPS_METRICS_EDGE_SECRET for the public /metrics endpoint (or use an internal base URL).'
-          : 'Set OPS_ADMIN_TOKEN for /api/admin/ops (or use --ops-file).',
-      );
+    const base = (process.env.OPS_BASE_URL ?? process.env.OPS_API_BASE_URL ?? 'https://ilm-api.fly.dev').replace(/\/$/, '');
+    if (!process.env.OPS_ADMIN_TOKEN) {
+      console.error('Set OPS_ADMIN_TOKEN for /api/admin/ops (or use --ops-file).');
       return 2;
     }
-    const metricsResponse = await fetch(`${base}/metrics`, {
-      headers,
+    const opsResponse = await fetch(`${base}/api/admin/ops`, {
+      headers: { 'x-admin-token': process.env.OPS_ADMIN_TOKEN },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!metricsResponse.ok) throw new Error(`/metrics returned HTTP ${metricsResponse.status}`);
-    metricsText = await metricsResponse.text();
-    const opsResponse = await fetch(`${base}/api/admin/ops`, { headers, signal: AbortSignal.timeout(10_000) });
     if (!opsResponse.ok) throw new Error(`/api/admin/ops returned HTTP ${opsResponse.status}`);
     ops = await opsResponse.json();
   }
 
-  const counters = parseMetrics(metricsText);
+  const counters = countersFromOps(ops);
   const ledger = ops?.data?.ledger ?? null;
-  const previous = dryRun && !metricsFile ? null : loadState(stateFile);
+  const previous = dryRun && !opsFile ? null : loadState(stateFile);
   const evaluated = evaluateAlerts({
     counters,
     ledger,

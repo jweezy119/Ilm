@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { evaluateAlerts, parseMetrics, sendAlerts } from './check-ops-alerts.mjs';
+import { countersFromOps, evaluateAlerts, sendAlerts } from './check-ops-alerts.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -16,23 +16,21 @@ const counters = {
   calls: 0,
 };
 
-test('parseMetrics handles all four counters and missing/zero values', () => {
-  const parsed = parseMetrics(`
-# HELP ilm_jev_provider_errors_total Errors
-ilm_jev_provider_errors_total 3
-ilm_jev_budget_exhausted_total 1
-ilm_jev_busy_rejections_total 4
-ilm_jev_calls_total{outcome="jev"} 10
-ilm_jev_calls_total{outcome="derived"} 4
-`);
-  assert.deepEqual(parsed, {
-    providerErrors: 3,
-    budgetExhausted: 1,
-    busyRejections: 4,
-    calls: 14,
-  });
-
-  assert.deepEqual(parseMetrics('# nothing here\n'), {
+test('countersFromOps reads Jev counters and sums callsByOutcome', () => {
+  assert.deepEqual(
+    countersFromOps({
+      data: {
+        jev: {
+          providerErrors: 3,
+          budgetExhausted: 1,
+          busyRejections: 4,
+          callsByOutcome: { jev: 10, derived: 4, busy: 1 },
+        },
+      },
+    }),
+    { providerErrors: 3, budgetExhausted: 1, busyRejections: 4, calls: 15 },
+  );
+  assert.deepEqual(countersFromOps({}), {
     providerErrors: 0,
     budgetExhausted: 0,
     busyRejections: 0,
@@ -156,24 +154,19 @@ test('dry-run never posts to the webhook', async () => {
 
 test('dry-run CLI emits expected alert payloads from fixtures', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ilm-ops-alerts-'));
-  const metricsFile = path.join(dir, 'metrics.txt');
   const opsFile = path.join(dir, 'ops.json');
   const stateFile = path.join(dir, 'state.json');
 
   await writeFile(
-    metricsFile,
-    [
-      'ilm_jev_provider_errors_total 1',
-      'ilm_jev_budget_exhausted_total 1',
-      'ilm_jev_busy_rejections_total 1',
-      'ilm_jev_calls_total 100',
-      '',
-    ].join('\n'),
-  );
-  await writeFile(
     opsFile,
     JSON.stringify({
       data: {
+        jev: {
+          providerErrors: 1,
+          budgetExhausted: 1,
+          busyRejections: 1,
+          callsByOutcome: { jev: 100, derived: 4 },
+        },
         ledger: {
           day: '2026-12-21',
           spentUsd: 1.6,
@@ -202,7 +195,6 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
       path.join('scripts', 'check-ops-alerts.mjs'),
       '--dry-run',
       '--json',
-      `--metrics-file=${metricsFile}`,
       `--ops-file=${opsFile}`,
       `--state-file=${stateFile}`,
     ],
@@ -220,15 +212,19 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
 
 test('dry-run CLI emits Savant 85% alerts from fixtures', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ilm-ops-alerts-savant-'));
-  const metricsFile = path.join(dir, 'metrics.txt');
   const opsFile = path.join(dir, 'ops.json');
   const stateFile = path.join(dir, 'state.json');
 
-  await writeFile(metricsFile, 'ilm_jev_calls_total 0\n');
   await writeFile(
     opsFile,
     JSON.stringify({
       data: {
+        jev: {
+          providerErrors: 0,
+          budgetExhausted: 0,
+          busyRejections: 0,
+          callsByOutcome: { jev: 0 },
+        },
         ledger: {
           day: '2026-12-21',
           spentUsd: 0,
@@ -252,7 +248,6 @@ test('dry-run CLI emits Savant 85% alerts from fixtures', async () => {
       path.join('scripts', 'check-ops-alerts.mjs'),
       '--dry-run',
       '--json',
-      `--metrics-file=${metricsFile}`,
       `--ops-file=${opsFile}`,
       `--state-file=${stateFile}`,
     ],

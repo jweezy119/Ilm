@@ -5,14 +5,19 @@ name: Ops alerts
 # below are configured. workflow_dispatch can run a synthetic Savant threshold
 # test without production credentials.
 #
-# Required repository secrets:
-#   OPS_ALERT_WEBHOOK_URL    Slack incoming webhook URL
-#   OPS_ADMIN_TOKEN          API ADMIN_TOKEN
-#   OPS_METRICS_EDGE_SECRET  API EDGE_AUTH_SECRET (sent as X-Ilm-Edge)
+# The checker reads only /api/admin/ops (or an --ops-file fixture). That
+# endpoint already carries the Jev counters and the SQL-backed Savant daily
+# roll-up, so the workflow does not use /metrics and does not need
+# OPS_METRICS_EDGE_SECRET / X-Ilm-Edge.
 #
-# OPS_API_BASE_URL is deliberately the public Fly hostname: GitHub Actions cannot
-# reach the Fly .internal network. Set EDGE_AUTH_SECRET on ilm-api before the
-# first scheduled run; otherwise /metrics fails closed with 403.
+# Required repository secrets:
+#   OPS_ADMIN_TOKEN          API ADMIN_TOKEN
+#   OPS_ALERT_WEBHOOK_URL    Slack incoming webhook URL
+#   OPS_BASE_URL             optional; default https://ilm-api.fly.dev
+#
+# GitHub Actions cannot reach the Fly .internal network, so OPS_BASE_URL is the
+# public Fly hostname. Direct /api/admin/ops with the admin token is expected
+# to return 200; direct /metrics remains closed with 403 and is unused here.
 
 on:
   schedule:
@@ -42,8 +47,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      OPS_API_BASE_URL: https://ilm-api.fly.dev
-      OPS_METRICS_EDGE_SECRET: ${{ secrets.OPS_METRICS_EDGE_SECRET }}
+      OPS_BASE_URL: ${{ secrets.OPS_BASE_URL || 'https://ilm-api.fly.dev' }}
       OPS_ADMIN_TOKEN: ${{ secrets.OPS_ADMIN_TOKEN }}
       OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
       OPS_STATE_FILE: .ops-alerts-state.json
@@ -55,7 +59,7 @@ jobs:
           node-version: 22
 
       - name: Restore alert state
-        if: github.event_name != 'workflow_dispatch' || (inputs.dry_run != true && inputs.synthetic_savant_percent == 0)
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true && inputs.synthetic_savant_percent == 0)
         uses: actions/cache@v4
         with:
           path: .ops-alerts-state.json
@@ -63,10 +67,12 @@ jobs:
           restore-keys: |
             ops-alerts-state-
 
-      - name: Synthetic Savant threshold dry run
+      - name: Synthetic Savant threshold and state dedupe
         if: github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
         env:
           SYNTHETIC_PERCENT: ${{ inputs.synthetic_savant_percent }}
+          # Keep the synthetic run from posting to a real webhook.
+          OPS_ALERT_WEBHOOK_URL: ''
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -82,19 +88,15 @@ jobs:
           const day = new Date().toISOString().slice(0, 10);
 
           await writeFile(
-            '/tmp/ilm-metrics.txt',
-            [
-              'ilm_jev_provider_errors_total 0',
-              'ilm_jev_budget_exhausted_total 0',
-              'ilm_jev_busy_rejections_total 0',
-              'ilm_jev_calls_total 0',
-              '',
-            ].join('\n'),
-          );
-          await writeFile(
             '/tmp/ilm-ops.json',
             JSON.stringify({
               data: {
+                jev: {
+                  providerErrors: 0,
+                  budgetExhausted: 0,
+                  busyRejections: 0,
+                  callsByOutcome: { jev: 0 },
+                },
                 ledger: {
                   day,
                   spentUsd: 0,
@@ -113,31 +115,48 @@ jobs:
           );
           NODE
 
+          # First run writes the per-day state; second run must suppress both
+          # Savant thresholds for the same synthetic fixture.
           node scripts/check-ops-alerts.mjs \
-            --dry-run \
             --json \
-            --metrics-file /tmp/ilm-metrics.txt \
             --ops-file /tmp/ilm-ops.json \
             --state-file /tmp/ilm-state.json \
-            > /tmp/ilm-synthetic.json
+            > /tmp/ilm-synthetic-first.json
 
-          cat /tmp/ilm-synthetic.json
+          node scripts/check-ops-alerts.mjs \
+            --json \
+            --ops-file /tmp/ilm-ops.json \
+            --state-file /tmp/ilm-state.json \
+            > /tmp/ilm-synthetic-second.json
+
           jq -e '(.alerts | map(.id)) as $ids | ($ids | index("savant-spend-50")) != null and ($ids | index("savant-spend-80")) != null' \
-            /tmp/ilm-synthetic.json >/dev/null
+            /tmp/ilm-synthetic-first.json >/dev/null
+          jq -e '(.alerts | length) == 0' /tmp/ilm-synthetic-second.json >/dev/null
+
+          echo 'first run:'; jq '{alerts: [.alerts[].id], counters, savant}' /tmp/ilm-synthetic-first.json
+          echo 'second run:'; jq '{alerts: [.alerts[].id], savant}' /tmp/ilm-synthetic-second.json
 
       - name: Check required secrets
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
         run: |
           set -euo pipefail
           : "${OPS_ADMIN_TOKEN:?Set repository secret OPS_ADMIN_TOKEN}"
-          : "${OPS_METRICS_EDGE_SECRET:?Set repository secret OPS_METRICS_EDGE_SECRET}"
 
       - name: Live checker
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
         run: |
           set -euo pipefail
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            node scripts/check-ops-alerts.mjs --dry-run
+            node scripts/check-ops-alerts.mjs --dry-run --json | tee /tmp/ilm-live.json
           else
-            node scripts/check-ops-alerts.mjs
+            node scripts/check-ops-alerts.mjs --json | tee /tmp/ilm-live.json
           fi
+
+      - name: Save alert state
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true && inputs.synthetic_savant_percent == 0)
+        uses: actions/cache@v4
+        with:
+          path: .ops-alerts-state.json
+          key: ops-alerts-state-${{ github.run_id }}
+          restore-keys: |
+            ops-alerts-state-

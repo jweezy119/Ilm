@@ -6,9 +6,10 @@ next engineer maintaining Ilm.
 
 The dashboard and `/metrics` gate are live: `https://yadailm.org/ops` serves the
 English dashboard, and the API is deployed at `https://ilm-api.fly.dev`. The alert
-checker is a repository script; it is not scheduled until the owner configures a
-webhook and a cron/scheduled workflow. Unsupported `/ar/ops` and `/he/ops` routes
-return 404 with `no-store` and `noindex` headers.
+checker is a repository script wired to a 5-minute GitHub Actions schedule; it is
+gated on repository variable `OPS_ALERTS_ENABLED=true` and reads `/api/admin/ops`
+only. Unsupported `/ar/ops` and `/he/ops` routes return 404 with `no-store` and
+`noindex` headers.
 
 ## 1. `/ops` access
 
@@ -87,7 +88,10 @@ on requests to `/metrics` only (do not broaden the rule to `/api/*` or `/mcp/*`)
 
 The integration test `apps/api/test/migration-api-key.integration.test.ts` covers
 the denial and the trusted internal/edge/API-key success path. Update any monitoring
-that curls `/metrics` directly to use one of the headers above.
+that curls `/metrics` directly to use one of the headers above. The alert checker
+does not call `/metrics`: it reads `/api/admin/ops`, which already carries the Jev
+counters and the SQL-backed Savant daily roll-up. Keep `/metrics` restricted for
+the dashboard and other monitoring.
 
 ### What `/ops` shows from `/metrics`
 
@@ -135,43 +139,69 @@ manifest is count/coverage based.
 
 The checker is wired to `.github/workflows/ops-alerts.yml`, which runs every 5
 minutes (`*/5 * * * *`) when repository variable `OPS_ALERTS_ENABLED=true`. It
-uses only the standard library, fetches `/api/admin/ops` and `/metrics` through
-the authenticated path, computes deltas from a small JSON state file, and sends
-alerts to a Slack webhook or logs them in dry-run. It does not add a
-Prometheus/Grafana dependency. Spend alerts read the SQL daily ledger from
-`/api/admin/ops` for both Jev (`ledger`) and Savant
-(`savant.today.costUsd` / `savant.budget.capUsd`), not per-process gauges.
+uses only the standard library, reads `/api/admin/ops` (or an `--ops-file`
+fixture), computes deltas from a small JSON state file, and sends alerts to a
+Slack webhook or logs them in dry-run. It does not add a Prometheus/Grafana
+dependency. Spend alerts read the SQL daily ledger from `/api/admin/ops` for both
+Jev (`ledger`) and Savant (`savant.today.costUsd` / `savant.budget.capUsd`), not
+per-process gauges.
+
+**It no longer calls `/metrics` and does not need an edge secret.** `/api/admin/ops`
+already carries the counters the checker reads:
+
+- Jev provider errors, budget exhaustion, and busy rejections from
+  `data.jev.providerErrors`, `data.jev.budgetExhausted`, and
+  `data.jev.busyRejections`.
+- Total Jev calls as the sum of `data.jev.callsByOutcome`.
+- The SQL-backed daily ledger from `data.ledger`.
+- Savant spend/cap from `data.savant.today.costUsd` and
+  `data.savant.budget.capUsd`.
+- Savant/Laya series are present in the payload but are not needed by the rules;
+  the rules use the SQL Savant roll-up and the SQL ledger.
+
+The workflow runs on the public Fly hostname (`https://ilm-api.fly.dev`) because
+GitHub Actions cannot reach the Fly `.internal` network. Direct
+`/api/admin/ops` with `OPS_ADMIN_TOKEN` returns 200; `/metrics` on that hostname
+returns 403 without the edge secret and is unused by the checker. Do not point
+the workflow at `yadailm.org`: `/api/*` is proxied server-side by the Next app to
+`http://ilm-api.internal:4000`, and `yadailm.org/metrics` returns 307 to
+`/en/metrics` rather than Prometheus text. If a future checker needs `/metrics`,
+use a Cloudflare-proxied API hostname with a Transform Rule that sets the static
+`X-Ilm-Edge` header; that is not part of the current checker.
 
 Files:
 
-- `scripts/check-ops-alerts.mjs` — checker.
-- `scripts/check-ops-alerts.test.mjs` — parser/evaluator and dry-run CLI tests.
-- `.github/workflows/ops-alerts.yml` — schedule, dispatch inputs, state cache, and
-  synthetic Savant threshold assertion.
+- `scripts/check-ops-alerts.mjs` — checker; derives counters from
+  `/api/admin/ops` and has no `/metrics`/edge-secret path.
+- `scripts/check-ops-alerts.test.mjs` — evaluator, counter derivation, dedupe,
+  and dry-run CLI tests.
+- `.github/workflows/ops-alerts.yml` — schedule, dispatch inputs, state cache,
+  synthetic 85% first-run assertions, and a second-run empty-alert assertion.
 
-Scheduled runs use `OPS_API_BASE_URL=https://ilm-api.fly.dev` because GitHub
-Actions cannot reach the Fly `.internal` network. That public base needs both
-`OPS_METRICS_EDGE_SECRET` (the API `EDGE_AUTH_SECRET`, sent as `X-Ilm-Edge`) and
-`OPS_ADMIN_TOKEN` (the API `ADMIN_TOKEN`). Do not point the workflow at
-`yadailm.org`: `/api/*` is proxied server-side by the Next app to
-`http://ilm-api.internal:4000`, and `/metrics` on yadailm.org redirects to
-`/en/metrics` rather than returning Prometheus text. If you use a separate
-Cloudflare-proxied API hostname, the Cloudflare Transform Rule must set the static
-`X-Ilm-Edge` header for `/api/*` and `/metrics`; the current web path does not
-use that rule.
+Scheduled runs use `OPS_BASE_URL=https://ilm-api.fly.dev` and `OPS_ADMIN_TOKEN`.
+`OPS_BASE_URL` is optional and defaults to that public Fly hostname. Do not set
+`OPS_METRICS_EDGE_SECRET` for the checker; it is only relevant to other monitoring
+that calls `/metrics`. If you use a separate Cloudflare-proxied API hostname, the
+Cloudflare Transform Rule must set the static `X-Ilm-Edge` header for `/metrics`
+only (not `/api/*` or `/mcp/*`); the current web path does not use that rule.
 
-State: `.ops-alerts-state.json` is restored/saved with `actions/cache` keyed by
-`github.run_id` and `restore-keys: ops-alerts-state-`, so 50/80 thresholds dedupe
-per UTC day across ephemeral runs. GitHub cache is best-effort and can evict; if
-you need hard guarantees, move the state file to a Fly volume or SQL.
+State: `.ops-alerts-state.json` is restored and saved with `actions/cache` keyed
+by `github.run_id` and `restore-keys: ops-alerts-state-`, so 50/80 thresholds
+dedupe per UTC day across ephemeral runs. The synthetic dispatch runs the
+checker twice against the same fixture and state: the first run must include
+`savant-spend-50` and `savant-spend-80`, and the second must return an empty
+alert list. GitHub cache is best-effort and can evict; if you need hard
+guarantees, move the state file to a Fly volume or SQL.
 
 Current auth audit (2026-12-23):
 
-- `fly secrets list -a ilm-api` shows `ADMIN_TOKEN` and `SAVANT_QUOTA_SECRET`;
-  there is no `EDGE_AUTH_SECRET` or `EDGE_SECRET`.
+- `fly secrets list -a ilm-api` (names only) shows `ADMIN_TOKEN` and
+  `SAVANT_QUOTA_SECRET`; there is no `EDGE_AUTH_SECRET` or `EDGE_SECRET`.
 - The running API reports both edge secrets unset and `ADMIN_TOKEN` set.
 - Direct `https://ilm-api.fly.dev/metrics` returns **403** with no header and
   **403** with a wrong `x-ilm-edge` header; the API fails closed.
+- Direct `https://ilm-api.fly.dev/api/admin/ops` with the admin token returns
+  **200**; without it returns **401**. This is the path the checker uses.
 - `https://yadailm.org/api/texts` returns **200** through the Next internal
   rewrite; `https://yadailm.org/metrics` returns **307** to `/en/metrics`, not
   Prometheus text.
@@ -179,17 +209,17 @@ Current auth audit (2026-12-23):
   Prometheus text (12 Jev and 17 Savant/Laya series in the last check), and
   `/api/admin/ops` with `ADMIN_TOKEN` returns the SQL-backed ledger/Savant rows.
 
-So the workflow is wired but not runnable against production until
-`EDGE_AUTH_SECRET` is set on `ilm-api` and the same value is stored as
-`OPS_METRICS_EDGE_SECRET`. Until then, use a Fly-internal scheduler (only
-`OPS_ADMIN_TOKEN`) or wait for the edge secret. The workflow's scheduled job is
-skipped until repository variable `OPS_ALERTS_ENABLED=true`.
+So the checker is runnable against production with only `OPS_ADMIN_TOKEN`; it no
+longer waits for `EDGE_AUTH_SECRET`. The workflow's scheduled job is still skipped
+until repository variable `OPS_ALERTS_ENABLED=true`. The API has no edge secret
+and therefore has no public `/metrics` path; internal web→API traffic is trusted
+by hostname, API-key/MCP clients are authorized separately, and setting a future
+`EDGE_AUTH_SECRET` would not affect those internal/API-key routes.
 
 Dry run:
 
 ```bash
-OPS_API_BASE_URL=https://ilm-api.fly.dev \
-OPS_METRICS_EDGE_SECRET='<EDGE_AUTH_SECRET>' \
+OPS_BASE_URL=https://ilm-api.fly.dev \
 OPS_ADMIN_TOKEN='<ADMIN_TOKEN>' \
 node scripts/check-ops-alerts.mjs --dry-run
 ```
@@ -197,24 +227,24 @@ node scripts/check-ops-alerts.mjs --dry-run
 With a webhook (set `OPS_ALERT_WEBHOOK_URL`; never commit it):
 
 ```bash
-OPS_API_BASE_URL=https://ilm-api.fly.dev \
-OPS_METRICS_EDGE_SECRET='<EDGE_AUTH_SECRET>' \
+OPS_BASE_URL=https://ilm-api.fly.dev \
 OPS_ADMIN_TOKEN='<ADMIN_TOKEN>' \
 OPS_ALERT_WEBHOOK_URL='https://hooks.slack.com/services/...' \
 node scripts/check-ops-alerts.mjs
 ```
 
-Synthetic threshold test without production credentials:
+Synthetic threshold and state-dedupe test without production credentials:
 
 ```bash
 gh workflow run ops-alerts.yml \
   -f synthetic_savant_percent=85 \
-  -f dry_run=true
+  -f dry_run=false
 ```
 
-That dispatch builds a fixture at 85% of the $1 Savant cap, runs the checker in
-dry-run mode, asserts `savant-spend-50` and `savant-spend-80`, and prints the
-JSON. It does not call production or write state.
+That dispatch builds a fixture at 85% of the $1 Savant cap, runs the checker
+twice with one state file, asserts `savant-spend-50` and `savant-spend-80` on the
+first run, and asserts an empty alert list on the second. It does not call
+production.
 
 Rules implemented:
 
@@ -227,34 +257,41 @@ Rules implemented:
    (the checker treats a positive delta as a spike; tune `BUDGET_BASELINE`/busy
    threshold if traffic patterns change); title
    “Semaphore saturation; anonymous traffic being 429'd.”
-4. **Daily spend at 50% and 80% of cap** — reads `ledger.percent` from `/api/admin/ops`;
-   emits one alert per threshold per UTC day; titles “Approaching Jev daily cap.”
-   The state file records which thresholds already alerted.
+4. **Daily spend at 50% and 80% of cap** — reads `ledger.percent` from
+   `/api/admin/ops`; emits one alert per threshold per UTC day; titles
+   “Approaching Jev daily cap.” The state file records which thresholds already
+   alerted.
 5. **Savant daily spend at 50% and 80% of cap** — reads `savant.today.costUsd`
    and `savant.budget.capUsd` from `/api/admin/ops` (the SQL daily ledger), and
    emits one alert per threshold per UTC day; titles
    “Approaching Savant daily cap.” Savant thresholds use a separate state key so
    they cannot collide with Jev thresholds.
 
-Credentials: a public base URL requires both `OPS_METRICS_EDGE_SECRET` and
-`OPS_ADMIN_TOKEN`; an internal `.internal`/localhost base URL needs only
-`OPS_ADMIN_TOKEN` because the API trusts its internal hostname. Fixtures
-(`--metrics-file` plus `--ops-file`) need neither.
+Credentials: a public or internal base URL requires only `OPS_ADMIN_TOKEN`
+(`x-admin-token`) for `/api/admin/ops`. An internal `.internal`/localhost base
+URL also trusts the hostname, but the checker does not need the internal
+exemption because it calls the public host with the admin token. Fixtures
+(`--ops-file` alone) need neither. If you later add a `/metrics` checker, it
+would need `OPS_METRICS_EDGE_SECRET` plus `OPS_ADMIN_TOKEN` for the public host.
 
 State file: `.ops-alerts-state.json` (gitignored; default
 `OPS_STATE_FILE`). It contains counters, a provider streak, and per-day spend
 thresholds for Jev and Savant — no secrets. If the state file is lost, thresholds
 can repeat until the next successful run.
 
-Environment variables added or documented:
+Environment variables used or documented:
 
-- `OPS_API_BASE_URL` — API base URL for the checker (default
+- `OPS_BASE_URL` — API base URL for the checker (default
   `https://ilm-api.fly.dev`).
-- `OPS_METRICS_EDGE_SECRET` / `OPS_ADMIN_TOKEN` — credentials for `/metrics` and
-  `/api/admin/ops`; the checker requires one of them unless `--metrics-file` and
-  `--ops-file` fixtures are supplied for dry runs.
+- `OPS_API_BASE_URL` — legacy alias accepted by the checker; new workflows should
+  use `OPS_BASE_URL`.
+- `OPS_ADMIN_TOKEN` — `x-admin-token` value for `/api/admin/ops`. The checker
+  requires it unless `--ops-file` is supplied.
 - `OPS_ALERT_WEBHOOK_URL` — Slack incoming webhook URL.
 - `OPS_STATE_FILE` — state path (default `.ops-alerts-state.json`).
+- `OPS_METRICS_EDGE_SECRET` — not used by the checker. Only use it for separate
+  `/metrics` monitoring; if set, it is the API `EDGE_AUTH_SECRET` sent as
+  `X-Ilm-Edge`.
 - Optional: `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` are
   documented for the optional cache/traffic and machine cards. They are not
   required to run `/ops`; when absent those cards say **not connected**.
@@ -272,25 +309,33 @@ Alert JSON payload (when webhooks are used):
 1. **Cloudflare Access policy** (if using the preferred model): add `/ops/*` and
    `/en/ops/*` to the self-hosted application; allow only the owner email; keep
    the session duration short enough for a shared laptop.
-2. **`/metrics` restriction**: the current `ilm-api` has neither
-   `EDGE_AUTH_SECRET` nor `EDGE_SECRET`, so direct public `/metrics` is 403 by
-   design. If you use the edge-secret path, set the canonical Fly secret
+2. **`/metrics` restriction / edge-secret safety**: the current `ilm-api` has
+   neither `EDGE_AUTH_SECRET` nor `EDGE_SECRET`, so direct public `/metrics` is
+   403 by design. The checker does not need either secret because it reads
+   `/api/admin/ops` with the admin token. Do **not** add a public `/metrics`
+   route. If you later want external `/metrics`, set the canonical Fly secret
    `EDGE_AUTH_SECRET` and configure a Cloudflare Transform Rule on the
    Cloudflare-proxied API hostname to **Set** static header `X-Ilm-Edge` for
-   `/api/*` and `/metrics`; set the legacy `EDGE_SECRET`/`x-ilm-edge-secret` only
-   if a client still needs it. Otherwise use a Fly-internal scheduler with only
-   `OPS_ADMIN_TOKEN`. Verify unauthenticated direct `/metrics` is 403 and the
-   trusted internal/edge path returns Prometheus text. Do not add a public
-   `/metrics` route. Setting `EDGE_AUTH_SECRET` restarts the API, so review that
-   separately from this workflow change.
+   `/metrics` only; do not broaden it to `/api/*` or `/mcp/*`. Setting
+   `EDGE_AUTH_SECRET` restarts the API, so review that separately. It would not
+   break the web rewrite or MCP/API-key clients: `.internal` requests are trusted
+   by hostname, API-key clients bypass edge auth, and `/mcp` remains public;
+   only direct public requests without the header would be affected. Verify
+   unauthenticated direct `/metrics` is 403, `/api/admin/ops` is 200 with the
+   admin token, and `yadailm.org/api/texts` is 200 after any change. Otherwise
+   use a Fly-internal scheduler with only `OPS_ADMIN_TOKEN`.
 3. **Alert channel and schedule**: create a Slack incoming webhook, then set
-   repository secrets `OPS_ALERT_WEBHOOK_URL`, `OPS_ADMIN_TOKEN` (API
-   `ADMIN_TOKEN`), and `OPS_METRICS_EDGE_SECRET` (same value as Fly
-   `EDGE_AUTH_SECRET`). After all three are set, set repository variable
+   repository secrets `OPS_ADMIN_TOKEN` (API `ADMIN_TOKEN`) and
+   `OPS_ALERT_WEBHOOK_URL`; optionally set `OPS_BASE_URL` (default
+   `https://ilm-api.fly.dev`). Do **not** set `OPS_METRICS_EDGE_SECRET` for the
+   checker. After the secrets are set, set repository variable
    `OPS_ALERTS_ENABLED=true` to enable the 5-minute schedule. Run
-   `gh workflow run ops-alerts.yml -f synthetic_savant_percent=85 -f dry_run=true`
-   first; it should exit 0 and show `savant-spend-50` and `savant-spend-80`.
-   Then dispatch a live dry run (`-f dry_run=true`, synthetic 0) against production.
+   `gh workflow run ops-alerts.yml -f synthetic_savant_percent=85` first; it
+   should pass with `savant-spend-50`/`savant-spend-80` on the first run and an
+   empty alert list on the second. Then dispatch a live dry run
+   (`-f dry_run=true`, synthetic 0) against production; it should fetch
+   `/api/admin/ops` successfully (no 403) and return `alerts: []` at the current
+   1.4% Savant spend.
 4. **Optional tokens** (only if you want the Fly/Cloudflare cards populated):
    set `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` on the
    web host. These are optional; the dashboard must degrade to **not connected**.
@@ -315,6 +360,8 @@ npm run test:integration
 
 Expected: `/ops` at 27 KB gzipped route / 158 KB total; `/metrics` unauth 403 and
 internal/edge/API-key 200; `/api/ops/overview` 401 unauth and 200 with an admin
-session; alert checker dry-run emits the expected Jev fixture alerts and the
-Savant 85% fixture emits `savant-spend-50`/`savant-spend-80` once per day;
-`/ops` HTML contains no secret values or raw IPs/query text.
+session; direct `/api/admin/ops` with `OPS_ADMIN_TOKEN` returns 200 without an
+edge secret; alert checker dry-run emits the expected Jev fixture alerts and the
+Savant 85% fixture emits `savant-spend-50`/`savant-spend-80` once per day, with
+the second run in the workflow returning an empty alert list; `/ops` HTML contains
+no secret values or raw IPs/query text.
