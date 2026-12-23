@@ -167,7 +167,7 @@ jobs:
           echo 'issue recover:'; cat /tmp/issue-recover.log
 
       - name: Clean up synthetic issue test
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
         env:
           GH_TOKEN: ${{ github.token }}
           SYNTHETIC_LABEL: ops-alert-synthetic-test-${{ github.run_id }}
