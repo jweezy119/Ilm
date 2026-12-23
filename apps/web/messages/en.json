@@ -3,6 +3,16 @@
     "title": "Yada Ilm — Cross-Tradition Scripture Search",
     "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 62,154 passages across 11 texts in 6 traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
+  "ask": {
+    "metaTitle": "Cross-Examine 11 Texts in 6 Traditions",
+    "metaTitleWithQuery": "Cross-Examine: \"{query}\"",
+    "metaDescription": "Ask one question across the Quran, Torah, Talmud, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching — with per-corpus verdicts and primary-source citations.",
+    "metaDescriptionWithQuery": "Compare how all {texts} texts in {traditions} traditions address \"{query}\" — scored primary-source passages and corpus-level verdicts, with zero generated prose."
+  },
+  "developers": {
+    "metaTitle": "Developer & Research API",
+    "metaDescription": "Query {passages} sacred passages across {texts} texts in {traditions} traditions, cross-corpus silence verdicts, side-by-side alignments, shared figures, and 4-script lexicons via Ilm JSON API. Includes a self-serve free developer key (500 read-only + 3 Savant calls/month) and a paid $29/mo tier (100,000 read-only + 50 Savant calls/month)."
+  },
   "nav": {
     "jump": "Jump",
     "weigh": "Weigh",

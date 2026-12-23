@@ -171,6 +171,11 @@ keeps the provider-error rule's 10-minute sustained window meaningful; 5 minutes
 is a good default. If the checker cannot reach the API, log a failure and alert on
 that separately if you have a generic heartbeat channel.
 
+Current status: the checker is **not scheduled**. There is no host crontab or
+system timer invoking it, and the repository has no workflow that runs it. Treat
+it as a manual/dry-run tool until a scheduler is configured; metrics existing is
+not the same as alerts firing.
+
 Rules implemented:
 
 1. **Jev provider degraded** — provider-error delta > 0 for two consecutive runs

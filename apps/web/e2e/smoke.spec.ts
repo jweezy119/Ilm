@@ -42,6 +42,35 @@ test.describe('Ilm Browser E2E Smoke Suite', () => {
   });
 
   test('/en/figures/compare renders figure selectors cleanly', async ({ page }) => {
+    const stubFigure = (slug: string, name: string) => ({
+      slug,
+      name,
+      basis: { passageKeys: [] },
+      corpora: [
+        {
+          textId: 'quran',
+          name: 'Quran',
+          direction: 'rtl',
+          unit: 'verse',
+          mentions: 1,
+          forms: [],
+          stance: 'attesting',
+          sample: [],
+        },
+      ],
+      absent: [],
+      totalMentions: 1,
+    });
+    await page.route('**/api/figures/moses', (route) =>
+      route.fulfill({ json: { data: stubFigure('moses', 'Moses') } }),
+    );
+    await page.route('**/api/figures/abraham', (route) =>
+      route.fulfill({ json: { data: stubFigure('abraham', 'Abraham') } }),
+    );
+    await page.route('**/api/figures', (route) =>
+      route.fulfill({ json: { data: { figures: [] } } }),
+    );
+
     await page.goto('/en/figures/compare?a=moses&b=abraham');
     await expect(page.getByLabel(/First figure/i)).toBeVisible();
     await expect(page.getByLabel(/Second figure/i)).toBeVisible();

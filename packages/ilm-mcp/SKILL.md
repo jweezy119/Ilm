@@ -1,6 +1,6 @@
 ---
 name: ilm-scripture-research
-description: Conduct zero-hallucination comparative research across 9 sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, Tao Te Ching) using Ilm's MCP server. Use whenever quoting, verifying, comparing, or weighing claims against scripture.
+description: Conduct zero-hallucination comparative research across 11 texts in 6 traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, Tao Te Ching) using Ilm's MCP server. Use whenever quoting, verifying, comparing, or weighing claims against scripture.
 ---
 
 # Ilm Scripture Research Skill
@@ -23,7 +23,7 @@ Use Ilm's hosted MCP server (`https://ilm-api.fly.dev/mcp`, zero login required)
 3. For the strongest matches across traditions, call `ilm_compare_passages` (2–8 `passageKeys`) to surface verbatim shared phrases and pairwise alignments.
 
 ### Deep Search Without Duplicates
-1. Call `ilm_search_passages` with `query`, optional `texts` filter (`quran`, `torah`, `talmud`, `ot`, `nt`, `enoch`, `gita`, `dhammapada`, `tao`), and `limit`.
+1. Call `ilm_search_passages` with `query`, optional `texts` filter (`quran`, `torah`, `talmud`, `ot`, `nt`, `enoch`, `bukhari`, `muslim`, `gita`, `dhammapada`, `tao`), and `limit`.
 2. To dig deeper on the same topic without repeating passages already read, pass previously returned `passageKey` values in `excludeKeys`.
 
 ### Weighing a Claim Against Traditions

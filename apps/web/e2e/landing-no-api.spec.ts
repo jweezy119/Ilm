@@ -38,6 +38,29 @@ for (const [locale, copy] of Object.entries(localeCopy)) {
   });
 }
 
+const localizedMeta = {
+  en: { developers: 'shared figures', ask: 'primary-source citations' },
+  ar: { developers: 'مقطعًا مقدسًا', ask: 'مقاطع موزونة' },
+  he: { developers: 'פסוקים קדושים', ask: 'מקורות ראשוניים' },
+} as const;
+
+for (const locale of ['en', 'ar', 'he'] as const) {
+  for (const path of ['developers', 'ask'] as const) {
+    test(`/${locale}/${path} metadata is localized`, async ({ page }) => {
+      const response = await page.goto(`/${locale}/${path}`);
+      expect(response?.status()).toBe(200);
+
+      const html = await page.content();
+      expect(html).toContain(localizedMeta[locale][path]);
+      if (locale !== 'en') {
+        expect(html).not.toContain(
+          path === 'developers' ? 'Query 62,154 sacred passages' : 'Compare how all'
+        );
+      }
+    });
+  }
+}
+
 test('Hebrew verify metadata uses 6 traditions', async ({ page }) => {
   const response = await page.goto('/he/verify');
   expect(response?.status()).toBe(200);

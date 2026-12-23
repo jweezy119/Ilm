@@ -1,6 +1,6 @@
 # `ilm-mcp` — Zero-Prose Sacred Text Grounding MCP Server
 
-Connect Claude Desktop, Cursor, Windsurf, Cline, or any MCP client to **Ilm (علم)** — 62,154 primary-source passages across **11 sacred traditions** (**Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching**) with **zero generated commentary** and explicit provenance (`jev | laya | local | derived`).
+Connect Claude Desktop, Cursor, Windsurf, Cline, or any MCP client to **Ilm (علم)** — 62,154 primary-source passages across **11 texts in 6 traditions** (**Quran, Torah, Talmud (Mishnah), Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching**) with **zero generated commentary** and explicit provenance (`jev | laya | local | derived`).
 
 ## Option A — Remote Streamable HTTP (Recommended, No Install)
 
