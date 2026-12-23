@@ -65,8 +65,10 @@ describe('Savant allowance', () => {
   });
 
   it('stores subjects as irreversible buckets, never the cookie or IP', () => {
-    expect(deviceSubject('abc')).toBe(deviceSubject('abc'));
-    expect(deviceSubject('abc')).not.toContain('abc');
+    const cookie = 'long-cookie-value-9f3a7c2e5b1d4f6a8c0e2b4d6f8a0c2e';
+    expect(deviceSubject(cookie)).toBe(deviceSubject(cookie));
+    expect(deviceSubject(cookie)).not.toContain(cookie);
+    expect(deviceSubject(cookie)).not.toBe(cookie);
     expect(ipSubject('203.0.113.9')).not.toContain('203.0.113.9');
     expect(ipSubject('203.0.113.9')).not.toBe(ipSubject('203.0.113.10'));
   });
