@@ -215,8 +215,8 @@ same fixture and state: the first run must include `savant-spend-50` and
 is best-effort and can evict; if you need hard guarantees, move the state file to
 a Fly volume or SQL.
 
-Verified after the issue change: synthetic run 51432520414 created issue #32,
-commented on #32 for the new Jev fixture, then recovered and closed #32; the
+Verified after the issue change: synthetic run 51433153038 created issue #33,
+commented on #33 for the new Jev fixture, then recovered and closed #33; the
 run-specific label had no leftovers. Live non-dry run 51432379141 fetched
 production, returned `alerts: []`, logged `ops-alert: none`, and saved state.
 `npm test` passes: 15 ops-alert/helper tests plus the API suite (715 passed) and
