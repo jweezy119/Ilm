@@ -148,13 +148,13 @@ jobs:
 
           # Start from a clean test label, then create, comment, and recover.
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-cleanup.log
+            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-cleanup.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-first.json \
-            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-create.log
+            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-create.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-issue-new.json \
-            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-comment.log
+            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-comment.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-recover.log
+            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-recover.log
 
           grep -q '^ops-alert: created' /tmp/issue-create.log
           grep -q '^ops-alert: commented' /tmp/issue-comment.log
@@ -192,7 +192,7 @@ jobs:
 
       - name: Create/update ops alert issue
         if: github.event_name != 'workflow_dispatch' || (inputs.synthetic_savant_percent == 0 && inputs.dry_run != true)
-        run: node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-live.json --label ops-alert
+        run: node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-live.json --label ops-alert --retry-empty
 
       - name: Save alert state
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true && inputs.synthetic_savant_percent == 0)

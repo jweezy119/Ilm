@@ -92,7 +92,11 @@ async function ensureLabel(repo, token, apiBase, label) {
 }
 
 async function listOpenIssues(repo, token, apiBase, label) {
-  const url = `${apiBase}/repos/${repo}/issues?labels=${encodeURIComponent(label)}&state=open&per_page=100`;
+  const matches = [];
+  // List open issues without the label filter and filter client-side: the
+  // label-filtered list can lag briefly behind a just-created issue, which
+  // would cause a duplicate instead of a comment. The newest issues are first.
+  const url = `${apiBase}/repos/${repo}/issues?state=open&per_page=100`;
   const response = await api(url, token);
   if (!response.ok) throw new Error(`List open issues failed: HTTP ${response.status}`);
   return (response.data ?? []).filter(
@@ -100,6 +104,20 @@ async function listOpenIssues(repo, token, apiBase, label) {
       !issue.pull_request &&
       (issue.labels ?? []).some((item) => (typeof item === 'string' ? item : item.name) === label),
   );
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function listOpenIssuesWithRetry(repo, token, apiBase, label, retries, delayMs) {
+  let last = [];
+  for (let attempt = 0; attempt < retries; attempt += 1) {
+    last = await listOpenIssues(repo, token, apiBase, label);
+    if (last.length > 0) return last;
+    if (attempt < retries - 1) await sleep(delayMs);
+  }
+  return last;
 }
 
 export async function notify({
@@ -111,13 +129,21 @@ export async function notify({
   token,
   apiBase = 'https://api.github.com',
   label = DEFAULT_LABEL,
+  retryEmpty = false,
 }) {
   if (!repo) throw new Error('GITHUB_REPOSITORY is required');
   if (!token) throw new Error('GITHUB_TOKEN is required');
   if (!Array.isArray(alerts)) throw new Error('alerts must be an array');
 
   await ensureLabel(repo, token, apiBase, label);
-  const open = await listOpenIssues(repo, token, apiBase, label);
+  const open = await listOpenIssuesWithRetry(
+    repo,
+    token,
+    apiBase,
+    label,
+    retryEmpty ? (alerts.length > 0 ? 8 : 4) : 1,
+    400,
+  );
   const age = (issue) => (issue.createdAt ? new Date(issue.createdAt).getTime() : Number.POSITIVE_INFINITY);
   const oldest = open.slice().sort((a, b) => age(a) - age(b) || a.number - b.number)[0];
 
@@ -171,6 +197,7 @@ async function main() {
   const token = argValue(args, '--token') ?? process.env.GITHUB_TOKEN;
   const apiBase = argValue(args, '--api-base') ?? process.env.GITHUB_API_URL ?? 'https://api.github.com';
   const generatedAt = argValue(args, '--generated-at') ?? new Date().toISOString();
+  const retryEmpty = args.includes('--retry-empty');
   const runUrl =
     argValue(args, '--run-url') ??
     (process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
@@ -187,6 +214,7 @@ async function main() {
     token,
     apiBase,
     label,
+    retryEmpty,
   });
 
   const suffix = result.issueNumbers?.length

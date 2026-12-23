@@ -173,7 +173,10 @@ use a Cloudflare-proxied API hostname with a Transform Rule that sets the static
 Issue behavior: a new alert opens one issue titled `Ops alert: <alert IDs>` with
 label `ops-alert`; a later alert comments on the oldest open issue instead of
 creating a duplicate; zero alerts comments `Recovered` and closes every open
-`ops-alert` issue. The helper creates the label if missing. The workflow adds
+`ops-alert` issue. The helper creates the label if missing and retries an empty
+issue list briefly (because the GitHub list can lag behind a just-created
+issue) before creating or recovering. The live and synthetic steps pass
+`--retry-empty` for that reason. The workflow adds
 `issues: write` and passes `GITHUB_TOKEN: ${{ github.token }}`. Synthetic
 dispatch exercises create, comment, and recover with label
 `ops-alert-synthetic-test`, then closes any leftovers.
