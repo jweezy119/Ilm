@@ -24,7 +24,7 @@ function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (['node_modules', '.next', 'dist', 'coverage', '.git'].includes(entry.name)) return [];
+      if (['node_modules', '.next', 'dist', 'coverage', '.git', 'test-results', 'playwright-report'].includes(entry.name)) return [];
       return walk(path);
     }
     return /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|prisma)$/.test(entry.name) ? [path] : [];
@@ -89,6 +89,10 @@ describe.skipIf(!dbEnabled)('corpus manifest', () => {
       'eleven traditions',
       '11 traditions',
       '11-tradition',
+      '11 تقاليد',
+      '9 تقاليد',
+      '11 מסורות',
+      '9 מסורות',
     ];
     const stale = walk(repoRoot)
       .filter(
@@ -103,5 +107,28 @@ describe.skipIf(!dbEnabled)('corpus manifest', () => {
       .map((file) => relative(repoRoot, file));
 
     expect(stale).toEqual([]);
+  });
+
+  it('locale metadata states the manifest tradition count', () => {
+    const readDescription = (locale: string, path: string) => {
+      const data = JSON.parse(
+        readFileSync(join(repoRoot, 'web/messages', `${locale}.json`), 'utf8'),
+      ) as Record<string, any>;
+      return path.split('.').reduce<any>((value, key) => value?.[key], data) as string;
+    };
+
+    const descriptions = [
+      readDescription('ar', 'meta.description'),
+      readDescription('he', 'meta.description'),
+      readDescription('he', 'verify.description'),
+    ];
+
+    for (const description of descriptions) {
+      const matches = [...description.matchAll(/(\d+)\s+(?:تقاليد|מסורות)/g)];
+      expect(matches.length, description).toBeGreaterThan(0);
+      for (const match of matches) {
+        expect(match[1], description).toBe(String(CORPUS_MANIFEST.traditionsCount));
+      }
+    }
   });
 });

@@ -22,6 +22,31 @@ test('landing copy distinguishes 11 texts from 6 traditions', async ({ page }) =
   expect(html).not.toContain('11 traditions');
 });
 
+const localeCopy = {
+  ar: { expected: '62,154 آية عبر 6 تقاليد', forbidden: '11 تقاليد' },
+  he: { expected: '62,154 קטעים ב-6 מסורות', forbidden: '11 מסורות' },
+} as const;
+
+for (const [locale, copy] of Object.entries(localeCopy)) {
+  test(`/${locale} landing copy distinguishes texts from traditions`, async ({ page }) => {
+    const response = await page.goto(`/${locale}`);
+    expect(response?.status()).toBe(200);
+
+    const html = await page.content();
+    expect(html).toContain(copy.expected);
+    expect(html).not.toContain(copy.forbidden);
+  });
+}
+
+test('Hebrew verify metadata uses 6 traditions', async ({ page }) => {
+  const response = await page.goto('/he/verify');
+  expect(response?.status()).toBe(200);
+
+  const html = await page.content();
+  expect(html).toContain('ב-6 מסורות');
+  expect(html).not.toContain('ב-11 מסורות');
+});
+
 for (const locale of ['en', 'ar', 'he'] as const) {
   test(`/${locale} carries a 60-second HTML cache window`, async ({ page }) => {
     const response = await page.request.get(`/${locale}`);
