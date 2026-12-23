@@ -9,7 +9,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, requireAdmin } from './shared';
 import { boundedString } from '../lib/security';
-import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, layaHealth } from '../services/typesafe-client';
+import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, getLayaStatus } from '../services/typesafe-client';
 import { getSavantClient } from '../services/savant';
 import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
@@ -66,7 +66,7 @@ app.get('/health', async () => {
     // Every engine in the order it is tried, so a reader can see whether a result
     // was judged by the hosted model, by something running locally, or not at all.
     judges: describeJudgeChain(),
-    laya: layaHealth(),
+    laya: getLayaStatus(),
     // Long-context generation is a separate engine from the judge chain. Its
     // budget and circuit are reported here for the same reason Jev's are:
     // a silent spend stop is worse than a visible one.

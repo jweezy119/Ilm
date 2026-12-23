@@ -29,6 +29,9 @@ primary_region = "iad"
   # Reading Room shelf hides both collections.
   ILM_STORAGE = "pack"
   API_HEAP_MB = "512"
+  # The API's Fly memory ceiling, surfaced by /api/admin/ops so /ops can show
+  # the configured limit instead of a bare dash. Matches [[vm]] memory below.
+  MEMORY_LIMIT_MB = "3072"
   # The local cross-encoder is a multi-GB native arena on first load and it
   # blocked the event loop long enough to take /health and /ready down. The
   # hosted judge plus the derived fallback cover the reader path; keep the

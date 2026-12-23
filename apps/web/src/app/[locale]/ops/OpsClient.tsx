@@ -13,14 +13,18 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import type { OpsSnapshot, SpendTone } from '@/lib/ops';
+import type { OpsEvent, OpsSnapshot, SpendTone } from '@/lib/ops';
 import {
   formatNumber,
   formatTime,
   formatUsd,
+  corpusLabel,
   healthManifest,
   healthStatus,
-  spendLabel,
+  layaStatusLabel,
+  manifestInfo,
+  manifestLabel,
+  memoryLimitLabel,
   spendTone,
 } from '@/lib/ops';
 
@@ -56,7 +60,17 @@ function Card({ title, children, aside }: { title: string; children: React.React
   );
 }
 
-function SpendBar({ percent, tone }: { percent: number; tone: SpendTone }) {
+function SpendBar({
+  percent,
+  tone,
+  label,
+  ariaLabel,
+}: {
+  percent: number;
+  tone: SpendTone;
+  label: string;
+  ariaLabel: string;
+}) {
   const width = Math.max(0, Math.min(100, percent));
   const color =
     tone === 'red'
@@ -69,7 +83,7 @@ function SpendBar({ percent, tone }: { percent: number; tone: SpendTone }) {
   return (
     <div>
       <div className="mb-1 flex items-end justify-between gap-3 text-xs text-fg-muted">
-        <span>Today’s Jev spend</span>
+        <span>{label}</span>
         <span className="font-mono tabular-nums text-fg">{Math.round(width)}%</span>
       </div>
       <svg
@@ -79,7 +93,7 @@ function SpendBar({ percent, tone }: { percent: number; tone: SpendTone }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(width)}
-        aria-label="Today's Jev spend as a percentage of the daily cap"
+        aria-label={ariaLabel}
         className="h-3 w-full overflow-hidden rounded-full bg-line-soft"
       >
         <rect x={0} y={0} width={100} height={10} rx={5} fill="rgb(226 232 240 / 0.5)" />
@@ -89,41 +103,64 @@ function SpendBar({ percent, tone }: { percent: number; tone: SpendTone }) {
   );
 }
 
-function EventList({ events }: { events: NonNullable<OpsSnapshot['jev']>['events'] }) {
+function EventList({ events }: { events: OpsEvent[] }) {
   if (events.length === 0) {
-    return <p className="text-sm text-fg-muted">No provider, budget, or saturation events recorded in this process yet.</p>;
+    return <p className="text-sm text-fg-muted">No provider, budget, or saturation events recorded yet.</p>;
   }
   return (
     <ul className="divide-y divide-line-soft text-xs">
-      {events.slice(0, 20).map((event, index) => (
-        <li key={`${event.at}-${event.kind}-${index}`} className="flex items-start justify-between gap-3 py-1.5">
-          <span className="flex items-start gap-2">
-            <span
-              className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
-                event.kind === 'provider_error'
-                  ? 'bg-red-500'
-                  : event.kind === 'budget_exhausted'
-                    ? 'bg-amber-500'
-                    : 'bg-amber-500'
-              }`}
-              aria-hidden
-            />
-            <span>
-              <span className="font-medium text-fg">
-                {event.kind === 'provider_error'
-                  ? 'Provider error'
-                  : event.kind === 'budget_exhausted'
-                    ? 'Budget exhausted'
-                    : 'Semaphore busy'}
+      {events.slice(0, 20).map((event, index) => {
+        const title =
+          event.provider === 'jev'
+            ? event.kind === 'provider_error'
+              ? 'Provider error'
+              : event.kind === 'budget_exhausted'
+                ? 'Budget exhausted'
+                : 'Semaphore busy'
+            : event.kind === 'success'
+              ? 'Savant deep read'
+              : event.kind === 'derived'
+                ? 'Savant derived fallback'
+                : event.kind === 'budget'
+                  ? event.detail?.includes('quota write failed')
+                    ? 'Savant quota write failure'
+                    : 'Savant budget refusal'
+                  : event.kind === 'rate_limit'
+                    ? 'Savant rate-limit refusal'
+                    : 'Savant error';
+        return (
+          <li
+            key={`${event.provider}-${event.at}-${event.kind}-${index}`}
+            className="flex items-start justify-between gap-3 py-1.5"
+          >
+            <span className="flex items-start gap-2">
+              <span
+                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                  event.kind === 'provider_error' || event.kind === 'error'
+                    ? 'bg-red-500'
+                    : event.kind === 'budget_exhausted' || event.kind === 'budget' || event.kind === 'rate_limit'
+                      ? 'bg-amber-500'
+                      : 'bg-amber-500'
+                }`}
+                aria-hidden
+              />
+              <span>
+                <span className="font-medium text-fg">
+                  {event.provider === 'savant' ? 'Savant: ' : ''}
+                  {title}
+                </span>
+                <span className="text-fg-muted">
+                  {' — '}
+                  {event.detail ?? (event.provider === 'jev' ? 'route not captured in this event log' : 'no detail')}
+                </span>
               </span>
-              <span className="text-fg-muted"> — route not captured in this event log</span>
             </span>
-          </span>
-          <time className="shrink-0 font-mono text-fg-faint" dateTime={event.at}>
-            {formatTime(event.at)}
-          </time>
-        </li>
-      ))}
+            <time className="shrink-0 font-mono text-fg-faint" dateTime={event.at}>
+              {formatTime(event.at)}
+            </time>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -233,7 +270,8 @@ export function OpsClient() {
             <h1 className="text-lg font-semibold text-fg">Operations</h1>
           </div>
           <p className="mb-4 text-sm text-fg-muted">
-            Sign in with the admin token. The browser keeps an HttpOnly session cookie; the token itself is not stored there.
+            Sign in with the admin token. The browser keeps an HttpOnly session cookie; the token itself is not stored
+            there.
           </p>
           <form onSubmit={(event) => void login(event)}>
             <label className="text-xs font-medium text-fg-muted" htmlFor="ops-token">
@@ -248,16 +286,20 @@ export function OpsClient() {
               autoComplete="current-password"
               className="mt-2 h-9 w-full rounded-lg border border-line bg-bg px-2.5 text-sm text-fg outline-none focus:border-accent"
             />
-            <button
-              type="submit"
-              disabled={busy || !password.trim()}
-              className="btn btn-primary mt-3 h-9 w-full"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
+            <button type="submit" disabled={busy || !password.trim()} className="btn btn-primary mt-3 h-9 w-full">
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <ShieldCheck className="h-4 w-4" aria-hidden />
+              )}
               Unlock
             </button>
           </form>
-          {error ? <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          ) : null}
         </div>
       </div>
     );
@@ -273,7 +315,11 @@ export function OpsClient() {
           </div>
           <p className="text-sm text-fg-muted">{error}</p>
           <button type="button" onClick={() => void load()} disabled={busy} className="btn btn-secondary mt-4 h-9">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
+            )}
             Try again
           </button>
         </div>
@@ -281,15 +327,39 @@ export function OpsClient() {
     );
   }
 
-  const ledger = snapshot?.ledger;
-  const jev = snapshot?.jev ?? null;
-  const rssMb = snapshot?.process ? Math.round(snapshot.process.rssBytes / (1024 * 1024)) : null;
-  const budget = snapshot?.budget ?? null;
+  if (!snapshot) return null;
+  const system = snapshot.system;
+  if (!system) return null;
+
+  const ledger = snapshot.ledger;
+  const jev = snapshot.jev ?? null;
+  const savant = snapshot.savant ?? null;
+  const laya = snapshot.laya ?? null;
+  const rssMb = snapshot.process ? Math.round(snapshot.process.rssBytes / (1024 * 1024)) : null;
+  const budget = snapshot.budget ?? null;
   const tone = ledger ? spendTone(ledger.percent, ledger.exhausted) : 'neutral';
-  const status = ledger && jev ? healthStatus({ ledger, jev, budget }) : 'Ops data incomplete';
+  const status = ledger && jev ? healthStatus({ ledger, jev, budget, savant }) : 'Ops data incomplete';
   const statusTone = status.startsWith('Healthy') ? 'good' : status.startsWith('Busy') ? 'warn' : 'bad';
-  const manifest = snapshot?.system?.ready ? healthManifest(snapshot.system.ready) : null;
-  const totals = snapshot?.system?.texts ?? null;
+  const manifest = system.manifest ? manifestInfo(system.manifest) : system.ready ? healthManifest(system.ready) : null;
+  const totals = system.texts ?? null;
+  const savantCap = savant?.budget.capUsd ?? null;
+  const savantPercent =
+    savantCap != null && savantCap > 0
+      ? Math.min(100, Math.round(((savant?.budget.spentUsd ?? 0) / savantCap) * 10000) / 100)
+      : 0;
+  const savantTone = savant?.budget.exhausted ? 'red' : spendTone(savantPercent, false);
+  const savantCacheHit =
+    savant?.today && savant.today.inputTokens > 0
+      ? Math.round((savant.today.cachedInputTokens / savant.today.inputTokens) * 10000) / 10000
+      : 0;
+  const events = snapshot.events.length
+    ? snapshot.events
+    : (jev?.events ?? []).map((event) => ({
+        at: event.at,
+        provider: 'jev' as const,
+        kind: event.kind,
+        detail: null,
+      }));
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-8">
@@ -301,7 +371,8 @@ export function OpsClient() {
           </div>
           <h1 className="text-2xl font-semibold text-fg">Ilm operations</h1>
           <p className="mt-1 max-w-2xl text-sm text-fg-muted">
-            Plain-language status for the public site, Jev spend, and the API. Data is server-side and refreshed on demand.
+            Plain-language status for the public site, Jev spend, and the API. Data is server-side and refreshed on
+            demand.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -320,7 +391,11 @@ export function OpsClient() {
             disabled={busy}
             className="btn btn-secondary inline-flex h-9 items-center gap-2"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <RefreshCw className="h-4 w-4" aria-hidden />
+            )}
             Refresh
           </button>
           <button type="button" onClick={() => void lock()} className="btn btn-secondary inline-flex h-9">
@@ -333,43 +408,115 @@ export function OpsClient() {
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
         <StatusPill tone={statusTone}>{status}</StatusPill>
         {ledger?.exhausted ? <StatusPill tone="bad">Serving derived</StatusPill> : null}
-        {jev?.busyRejections ? <StatusPill tone="warn">{formatNumber(jev.busyRejections)} busy rejections</StatusPill> : null}
-        {jev?.providerErrors ? <StatusPill tone="bad">{formatNumber(jev.providerErrors)} provider errors</StatusPill> : null}
+        {jev?.busyRejections ? (
+          <StatusPill tone="warn">{formatNumber(jev.busyRejections)} busy rejections</StatusPill>
+        ) : null}
+        {jev?.providerErrors ? (
+          <StatusPill tone="bad">{formatNumber(jev.providerErrors)} provider errors</StatusPill>
+        ) : null}
         <span className="ms-auto">
-          As of {updatedAt ? updatedAt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'} ·{' '}
-          {snapshot?.generatedAt ? `data ${formatTime(snapshot.generatedAt)}` : 'data time unavailable'}
+          As of{' '}
+          {updatedAt
+            ? updatedAt.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })
+            : '—'}{' '}
+          · {snapshot?.generatedAt ? `data ${formatTime(snapshot.generatedAt)}` : 'data time unavailable'}
         </span>
       </div>
 
       {snapshot?.systemError || snapshot?.metricsError || snapshot?.budgetError ? (
         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-          Some sources are unavailable: {[snapshot?.systemError, snapshot?.metricsError, snapshot?.budgetError].filter(Boolean).join(' · ')}
+          Some sources are unavailable:{' '}
+          {[snapshot?.systemError, snapshot?.metricsError, snapshot?.budgetError].filter(Boolean).join(' · ')}
         </div>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="Today’s AI spend"
-          aside={<StatusPill tone={tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good'}>{spendLabel(ledger?.percent ?? 0, ledger?.exhausted ?? false)}</StatusPill>}
+          aside={
+            <StatusPill tone={ledger?.exhausted ? 'bad' : savant?.budget.exhausted ? 'warn' : 'good'}>
+              {ledger?.exhausted ? 'Jev cap reached' : savant?.budget.exhausted ? 'Savant cap reached' : 'Within caps'}
+            </StatusPill>
+          }
         >
-          {ledger?.available ? (
-            <>
+          <div className="space-y-3">
+            <div>
               <div className="flex flex-wrap items-end justify-between gap-2">
-                <p className="text-2xl font-semibold text-fg">
-                  {formatUsd(ledger.spentUsd)} <span className="text-sm font-normal text-fg-muted">of {formatUsd(ledger.limitUsd)}</span>
-                </p>
-                <span className="font-mono text-sm text-fg-muted">{Math.round(ledger.percent)}%</span>
+                <div>
+                  <p className="text-xs text-fg-muted">Jev spend</p>
+                  <p className="text-lg font-semibold text-fg">
+                    {formatUsd(ledger?.spentUsd)}{' '}
+                    <span className="text-sm font-normal text-fg-muted">of {formatUsd(ledger?.limitUsd)}</span>
+                  </p>
+                </div>
+                <span className="font-mono text-sm text-fg-muted">
+                  {ledger ? `${Math.round(ledger.percent)}%` : '—'}
+                </span>
               </div>
-              <SpendBar percent={ledger.percent} tone={tone} />
-              <p className="text-xs text-fg-muted">
-                {ledger.exhausted
-                  ? 'The daily cap is reached. Jev calls are refused and routes serve derived/local results instead.'
-                  : `Cap is ${formatUsd(ledger.limitUsd)} for this UTC day. Overage is logged, not silently allowed.`}
+              {ledger?.available ? (
+                <SpendBar
+                  percent={ledger.percent}
+                  tone={tone}
+                  label="Jev vs daily cap"
+                  ariaLabel="Jev spend as a percentage of the daily cap"
+                />
+              ) : (
+                <p className="text-xs text-fg-muted">
+                  Ledger unavailable
+                  {snapshot?.ledger?.error ? `: ${snapshot.ledger.error}` : '.'}
+                </p>
+              )}
+            </div>
+
+            <div className="border-t border-line-soft pt-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <p className="text-xs text-fg-muted">Savant spend</p>
+                  <p className="text-lg font-semibold text-fg">
+                    {formatUsd(savant?.budget.spentUsd)}{' '}
+                    <span className="text-sm font-normal text-fg-muted">
+                      of {savantCap != null ? formatUsd(savantCap) : 'no cap'}
+                    </span>
+                  </p>
+                </div>
+                <span className="font-mono text-sm text-fg-muted">
+                  {savant ? (savantCap != null ? `${Math.round(savantPercent)}%` : 'no cap') : '—'}
+                </span>
+              </div>
+              {savant ? (
+                <SpendBar
+                  percent={savantPercent}
+                  tone={savantTone}
+                  label="Savant vs configured cap"
+                  ariaLabel="Savant spend as a percentage of the configured cap"
+                />
+              ) : (
+                <p className="text-xs text-fg-muted">Savant telemetry unavailable</p>
+              )}
+              <p className="text-[11px] text-fg-faint">
+                {savant?.today
+                  ? 'Shared UTC-day ledger.'
+                  : savant
+                    ? 'Shared ledger unavailable; showing this process since boot.'
+                    : 'Savant is not configured in this process.'}
               </p>
-            </>
-          ) : (
-            <p className="text-sm text-fg-muted">Ledger unavailable{snapshot?.ledger?.error ? `: ${snapshot.ledger.error}` : '.'}</p>
-          )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-xs">
+              <span className="text-fg-muted">Combined spend (caps are separate)</span>
+              <span className="font-mono text-fg">
+                {formatUsd((ledger?.spentUsd ?? 0) + (savant?.budget.spentUsd ?? 0))}
+              </span>
+            </div>
+            <p className="text-[11px] text-fg-faint">
+              Jev cap: {formatUsd(ledger?.limitUsd)} · Savant cap:{' '}
+              {savantCap != null ? formatUsd(savantCap) : 'not configured'}. Overage is logged, not silently allowed.
+            </p>
+          </div>
         </Card>
 
         <Card
@@ -382,20 +529,122 @@ export function OpsClient() {
             <HealthStat label="Budget refusals" value={jev ? formatNumber(jev.budgetExhausted) : '—'} />
             <HealthStat label="Queue wait" value={jev ? `${formatNumber(Math.round(jev.queueWaitMs / 1000))}s` : '—'} />
           </dl>
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <HealthStat label="Savant success" value={savant ? formatNumber(savant.outcomes.success) : '—'} />
+            <HealthStat label="Savant derived" value={savant ? formatNumber(savant.outcomes.derived) : '—'} />
+            <HealthStat
+              label="Savant budget/rate"
+              value={savant ? formatNumber(savant.outcomes.budget + savant.outcomes.rate_limit) : '—'}
+            />
+            <HealthStat label="Savant errors" value={savant ? formatNumber(savant.outcomes.error) : '—'} />
+          </dl>
+          <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
+            <StatusPill tone={laya?.enabled ? 'good' : 'muted'}>
+              Laya: {laya ? (laya.enabled ? 'Enabled' : 'Disabled') : 'Unavailable'}
+            </StatusPill>
+            <StatusPill tone="muted">
+              Laya calls:{' '}
+              {laya
+                ? formatNumber(laya.callsByOutcome.success + laya.callsByOutcome.error + laya.callsByOutcome.cache_hit)
+                : '—'}
+            </StatusPill>
+            <StatusPill tone="muted">Laya cost: {laya ? formatUsd(laya.costUsd) : '—'}</StatusPill>
+          </div>
           <p className="text-xs text-fg-muted">
-            Counters are since this API process started, not 1h/24h windows. With more than one machine, each process has its own counters; the totals here are per process.
+            Counters are since this API process started, not 1h/24h windows. With more than one machine, each process
+            has its own counters; the totals here are per process.
           </p>
           <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
-            <StatusPill tone="muted">Jev calls: {jev ? formatNumber(jev.callsByOutcome.jev + jev.callsByOutcome.laya) : '—'}</StatusPill>
+            <StatusPill tone="muted">
+              Jev calls: {jev ? formatNumber(jev.callsByOutcome.jev + jev.callsByOutcome.laya) : '—'}
+            </StatusPill>
             <StatusPill tone="muted">Derived: {jev ? formatNumber(jev.callsByOutcome.derived) : '—'}</StatusPill>
-            <StatusPill tone="muted">Provider errors: {jev ? formatNumber(jev.callsByOutcome.provider_error) : '—'}</StatusPill>
+            <StatusPill tone="muted">
+              Provider errors: {jev ? formatNumber(jev.callsByOutcome.provider_error) : '—'}
+            </StatusPill>
           </div>
         </Card>
 
         <Card
-          title="Reader experience"
-          aside={<StatusPill tone="muted">Per process</StatusPill>}
+          title="Savant deep reads"
+          aside={
+            <StatusPill tone="muted">
+              {savant?.today ? `${formatNumber(savant.today.calls)} today` : savant ? 'No ledger row' : 'Unavailable'}
+            </StatusPill>
+          }
         >
+          {savant?.today ? (
+            <>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Deep reads" value={formatNumber(savant.today.calls)} />
+                <HealthStat label="Savant" value={formatNumber(savant.today.savantCalls)} />
+                <HealthStat label="Derived" value={formatNumber(savant.today.derivedCalls)} />
+                <HealthStat label="Cached reads" value={formatNumber(savant.today.cachedCalls)} />
+              </dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Passages read" value={formatNumber(savant.today.passagesRead)} />
+                <HealthStat label="Findings" value={formatNumber(savant.today.findingsCount)} />
+                <HealthStat label="Input tokens" value={formatNumber(savant.today.inputTokens)} />
+                <HealthStat label="Cached tokens" value={formatNumber(savant.today.cachedInputTokens)} />
+              </dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Output tokens" value={formatNumber(savant.today.outputTokens)} />
+                <HealthStat label="Prefix cache hit" value={`${Math.round(savantCacheHit * 100)}%`} />
+                <HealthStat label="Est. cost" value={formatUsd(savant.budget.spentUsd)} />
+                <HealthStat
+                  label="Avg latency"
+                  value={`${Math.round(savant.today.latencyMsSum / Math.max(1, savant.today.calls))} ms`}
+                />
+              </dl>
+              <p className="text-[11px] text-fg-faint">
+                Budget/rate-limit/error refusals since process start:{' '}
+                {formatNumber(savant.outcomes.budget + savant.outcomes.rate_limit + savant.outcomes.error)}.{' '}
+                {savant.budget.refused} budget refusals; cap{' '}
+                {savant.budget.capUsd != null ? formatUsd(savant.budget.capUsd) : 'not configured'}.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-fg-muted">
+              {savant ? 'No Savant usage row for today yet.' : 'Savant telemetry unavailable.'}
+            </p>
+          )}
+        </Card>
+
+        <Card
+          title="Laya"
+          aside={
+            <StatusPill tone={laya?.enabled ? 'good' : 'muted'}>
+              {laya?.enabled ? 'Enabled' : laya ? 'Disabled' : 'Unavailable'}
+            </StatusPill>
+          }
+        >
+          {laya ? (
+            <>
+              <p>{layaStatusLabel(laya)}</p>
+              <p className="text-xs text-fg-muted">{laya.reason}</p>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Success" value={formatNumber(laya.callsByOutcome.success)} />
+                <HealthStat label="Errors" value={formatNumber(laya.callsByOutcome.error)} />
+                <HealthStat label="Cache hits" value={formatNumber(laya.callsByOutcome.cache_hit)} />
+                <HealthStat label="Cost" value={formatUsd(laya.costUsd)} />
+              </dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Circuit" value={laya.circuit} />
+                <HealthStat label="In flight" value={formatNumber(laya.inFlight)} />
+                <HealthStat label="Consecutive failures" value={formatNumber(laya.consecutiveFailures)} />
+                <HealthStat label="Mode" value={laya.mode} />
+              </dl>
+              <p className="text-[11px] text-fg-faint">
+                Counts are since this API process started. Local ONNX is $0 unless LAYA_COST_PER_CALL_USD is configured
+                for a billed sidecar.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-fg-muted">Laya status unavailable.</p>
+          )}
+        </Card>
+
+        <Card title="Reader experience" aside={<StatusPill tone="muted">Per process</StatusPill>}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[34rem] text-xs">
               <thead className="text-fg-muted">
@@ -426,24 +675,46 @@ export function OpsClient() {
             </table>
           </div>
           <p className="text-[11px] text-fg-faint">
-            Keyed vs anonymous is shown for Jev calls below; route-level 429s are aggregated. Derived-vs-Jev is across all Jev-capable routes, not per route.
+            Keyed vs anonymous is shown for Jev calls below; route-level 429s are aggregated. Derived-vs-Jev is across
+            all Jev-capable routes, not per route.
           </p>
           <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
             <StatusPill tone="muted">Jev key calls: {jev ? formatNumber(jev.callsByPriority.key) : '—'}</StatusPill>
             <StatusPill tone="muted">Jev anon calls: {jev ? formatNumber(jev.callsByPriority.anon) : '—'}</StatusPill>
-            <StatusPill tone="muted">Derived share: {jev ? `${Math.round((jev.callsByOutcome.derived / Math.max(1, jev.callsByOutcome.jev + jev.callsByOutcome.laya + jev.callsByOutcome.derived)) * 100)}%` : '—'}</StatusPill>
+            <StatusPill tone="muted">
+              Derived share:{' '}
+              {jev
+                ? `${Math.round((jev.callsByOutcome.derived / Math.max(1, jev.callsByOutcome.jev + jev.callsByOutcome.laya + jev.callsByOutcome.derived)) * 100)}%`
+                : '—'}
+            </StatusPill>
           </div>
         </Card>
 
         <Card
           title="Quotas & licenses"
-          aside={<StatusPill tone="muted">{snapshot?.quotas?.available && snapshot?.licenses?.available ? 'Available' : 'Partial'}</StatusPill>}
+          aside={
+            <StatusPill tone="muted">
+              {snapshot?.quotas?.available && snapshot?.licenses?.available ? 'Available' : 'Partial'}
+            </StatusPill>
+          }
         >
           <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-            <HealthStat label="Tracked keys" value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.trackedKeys) : '—'} />
-            <HealthStat label="Quota used" value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.usedTotal) : '—'} />
-            <HealthStat label="Licenses" value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.total) : '—'} />
-            <HealthStat label="Active licenses" value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.active) : '—'} />
+            <HealthStat
+              label="Tracked keys"
+              value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.trackedKeys) : '—'}
+            />
+            <HealthStat
+              label="Quota used"
+              value={snapshot?.quotas?.available ? formatNumber(snapshot.quotas.usedTotal) : '—'}
+            />
+            <HealthStat
+              label="Licenses"
+              value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.total) : '—'}
+            />
+            <HealthStat
+              label="Active licenses"
+              value={snapshot?.licenses?.available ? formatNumber(snapshot.licenses.active) : '—'}
+            />
           </dl>
           <p className="text-[11px] text-fg-faint">
             {snapshot?.quotas?.available && snapshot?.licenses?.available
@@ -452,17 +723,15 @@ export function OpsClient() {
           </p>
         </Card>
 
-        <Card
-          title="Cache & traffic"
-          aside={<StatusPill tone="muted">Optional</StatusPill>}
-        >
+        <Card title="Cache & traffic" aside={<StatusPill tone="muted">Optional</StatusPill>}>
           <div className="flex items-start gap-3 rounded-xl border border-line bg-bg/40 p-3">
             <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
             <div className="text-xs text-fg-muted">
               <p className="font-medium text-fg">Cloudflare analytics not connected</p>
               <p className="mt-1">
-                Configure the optional Cloudflare integration on the web app to enable cache hit rate, requests,
-                unique visitors, origin bytes, top paths, and origin error rate. Until then this card stays deliberately blank rather than inventing numbers.
+                Configure the optional Cloudflare integration on the web app to enable cache hit rate, requests, unique
+                visitors, origin bytes, top paths, and origin error rate. Until then this card stays deliberately blank
+                rather than inventing numbers.
               </p>
               <a
                 href="https://dash.cloudflare.com/"
@@ -486,46 +755,53 @@ export function OpsClient() {
 
         <Card
           title="System health"
-          aside={<StatusPill tone={snapshot?.system ? 'good' : 'warn'}>{snapshot?.system ? 'Connected' : 'Partial'}</StatusPill>}
+          aside={
+            <StatusPill tone={snapshot?.system ? 'good' : 'warn'}>
+              {snapshot?.system ? 'Connected' : 'Partial'}
+            </StatusPill>
+          }
         >
           <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <HealthStat label="API health" value={snapshot?.system?.health ? 'Up' : 'Unavailable'} />
             <HealthStat label="API ready" value={snapshot?.system?.ready ? 'Ready' : 'Unavailable'} />
             <HealthStat label="RSS" value={rssMb != null ? `${rssMb} MB` : '—'} />
             <HealthStat label="CPU" value="—" />
-            <HealthStat label="Memory limit" value="—" />
+            <HealthStat label="Memory limit" value={memoryLimitLabel(snapshot?.process?.memoryLimitMb)} />
             <HealthStat label="Machines" value={machineCount(snapshot)} />
           </dl>
           <div className="grid gap-2 text-xs text-fg-muted sm:grid-cols-2">
             <p>
-              <span className="text-fg-muted">Manifest:</span>{' '}
-              {manifest ? `v${manifest.version ?? 'unknown'} · ${manifest.generatedAt ? formatTime(manifest.generatedAt) : 'unknown'}` : '—'}
+              <span className="text-fg-muted">Manifest:</span> {manifestLabel(manifest)}
               {manifest?.stale ? <span className="ms-1 text-amber-600">stale</span> : null}
               {manifest?.partial ? <span className="ms-1 text-amber-600">partial</span> : null}
             </p>
             <p>
-              <span className="text-fg-muted">Corpus:</span>{' '}
-              {totals
-                ? `${formatNumber(totals.traditionCount)} texts/traditions · ${formatNumber(totals.passageCount)} passages · ${formatNumber(totals.bookCount)} books · ${formatNumber(totals.themeCount)} themes`
-                : 'Not available'}
+              <span className="text-fg-muted">Corpus:</span> {corpusLabel(totals)}
             </p>
           </div>
           <p className="text-[11px] text-fg-faint">
             RSS is process memory from the API’s own metrics. CPU and the exact Fly memory limit appear only when
-            the optional Fly integration is configured; otherwise they are intentionally shown as unavailable rather than guessed.
+            configured; otherwise the memory row reads “optional (Fly)” rather than guessing.
           </p>
         </Card>
 
-        <Card
-          title="Recent events"
-          aside={<StatusPill tone="muted">Last 20</StatusPill>}
-        >
-          <EventList events={jev?.events ?? []} />
+        <Card title="Recent events" aside={<StatusPill tone="muted">Last 20</StatusPill>}>
+          <EventList events={events} />
           <div className="flex flex-wrap gap-2 text-[11px] text-fg-faint">
-            <a href="https://fly.io/apps/ilm-api/logs" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <a
+              href="https://fly.io/apps/ilm-api/logs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+            >
               Fly logs <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
-            <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <a
+              href="https://dash.cloudflare.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+            >
               Cloudflare <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
           </div>
@@ -543,8 +819,8 @@ export function OpsClient() {
       </div>
 
       <footer className="mt-5 text-[11px] text-fg-faint">
-        Built for the Ilm operator. No secrets, raw IPs, query text, or key material are displayed. If more than one API machine is running,
-        per-process counters and caches can differ; the ledger remains shared.
+        Built for the Ilm operator. No secrets, raw IPs, query text, or key material are displayed. If more than one API
+        machine is running, per-process counters and caches can differ; the ledger remains shared.
       </footer>
     </div>
   );
@@ -561,7 +837,10 @@ function HealthStat({ label, value }: { label: string; value: string }) {
 
 function QuickLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg/40 px-2.5 py-2 hover:border-accent/40">
+    <a
+      href={href}
+      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg/40 px-2.5 py-2 hover:border-accent/40"
+    >
       <span>{label}</span>
       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-faint" aria-hidden />
     </a>
@@ -569,7 +848,9 @@ function QuickLink({ href, label }: { href: string; label: string }) {
 }
 
 function machineCount(snapshot: OpsSnapshot | null): string {
-  const health = snapshot?.system?.health as { data?: { ha?: { expectedApiInstances?: number } } } | null;
+  const health = snapshot?.system?.health as {
+    data?: { ha?: { expectedApiInstances?: number } };
+  } | null;
   const count = health?.data?.ha?.expectedApiInstances;
   return typeof count === 'number' ? `${count} expected` : '—';
 }

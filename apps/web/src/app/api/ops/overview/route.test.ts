@@ -114,7 +114,11 @@ describe('ops overview proxy', () => {
       if (url.endsWith('/api/texts')) {
         return Response.json({
           success: true,
-          data: { texts: [{ passageCount: 10, bookCount: 2, themeCount: 3 }, { passageCount: 20, bookCount: 4, themeCount: 5 }] },
+          data: {
+            texts: [{ passageCount: 10, bookCount: 2, themeCount: 3 }, { passageCount: 20, bookCount: 4, themeCount: 5 }],
+            traditionsCount: 2,
+            manifest: { version: 'texts-v7', generatedAt: '2026-12-21T17:00:00.000Z', stale: false, partial: false },
+          },
         });
       }
       return new Response('not found', { status: 404 });
@@ -130,7 +134,8 @@ describe('ops overview proxy', () => {
     expect(body.generatedAt).toBe('2026-12-21T18:00:00.000Z');
     expect(body.ledger).toMatchObject({ spentCents: 100, limitCents: 200, percent: 50 });
     expect(body.system).toMatchObject({
-      texts: { textCount: 2, passageCount: 30, bookCount: 6, themeCount: 8 },
+      texts: { textCount: 2, traditionCount: 2, passageCount: 30, bookCount: 6, themeCount: 8 },
+      manifest: { version: 'texts-v7', generatedAt: '2026-12-21T17:00:00.000Z', stale: false, partial: false },
     });
     expect(JSON.stringify(body)).not.toContain('SUPER_SECRET_TOKEN');
     expect(JSON.stringify(body)).not.toContain('203.0.113.9');

@@ -44,6 +44,7 @@ export interface OpsLicenses {
 export interface OpsSystem {
   health: unknown | null;
   ready: unknown | null;
+  manifest: unknown | null;
   texts: {
     textCount: number;
     traditionCount: number;
@@ -60,6 +61,63 @@ export interface OpsProcess {
   heapTotalBytes: number;
   externalBytes: number;
   uptimeSeconds: number;
+  memoryLimitMb?: number | null;
+}
+
+export interface OpsSavantToday {
+  day: string;
+  calls: number;
+  savantCalls: number;
+  derivedCalls: number;
+  cachedCalls: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  passagesRead: number;
+  findingsCount: number;
+  costUsd: number;
+  latencyMsSum: number;
+}
+
+export interface OpsSavant {
+  configured: boolean;
+  budget: {
+    capUsd: number | null;
+    spentUsd: number;
+    processSpentUsd: number;
+    processLimitUsd: number | null;
+    exhausted: boolean;
+    refused: number;
+  };
+  today: OpsSavantToday | null;
+  outcomes: Record<'success' | 'derived' | 'budget' | 'rate_limit' | 'error', number>;
+  events: Array<{ at: string; scope: string; outcome: 'success' | 'derived' | 'budget' | 'rate_limit' | 'error'; detail: string | null }>;
+  byScope: unknown[];
+  available: boolean;
+  error?: string | null;
+}
+
+export interface OpsLaya {
+  enabled: boolean;
+  allowed: boolean;
+  configured: boolean;
+  mode: 'sidecar' | 'in-process' | 'disabled';
+  circuit: 'closed' | 'open';
+  consecutiveFailures: number;
+  inFlight: number;
+  cache: { size: number; hits: number; misses: number; hitRate: number };
+  reason: string;
+  callsByOutcome: Record<'success' | 'error' | 'cache_hit', number>;
+  costUsd: number;
+  available: boolean;
+  error?: string | null;
+}
+
+export interface OpsEvent {
+  at: string;
+  provider: 'jev' | 'savant';
+  kind: string;
+  detail: string | null;
 }
 
 export interface OpsSnapshot {
@@ -70,6 +128,11 @@ export interface OpsSnapshot {
   metricsError: string | null;
   jev: OpsJevSummary | null;
   jevError: string | null;
+  savant: OpsSavant | null;
+  savantError: string | null;
+  laya: OpsLaya | null;
+  layaError: string | null;
+  events: OpsEvent[];
   budget: {
     spentUsd: number;
     spentCents: number;
@@ -107,8 +170,10 @@ export function healthStatus(input: {
   ledger: OpsLedger;
   jev: OpsJevSummary | null;
   budget: NonNullable<OpsSnapshot['budget']> | null;
+  savant?: OpsSavant | null;
 }): string {
   if (input.ledger.exhausted) return 'Budget exhausted — serving derived';
+  if (input.savant?.budget.exhausted) return 'Savant cap reached — deep reads fall back';
   if (input.jev?.providerErrors) return 'Provider degraded — derived fallback active';
   if (input.jev?.busyRejections) return 'Busy rejecting some anonymous requests';
   if (input.budget?.exhausted) return 'Budget exhausted — serving derived';
@@ -142,41 +207,116 @@ export function formatTime(iso: string | null | undefined): string {
   }).format(date);
 }
 
-export function healthManifest(ready: unknown): {
+export function healthManifest(ready: unknown): ReturnType<typeof normalizeManifest> {
+  if (!ready || typeof ready !== 'object') return null;
+  const data = (ready as { data?: { manifest?: unknown } }).data;
+  return normalizeManifest(data?.manifest);
+}
+
+function normalizeManifest(value: unknown): {
   version?: string;
   generatedAt?: string;
   stale?: boolean;
   partial?: boolean;
 } | null {
-  if (!ready || typeof ready !== 'object') return null;
-  const data = (ready as { data?: { manifest?: Record<string, unknown> } }).data;
-  const manifest = data?.manifest;
-  if (!manifest || typeof manifest !== 'object') return null;
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (
+    !('version' in record) &&
+    !('generatedAt' in record) &&
+    !('stale' in record) &&
+    !('partial' in record)
+  ) {
+    return null;
+  }
+
+  const version =
+    typeof record.version === 'string'
+      ? record.version
+      : typeof record.version === 'number' && Number.isFinite(record.version)
+        ? String(record.version)
+        : undefined;
+
+  let generatedAt: string | undefined;
+  if (typeof record.generatedAt === 'string') {
+    generatedAt = record.generatedAt;
+  } else if (
+    typeof record.generatedAt === 'number' &&
+    Number.isFinite(record.generatedAt)
+  ) {
+    const date = new Date(record.generatedAt);
+    if (!Number.isNaN(date.getTime())) generatedAt = date.toISOString();
+  }
+
   return {
-    version: typeof manifest.version === 'string' ? manifest.version : undefined,
-    generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : undefined,
-    stale: Boolean(manifest.stale),
-    partial: Boolean(manifest.partial),
+    version,
+    generatedAt,
+    stale: Boolean(record.stale),
+    partial: Boolean(record.partial),
   };
 }
 
-export function textTotals(texts: unknown): OpsSystem['texts'] {
+export function manifestInfo(value: unknown): {
+  version?: string;
+  generatedAt?: string;
+  stale?: boolean;
+  partial?: boolean;
+} | null {
+  return normalizeManifest(value);
+}
+
+export function manifestLabel(
+  manifest: ReturnType<typeof manifestInfo>
+): string {
+  if (!manifest) return 'not available';
+  return `v${manifest.version ?? 'unknown'} · ${manifest.generatedAt ? formatTime(manifest.generatedAt) : 'unknown'}`;
+}
+
+export function corpusLabel(totals: OpsSystem['texts']): string {
+  if (!totals) return 'Not available';
+  return `${formatNumber(totals.textCount)} texts · ${formatNumber(totals.traditionCount)} traditions · ${formatNumber(totals.passageCount)} passages · ${formatNumber(totals.bookCount)} books · ${formatNumber(totals.themeCount)} themes`;
+}
+
+export function memoryLimitLabel(memoryLimitMb: number | null | undefined): string {
+  return memoryLimitMb != null && Number.isFinite(memoryLimitMb)
+    ? `${formatNumber(memoryLimitMb)} MB`
+    : 'optional (Fly)';
+}
+
+export function layaStatusLabel(laya: OpsLaya | null): string {
+  if (!laya) return 'Laya status unavailable';
+  if (!laya.enabled) return 'Disabled in production by guard';
+  const calls =
+    laya.callsByOutcome.success + laya.callsByOutcome.error + laya.callsByOutcome.cache_hit;
+  return `Enabled — ${formatNumber(calls)} calls since process start`;
+}
+
+export function textTotals(
+  texts: unknown,
+  traditionsCount?: number | null
+): OpsSystem['texts'] {
   if (!Array.isArray(texts)) return null;
   let passageCount = 0;
   let bookCount = 0;
   let themeCount = 0;
+  const traditionIds = new Set<string>();
   for (const item of texts) {
     if (!item || typeof item !== 'object') continue;
     const row = item as Record<string, unknown>;
     passageCount += Number(row.passageCount ?? 0) || 0;
     bookCount += Number(row.bookCount ?? 0) || 0;
     themeCount += Number(row.themeCount ?? 0) || 0;
+    if (typeof row.traditionId === 'string' && row.traditionId) traditionIds.add(row.traditionId);
   }
-  // /api/texts returns one row per text; the corpus is organized by tradition,
-  // so the row count is the tradition count for this dashboard.
+  // /api/texts returns one row per text and a separate traditionsCount. The
+  // row count is the text count; traditions are the distinct traditionIds (or
+  // the aggregate supplied by the API). Never collapse the two into one number.
+  const count = Number.isFinite(Number(traditionsCount)) && Number(traditionsCount) > 0
+    ? Number(traditionsCount)
+    : traditionIds.size;
   return {
     textCount: texts.length,
-    traditionCount: texts.length,
+    traditionCount: count,
     passageCount,
     bookCount,
     themeCount,

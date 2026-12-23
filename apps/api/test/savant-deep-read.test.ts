@@ -121,7 +121,7 @@ describe('Savant Deep Read', () => {
           matchedSpan: 'Duplicate key',
         },
       ],
-      canon.byKey
+      canon.byKey,
     );
 
     expect(hydrated).toHaveLength(1);
@@ -134,8 +134,16 @@ describe('Savant Deep Read', () => {
   });
 
   it('computes prefix-cached Savant cost with the 90% cached input discount', () => {
-    const fresh = estimateSavantCostUsd({ inputTokens: 100_000, cachedInputTokens: 0, outputTokens: 1_000 });
-    const cached = estimateSavantCostUsd({ inputTokens: 100_000, cachedInputTokens: 99_000, outputTokens: 1_000 });
+    const fresh = estimateSavantCostUsd({
+      inputTokens: 100_000,
+      cachedInputTokens: 0,
+      outputTokens: 1_000,
+    });
+    const cached = estimateSavantCostUsd({
+      inputTokens: 100_000,
+      cachedInputTokens: 99_000,
+      outputTokens: 1_000,
+    });
     expect(fresh).toBeCloseTo(0.0105, 5);
     expect(cached).toBeCloseTo(0.00159, 5);
     expect(cached).toBeLessThan(fresh / 5);
@@ -178,10 +186,14 @@ describe('Savant Deep Read', () => {
       }),
     });
 
-    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
     const first = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage: async () => {},
     });
 
     expect(first.source).toBe('savant');
@@ -197,6 +209,7 @@ describe('Savant Deep Read', () => {
     const second = await runSavantDeepRead('eastern-enoch', 'Metaphors for Silence', {
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage: async () => {},
     });
     expect(second.telemetry.cached).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -232,15 +245,29 @@ describe('Savant Deep Read', () => {
         },
       }),
     });
-    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
-    const subject = { subjectKey: 'device:test', tier: 'anonymous' as const, savantLimit: 10 };
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const subject = {
+      subjectKey: 'device:test',
+      tier: 'anonymous' as const,
+      savantLimit: 10,
+    };
+    const persistUsage = vi.fn(async (_event: unknown) => {});
 
     await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
       quotaSubject: subject,
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage,
     });
     expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(1);
+    expect(persistUsage.mock.calls[0]![0]).toMatchObject({
+      source: 'savant',
+      cached: false,
+      estimatedCostUsd: expect.any(Number),
+    });
 
     // Same query, different case: the result is cached, but the allowance must
     // still be consumed rather than served for free.
@@ -248,10 +275,20 @@ describe('Savant Deep Read', () => {
       quotaSubject: subject,
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage,
     });
     expect(second.telemetry.cached).toBe(true);
     expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(persistUsage).toHaveBeenCalledTimes(2);
+    expect(persistUsage.mock.calls[1]![0]).toMatchObject({
+      source: 'savant',
+      cached: true,
+      estimatedCostUsd: 0,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+    });
   });
 
   it('checks the allowance before serving a cached result', async () => {
@@ -284,8 +321,15 @@ describe('Savant Deep Read', () => {
         },
       }),
     });
-    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
-    const subject = { subjectKey: 'device:test', tier: 'anonymous' as const, savantLimit: 10 };
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const subject = {
+      subjectKey: 'device:test',
+      tier: 'anonymous' as const,
+      savantLimit: 10,
+    };
     const allowed = {
       tier: 'anonymous',
       period: '2026-12',
@@ -303,6 +347,7 @@ describe('Savant Deep Read', () => {
       quotaSubject: subject,
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage: async () => {},
     });
     expect(quotaMocks.consumeSavantQuota).toHaveBeenCalledTimes(1);
 
@@ -313,7 +358,8 @@ describe('Savant Deep Read', () => {
         quotaSubject: subject,
         savantClient: client,
         loadCanon: async () => makeCanon(),
-      })
+        persistUsage: async () => {},
+      }),
     ).rejects.toBeInstanceOf(quotaMocks.SavantQuotaError);
 
     // The refusal happens at the pre-cache check: the cached path never calls
@@ -336,9 +382,14 @@ describe('Savant Deep Read', () => {
     });
     const unavailable = { available: false } as unknown as SavantClient;
     const result = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
-      quotaSubject: { subjectKey: 'device:test', tier: 'anonymous', savantLimit: 10 },
+      quotaSubject: {
+        subjectKey: 'device:test',
+        tier: 'anonymous',
+        savantLimit: 10,
+      },
       savantClient: unavailable,
       loadCanon: async () => makeCanon(),
+      persistUsage: async () => {},
       fallbackSearch: vi.fn().mockResolvedValue({
         verdict: 'partial',
         results: [
@@ -365,14 +416,155 @@ describe('Savant Deep Read', () => {
     expect(quotaMocks.getSavantQuota).not.toHaveBeenCalled();
   });
 
-  it('degrades cleanly to deterministic ranked search when Savant fails or budget is exhausted', async () => {
+  it('persists the usage event for a successful deep read', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 429,
-      json: async () => ({ detail: { message: 'rate limited' } }),
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'subq-savant-1.4',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'addressed',
+                findings: [
+                  {
+                    passageKey: 'tao:tao-te-ching:56:1',
+                    role: 'metaphor',
+                    confidence: 0.95,
+                    matchedSpan: 'Those who know do not speak',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: {
+          prompt_tokens: 85_000,
+          completion_tokens: 400,
+          prompt_tokens_details: { cached_tokens: 84_000 },
+        },
+      }),
+    });
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const persistUsage = vi.fn(async (_event: unknown) => {});
+
+    const result = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+      persistUsage,
     });
 
-    const client = new SavantClient({ config: TEST_CONFIG, fetchImpl: fetchMock as unknown as typeof fetch });
+    expect(result.source).toBe('savant');
+    expect(persistUsage).toHaveBeenCalledTimes(1);
+    const event = persistUsage.mock.calls[0]![0] as {
+      estimatedCostUsd: number;
+    };
+    expect(event).toMatchObject({
+      source: 'savant',
+      cached: false,
+      fallbackReason: null,
+      estimatedCostUsd: expect.any(Number),
+      passagesRead: expect.any(Number),
+      inputTokens: 85_000,
+      cachedInputTokens: 84_000,
+      outputTokens: 400,
+      latencyMs: expect.any(Number),
+      findingsCount: 1,
+    });
+    expect(event.estimatedCostUsd).toBeGreaterThan(0);
+  });
+
+  it('persists actual Savant spend and returns derived when the post-call quota write fails', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'subq-savant-1.4',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'addressed',
+                findings: [
+                  {
+                    passageKey: 'tao:tao-te-ching:56:1',
+                    role: 'metaphor',
+                    confidence: 0.95,
+                    matchedSpan: 'Those who know do not speak',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: {
+          prompt_tokens: 85_000,
+          completion_tokens: 400,
+          prompt_tokens_details: { cached_tokens: 84_000 },
+        },
+      }),
+    });
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const subject = {
+      subjectKey: 'device:test',
+      tier: 'anonymous' as const,
+      savantLimit: 10,
+    };
+    const persistUsage = vi.fn(async (_event: unknown) => {});
+    quotaMocks.consumeSavantQuota.mockResolvedValue(false);
+
+    const result = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      quotaSubject: subject,
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+      persistUsage,
+    });
+
+    expect(result.source).toBe('derived');
+    expect(result.telemetry.estimatedCostUsd).toBe(0);
+    // The model call is charged in the ledger; the derived fallback is not.
+    expect(persistUsage).toHaveBeenCalledTimes(1);
+    const event = persistUsage.mock.calls[0]![0] as {
+      source: string;
+      cached: boolean;
+      fallbackReason: string | null;
+      estimatedCostUsd: number;
+      inputTokens: number;
+      cachedInputTokens: number;
+      outputTokens: number;
+      findingsCount: number;
+    };
+    expect(event).toMatchObject({
+      source: 'savant',
+      cached: false,
+      fallbackReason: 'quota_write_failed',
+      estimatedCostUsd: expect.any(Number),
+      inputTokens: 85_000,
+      cachedInputTokens: 84_000,
+      outputTokens: 400,
+      findingsCount: 1,
+    });
+    expect(event.estimatedCostUsd).toBeGreaterThan(0);
+  }, 20_000);
+
+  it('persists a derived fallback event with zero Savant cost', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ detail: { message: 'provider down' } }),
+    });
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const persistUsage = vi.fn(async (_event: unknown) => {});
     const fallbackSearch = vi.fn().mockResolvedValue({
       verdict: 'partial',
       results: [
@@ -394,6 +586,57 @@ describe('Savant Deep Read', () => {
     const result = await runSavantDeepRead('eastern-enoch', 'silence and restraint', {
       savantClient: client,
       loadCanon: async () => makeCanon(),
+      persistUsage,
+      fallbackSearch: fallbackSearch as unknown as typeof import('../src/services/search').searchPassages,
+    });
+
+    expect(result.source).toBe('derived');
+    expect(persistUsage).toHaveBeenCalledTimes(1);
+    expect(persistUsage.mock.calls[0]![0]).toMatchObject({
+      source: 'derived',
+      cached: false,
+      fallbackReason: expect.stringContaining('provider down'),
+      estimatedCostUsd: 0,
+      passagesRead: 2,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      findingsCount: 1,
+    });
+  });
+
+  it('degrades cleanly to deterministic ranked search when Savant fails or budget is exhausted', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({ detail: { message: 'rate limited' } }),
+    });
+
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const fallbackSearch = vi.fn().mockResolvedValue({
+      verdict: 'partial',
+      results: [
+        {
+          score: 0.82,
+          passage: {
+            passageKey: 'gita:bhagavad-gita:17:16',
+            textId: 'gita',
+            book: 'Bhagavad Gita',
+            chapter: 17,
+            verse: 16,
+            originalText: null,
+            translation: 'Serenity of mind, gentleness, silence, self-control, and purity of heart.',
+          },
+        },
+      ],
+    });
+
+    const result = await runSavantDeepRead('eastern-enoch', 'silence and restraint', {
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+      persistUsage: async () => {},
       fallbackSearch: fallbackSearch as unknown as typeof import('../src/services/search').searchPassages,
     });
 

@@ -176,15 +176,19 @@ app.post(
       throw error;
     }
     const durationMs = performance.now() - started;
+    const telemetry = result.telemetry;
+    const cached = telemetry.cached;
     const obs = recordSavantObservation({
       scope: parsedScope.data,
       source: result.source,
       fallbackReason: result.fallbackReason,
-      cached: result.telemetry.cached,
-      inputTokens: result.telemetry.inputTokens,
-      cachedInputTokens: result.telemetry.cachedInputTokens,
-      estimatedCostUsd: result.telemetry.estimatedCostUsd,
-      durationMs,
+      cached,
+      inputTokens: cached ? 0 : telemetry.inputTokens,
+      cachedInputTokens: cached ? 0 : telemetry.cachedInputTokens,
+      estimatedCostUsd: cached ? 0 : telemetry.estimatedCostUsd,
+      durationMs: cached ? 1 : durationMs,
+      passagesRead: cached ? 0 : telemetry.passagesRead,
+      findingsCount: cached ? 0 : result.findings.length,
     });
     request.log.info(
       {

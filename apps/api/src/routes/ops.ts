@@ -10,18 +10,32 @@
 import type { FastifyInstance } from 'fastify';
 import { ok, requireAdmin } from './shared';
 import { prisma } from '../services/passage';
-import { getObservabilitySnapshot } from '../services/observability';
+import { getObservabilitySnapshot, getSavantOutcomeMetrics } from '../services/observability';
 import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getJevEvents, getJevMetrics } from '../services/jev-metrics';
+import { getSavantClient } from '../services/savant';
+import { getSavantDailyUsage, getSavantRecentEvents } from '../services/savant-ledger';
+import { getLayaStatus } from '../services/typesafe-client';
+import { getLayaMetrics } from '../services/laya-metrics';
 
 type Safe<T> = { ok: true; value: T } | { ok: false; error: string };
+
+type SavantOpsEvent = {
+  at: string;
+  scope: string;
+  outcome: 'success' | 'derived' | 'budget' | 'rate_limit' | 'error';
+  detail: string | null;
+};
 
 async function safe<T>(label: string, run: () => T | Promise<T>): Promise<Safe<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
     console.error(`[ops] ${label} unavailable`, error);
-    return { ok: false, error: error instanceof Error ? error.message : 'unknown' };
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'unknown',
+    };
   }
 }
 
@@ -38,6 +52,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
     const day = new Date().toISOString().slice(0, 10);
     const snapshot = await safe('observability', () => getObservabilitySnapshot());
     const jev = await safe('jev-metrics', () => getJevMetrics());
+    const jevEvents = await safe('jev-events', () => getJevEvents(20));
     const budget = await safe('jev-budget', () => getJevBudgetSnapshot());
     const ledger = await safe('ledger', async () => {
       const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
@@ -66,6 +81,12 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       `;
       return rows[0] ?? { total: 0, active: 0, revoked: 0, free: 0 };
     });
+    const savantDaily = await safe('savant-daily', () => getSavantDailyUsage(day));
+    const savantHealth = await safe('savant-health', () => getSavantClient().health());
+    const savantOutcomes = await safe('savant-outcomes', () => getSavantOutcomeMetrics());
+    const savantEvents = await safe('savant-events', () => getSavantRecentEvents(20));
+    const layaStatus = await safe('laya-status', () => getLayaStatus());
+    const layaMetrics = await safe('laya-metrics', () => getLayaMetrics());
 
     const ledgerRow = ledger.ok ? ledger.value : null;
     const budgetValue = budget.ok ? budget.value : null;
@@ -77,6 +98,115 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           ? Math.round(budgetValue.limitUsd * 100)
           : 0;
 
+    const savantHealthValue = savantHealth.ok ? savantHealth.value : null;
+    const savantToday = savantDaily.ok ? savantDaily.value : null;
+    const savantOutcomesValue = savantOutcomes.ok ? savantOutcomes.value : null;
+    // Prefer the durable ledger for recent Savant events; fall back to the
+    // in-process ring only if the SQL read fails. Jev has no event table yet,
+    // so its events remain in-memory.
+    const savantEventList: SavantOpsEvent[] = savantEvents.ok
+      ? savantEvents.value
+      : savantOutcomes.ok
+        ? savantOutcomes.value.events
+        : [];
+    const savantByScope = snapshot.ok ? snapshot.value.savant.byScope : [];
+    const savantCapUsd = savantHealthValue?.budget.limitUsd ?? null;
+    const savantSpentToday = savantToday?.costUsd ?? savantHealthValue?.budget.spentUsd ?? 0;
+    const savantPayload = {
+      configured: savantHealthValue?.configured ?? false,
+      budget: {
+        capUsd: savantCapUsd,
+        spentUsd: Number(savantSpentToday.toFixed(6)),
+        processSpentUsd: savantHealthValue?.budget.spentUsd ?? 0,
+        processLimitUsd: savantCapUsd,
+        exhausted: savantCapUsd != null && savantCapUsd > 0 && savantSpentToday >= savantCapUsd,
+        refused: savantHealthValue?.budget.refused ?? 0,
+      },
+      today: savantToday
+        ? {
+            day: savantToday.day,
+            calls: savantToday.calls,
+            savantCalls: savantToday.savantCalls,
+            derivedCalls: savantToday.derivedCalls,
+            cachedCalls: savantToday.cachedCalls,
+            inputTokens: savantToday.inputTokens,
+            cachedInputTokens: savantToday.cachedInputTokens,
+            outputTokens: savantToday.outputTokens,
+            passagesRead: savantToday.passagesRead,
+            findingsCount: savantToday.findingsCount,
+            costUsd: savantToday.costUsd,
+            latencyMsSum: savantToday.latencyMsSum,
+          }
+        : null,
+      outcomes: savantOutcomesValue?.outcomes ?? {
+        success: 0,
+        derived: 0,
+        budget: 0,
+        rate_limit: 0,
+        error: 0,
+      },
+      events: savantEventList,
+      byScope: savantByScope,
+      available: savantDaily.ok || savantHealth.ok,
+      error: savantDaily.ok || savantHealth.ok ? null : (savantDaily.error ?? savantHealth.error),
+    };
+
+    const layaMetricsValue = layaMetrics.ok ? layaMetrics.value : null;
+    const layaPayload = layaStatus.ok
+      ? {
+          enabled: layaStatus.value.enabled,
+          allowed: layaStatus.value.allowed,
+          configured: layaStatus.value.configured,
+          mode: layaStatus.value.mode,
+          circuit: layaStatus.value.circuit,
+          consecutiveFailures: layaStatus.value.consecutiveFailures,
+          inFlight: layaStatus.value.inFlight,
+          cache: layaStatus.value.cache,
+          reason: layaStatus.value.reason,
+          callsByOutcome: layaMetricsValue?.callsByOutcome ?? {
+            success: 0,
+            error: 0,
+            cache_hit: 0,
+          },
+          costUsd: layaMetricsValue?.costUsd ?? 0,
+          available: true,
+          error: null,
+        }
+      : {
+          enabled: false,
+          allowed: false,
+          configured: false,
+          mode: 'disabled' as const,
+          circuit: 'closed' as const,
+          consecutiveFailures: 0,
+          inFlight: 0,
+          cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
+          reason: 'Laya status unavailable',
+          callsByOutcome: { success: 0, error: 0, cache_hit: 0 },
+          costUsd: 0,
+          available: false,
+          error: layaStatus.error,
+        };
+
+    const events = [
+      ...(jevEvents.ok
+        ? jevEvents.value.map((event) => ({
+            at: event.at,
+            provider: 'jev' as const,
+            kind: event.kind,
+            detail: null,
+          }))
+        : []),
+      ...savantEventList.map((event) => ({
+        at: event.at,
+        provider: 'savant' as const,
+        kind: event.outcome,
+        detail: event.detail,
+      })),
+    ]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 50);
+
     return ok({
       generatedAt: new Date().toISOString(),
       day,
@@ -86,6 +216,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         heapTotalBytes: process.memoryUsage().heapTotal,
         externalBytes: process.memoryUsage().external,
         uptimeSeconds: Math.round(process.uptime()),
+        memoryLimitMb: process.env.MEMORY_LIMIT_MB ? Number(process.env.MEMORY_LIMIT_MB) : null,
       },
       metrics: snapshot.ok ? snapshot.value : null,
       metricsError: snapshot.ok ? null : snapshot.error,
@@ -117,9 +248,25 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         available: ledger.ok,
         error: ledger.ok ? null : ledger.error,
       },
+      savant: savantPayload,
+      savantError: savantDaily.ok || savantHealth.ok ? null : (savantDaily.error ?? savantHealth.error),
+      laya: layaPayload,
+      layaError: layaStatus.ok ? null : layaStatus.error,
+      events,
       quotas: quotas.ok
-        ? { day, trackedKeys: quotas.value.tracked, usedTotal: quotas.value.used, available: true }
-        : { day, trackedKeys: 0, usedTotal: 0, available: false, error: quotas.error },
+        ? {
+            day,
+            trackedKeys: quotas.value.tracked,
+            usedTotal: quotas.value.used,
+            available: true,
+          }
+        : {
+            day,
+            trackedKeys: 0,
+            usedTotal: 0,
+            available: false,
+            error: quotas.error,
+          },
       licenses: licenses.ok
         ? {
             total: licenses.value.total,

@@ -23,6 +23,7 @@ import os from 'node:os';
 import type { EntryType, JevAnswer, JevJudge, JevQuestion, JevVerdict } from './typesafe-client';
 import type { ScoreSource } from '@ilm/shared';
 import { LruCache } from '../lib/corpus-cache';
+import { recordLayaCall } from './laya-metrics';
 
 export type LayaQuestionPayload =
   | { type: 'choice'; instructions: string | object; criteria: Record<string, string | null> | string[] }
@@ -324,6 +325,7 @@ export class LayaJudge implements JevJudge {
   private readonly failureThreshold: number;
   private readonly cooldownMs: number;
   private readonly cacheEnabled: boolean;
+  private readonly costPerCall: number;
   private readonly runner?: LayaRunner;
 
   private consecutiveFailures = 0;
@@ -340,6 +342,7 @@ export class LayaJudge implements JevJudge {
     this.failureThreshold = options.failureThreshold ?? DEFAULT_FAILURE_THRESHOLD;
     this.cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
     this.cacheEnabled = options.cacheEnabled ?? true;
+    this.costPerCall = Math.max(0, Number(process.env.LAYA_COST_PER_CALL_USD ?? 0));
     this.runner = options.runner;
 
     const envEnabled =
@@ -394,7 +397,10 @@ export class LayaJudge implements JevJudge {
     const cacheKey = this.cacheEnabled ? hashPayload(state, layaQuestions) : null;
     if (cacheKey) {
       const hit = verdictCache.get(cacheKey);
-      if (hit) return hit;
+      if (hit) {
+        recordLayaCall('cache_hit');
+        return hit;
+      }
     }
 
     // Fail-fast in 0ms while circuit breaker is open so users never wait on a sleeping sidecar.
@@ -434,8 +440,10 @@ export class LayaJudge implements JevJudge {
       if (cacheKey && Object.keys(verdict.answers).length > 0) {
         verdictCache.set(cacheKey, verdict);
       }
+      recordLayaCall('success', this.costPerCall);
       return verdict;
     } catch (error) {
+      recordLayaCall('error');
       this.consecutiveFailures += 1;
       if (this.consecutiveFailures >= this.failureThreshold) {
         this.circuitOpenUntil = Date.now() + this.cooldownMs;

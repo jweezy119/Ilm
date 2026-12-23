@@ -806,3 +806,48 @@ model SavantUsage {
   @@index([period])
   @@map("savant_usage")
 }
+
+// One row per Savant deep-read attempt, including derived fallbacks and cache
+// hits. savant_daily_usage is the shared UTC-day roll-up used by /ops; the event
+// table is retained for audits and per-scope breakdowns.
+model SavantUsageEvent {
+  id                String   @id @default(cuid())
+  day               String
+  provider          String   @default("savant")
+  scope             String
+  source            String
+  cached            Boolean  @default(false)
+  fallbackReason    String?  @map("fallback_reason")
+  estimatedCostUsd  Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(14, 8)
+  passagesRead      Int      @default(0) @map("passages_read")
+  inputTokens       Int      @default(0) @map("input_tokens")
+  cachedInputTokens Int      @default(0) @map("cached_input_tokens")
+  outputTokens      Int      @default(0) @map("output_tokens")
+  latencyMs         Int      @default(0) @map("latency_ms")
+  findingsCount     Int      @default(0) @map("findings_count")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([day])
+  @@index([day, scope])
+  @@map("savant_usage_events")
+}
+
+model SavantDailyUsage {
+  day               String   @id
+  provider          String   @default("savant")
+  calls             Int      @default(0)
+  savantCalls       Int      @default(0) @map("savant_calls")
+  derivedCalls      Int      @default(0) @map("derived_calls")
+  cachedCalls       Int      @default(0) @map("cached_calls")
+  inputTokens       Int      @default(0) @map("input_tokens")
+  cachedInputTokens Int      @default(0) @map("cached_input_tokens")
+  outputTokens      Int      @default(0) @map("output_tokens")
+  passagesRead      Int      @default(0) @map("passages_read")
+  findingsCount     Int      @default(0) @map("findings_count")
+  costUsd           Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
+  latencyMsSum      Int      @default(0) @map("latency_ms_sum")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([provider])
+  @@map("savant_daily_usage")
+}

@@ -13,6 +13,8 @@
  */
 
 import { appendJevMetrics } from './jev-metrics';
+import { renderLayaMetrics, resetLayaMetricsForTests } from './laya-metrics';
+import { getSavantConfig } from './savant';
 import type {
   EndpointSnapshot,
   ObservabilitySnapshot,
@@ -38,6 +40,8 @@ export interface SavantObservationInput {
   cachedInputTokens?: number;
   estimatedCostUsd?: number;
   durationMs: number;
+  passagesRead?: number;
+  findingsCount?: number;
 }
 
 export interface SavantObservationSummary {
@@ -51,6 +55,41 @@ export interface SavantObservationSummary {
   costUsd: number;
   durationMs: number;
 }
+
+export type SavantOutcome = 'success' | 'derived' | 'budget' | 'rate_limit' | 'error';
+
+export interface SavantOutcomeEvent {
+  at: string;
+  scope: string;
+  outcome: SavantOutcome;
+  detail: string | null;
+}
+
+interface SavantOutcomeState {
+  outcomes: Record<SavantOutcome, number>;
+  events: SavantOutcomeEvent[];
+}
+
+const emptySavantOutcomes = (): Record<SavantOutcome, number> => ({
+  success: 0,
+  derived: 0,
+  budget: 0,
+  rate_limit: 0,
+  error: 0,
+});
+
+const savantOutcomes: SavantOutcomeState = {
+  outcomes: emptySavantOutcomes(),
+  events: [],
+};
+
+const MAX_SAVANT_EVENTS = 50;
+
+let savantTotalInputTokens = 0;
+let savantTotalCachedTokens = 0;
+let savantTotalPassagesRead = 0;
+let savantSpendTodayUsd = 0;
+let savantSpendDay = new Date().toISOString().slice(0, 10);
 
 const HTTP_DURATION_BUCKETS_MS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000] as const;
 const SAVANT_DURATION_BUCKETS_MS = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000] as const;
@@ -295,6 +334,18 @@ export function recordSavantObservation(input: SavantObservationInput): SavantOb
   state.totalCostUsd += costUsd;
   state.fallbacks[fallbackReason] += 1;
 
+  if (!input.cached) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== savantSpendDay) {
+      savantSpendDay = today;
+      savantSpendTodayUsd = 0;
+    }
+    savantSpendTodayUsd += costUsd;
+  }
+  savantTotalInputTokens += inputTokens;
+  savantTotalCachedTokens += cachedInputTokens;
+  savantTotalPassagesRead += Math.max(0, Math.round(input.passagesRead ?? 0));
+
   observeHistogram(state.histogram, SAVANT_DURATION_BUCKETS_MS, durationMs);
   state.sampleIdx = pushSample(state.samples, state.sampleIdx, durationMs);
 
@@ -309,6 +360,55 @@ export function recordSavantObservation(input: SavantObservationInput): SavantOb
     costUsd: Number(costUsd.toFixed(6)),
     durationMs,
   };
+}
+
+export function recordSavantOutcome(
+  outcome: SavantOutcome,
+  scope: string,
+  detail?: string | null
+): void {
+  savantOutcomes.outcomes[outcome] += 1;
+  savantOutcomes.events.unshift({
+    at: new Date().toISOString(),
+    scope: scope.trim() || 'unknown',
+    outcome,
+    detail: detail ?? null,
+  });
+  if (savantOutcomes.events.length > MAX_SAVANT_EVENTS) savantOutcomes.events.length = MAX_SAVANT_EVENTS;
+}
+
+export function getSavantOutcomeMetrics(): {
+  outcomes: Record<SavantOutcome, number>;
+  events: SavantOutcomeEvent[];
+} {
+  return {
+    outcomes: { ...savantOutcomes.outcomes },
+    events: savantOutcomes.events.slice(0, 20),
+  };
+}
+
+export function getSavantPrometheusTotals(): {
+  inputTokens: number;
+  cachedInputTokens: number;
+  passagesRead: number;
+  spendTodayUsd: number;
+} {
+  return {
+    inputTokens: savantTotalInputTokens,
+    cachedInputTokens: savantTotalCachedTokens,
+    passagesRead: savantTotalPassagesRead,
+    spendTodayUsd: savantSpendTodayUsd,
+  };
+}
+
+export function resetSavantOutcomeMetricsForTests(): void {
+  savantOutcomes.outcomes = emptySavantOutcomes();
+  savantOutcomes.events = [];
+  savantTotalInputTokens = 0;
+  savantTotalCachedTokens = 0;
+  savantTotalPassagesRead = 0;
+  savantSpendTodayUsd = 0;
+  savantSpendDay = new Date().toISOString().slice(0, 10);
 }
 
 export function getObservabilitySnapshot(): ObservabilitySnapshot {
@@ -510,6 +610,35 @@ export function renderPrometheusMetrics(): string {
     lines.push(`ilm_savant_last_cache_hit_ratio${formatLabels({ scope })} ${s.lastCacheHitRatio}`);
   }
 
+  lines.push('# HELP ilm_savant_calls_total Savant deep-read outcomes by terminal result.');
+  lines.push('# TYPE ilm_savant_calls_total counter');
+  for (const outcome of ['success', 'derived', 'budget', 'rate_limit', 'error'] as const) {
+    lines.push(`ilm_savant_calls_total{outcome="${outcome}"} ${getSavantOutcomeMetrics().outcomes[outcome]}`);
+  }
+
+  lines.push('# HELP ilm_savant_cost_usd_total Cumulative estimated Savant spend in USD.');
+  lines.push('# TYPE ilm_savant_cost_usd_total counter');
+  lines.push(`ilm_savant_cost_usd_total ${savantCost.toFixed(6)}`);
+
+  lines.push('# HELP ilm_savant_tokens_total Cumulative Savant input and prefix-cached input tokens.');
+  lines.push('# TYPE ilm_savant_tokens_total counter');
+  const savantTotals = getSavantPrometheusTotals();
+  lines.push(`ilm_savant_tokens_total{kind="input"} ${savantTotals.inputTokens}`);
+  lines.push(`ilm_savant_tokens_total{kind="cached"} ${savantTotals.cachedInputTokens}`);
+
+  lines.push('# HELP ilm_savant_passages_read_total Cumulative passages loaded into Savant context.');
+  lines.push('# TYPE ilm_savant_passages_read_total counter');
+  lines.push(`ilm_savant_passages_read_total ${savantTotals.passagesRead}`);
+
+  const savantBudget = getSavantConfig();
+  lines.push('# HELP ilm_savant_budget_cap_usd Configured Savant dollar cap (0 means no cap configured).');
+  lines.push('# TYPE ilm_savant_budget_cap_usd gauge');
+  lines.push(`ilm_savant_budget_cap_usd ${savantBudget?.budgetUsd ?? 0}`);
+
+  lines.push('# HELP ilm_savant_spend_today_usd Estimated Savant spend since the UTC midnight in this process.');
+  lines.push('# TYPE ilm_savant_spend_today_usd gauge');
+  lines.push(`ilm_savant_spend_today_usd ${savantTotals.spendTodayUsd.toFixed(6)}`);
+
   lines.push('# HELP ilm_savant_duration_ms Savant deep-read latency in milliseconds.');
   lines.push('# TYPE ilm_savant_duration_ms histogram');
   for (const [scope, s] of savantByScope.entries()) {
@@ -525,6 +654,10 @@ export function renderPrometheusMetrics(): string {
     lines.push(`ilm_savant_duration_ms_count${formatLabels({ scope })} ${s.histogram.count}`);
   }
 
+  // Laya status/calls/cost must be scraped too; /ops and alerts use the same
+  // names as the dashboard.
+  renderLayaMetrics(lines);
+
   // Jev admission/budget/provider counters must be scraped, not just kept in
   // memory; alerts depend on these exact series.
   appendJevMetrics(lines);
@@ -537,4 +670,6 @@ export function resetObservabilityForTests(): void {
   routeMetrics.clear();
   rateLimitHits.clear();
   savantByScope.clear();
+  resetSavantOutcomeMetricsForTests();
+  resetLayaMetricsForTests();
 }

@@ -19,6 +19,7 @@ import { recordJevBudgetExhausted, recordJevCall, recordJevBusy } from './jev-me
 import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
 import { LayaJudge, isUncertainAnswer, layaHealth } from './laya-judge';
+import { setLayaEnabled } from './laya-metrics';
 
 export type { ChoiceCriteria, EntryType, Questions, ScoreCriteria };
 export { judgeBudget, judgeLatency, layaHealth };
@@ -382,6 +383,7 @@ export class HybridEscalationJudge implements JevJudge {
 }
 
 let judge: JevJudge | null = null;
+let activeLayaJudge: LayaJudge | null = null;
 
 /**
  * The engines, in the order they are tried.
@@ -404,18 +406,24 @@ function buildChain(): JevJudge[] {
   const localJudgeAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LOCAL_JUDGE === '1';
   const layaJudgeAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LAYA === '1';
 
+  const useLaya = layaJudgeAllowed && layaJudge.available;
   const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
   const mode =
     rawMode === 'laya-first' || rawMode === 'jev-first' || rawMode === 'laya-only'
       ? rawMode
-      : layaJudge.available
+      : useLaya
         ? 'laya-first'
         : 'jev-first';
 
   // In `laya-only` mode, never instantiate SdkJudge even if TYPESAFE_API_KEY
   // happens to be set in the environment — guarantees $0.00 hosted spend.
   if (mode === 'laya-only') {
-    if (layaJudgeAllowed && layaJudge.available) chain.push(layaJudge);
+    if (useLaya) {
+      chain.push(layaJudge);
+      activeLayaJudge = layaJudge;
+    } else {
+      activeLayaJudge = null;
+    }
     if (localJudgeAllowed && localJudge.available) chain.push(localJudge);
     return chain;
   }
@@ -432,15 +440,21 @@ function buildChain(): JevJudge[] {
         )
       : new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set');
 
-  if (mode === 'laya-first' && layaJudgeAllowed && layaJudge.available) {
+  if (mode === 'laya-first' && useLaya) {
     if (jevJudge.available) {
       chain.push(new HybridEscalationJudge(layaJudge, jevJudge));
     } else {
       chain.push(layaJudge);
     }
+    activeLayaJudge = layaJudge;
   } else {
     chain.push(jevJudge);
-    if (layaJudgeAllowed && layaJudge.available) chain.push(layaJudge);
+    if (useLaya) {
+      chain.push(layaJudge);
+      activeLayaJudge = layaJudge;
+    } else {
+      activeLayaJudge = null;
+    }
   }
 
   if (localJudgeAllowed && localJudge.available) {
@@ -461,6 +475,74 @@ export function describeJudgeChain(): Array<{ id: ScoreSource; label: string; av
   return current instanceof ChainedJudge ? current.describe() : [{ id: current.id, label: current.label, available: current.available, reason: current.reason }];
 }
 
+export interface LayaStatus {
+  enabled: boolean;
+  allowed: boolean;
+  configured: boolean;
+  mode: 'sidecar' | 'in-process' | 'disabled';
+  circuit: 'closed' | 'open';
+  consecutiveFailures: number;
+  inFlight: number;
+  cache: { size: number; hits: number; misses: number; hitRate: number };
+  reason: string;
+}
+
+/**
+ * Laya is a feature, not an inference: production keeps it off unless
+ * ALLOW_LAYA=1, and the active chain must actually contain it. /health and
+ * /api/admin/ops use this so a constructed-but-unused Laya judge cannot show
+ * as enabled.
+ */
+export function getLayaStatus(): LayaStatus {
+  const allowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LAYA === '1';
+  const judge = activeLayaJudge;
+
+  if (!allowed) {
+    setLayaEnabled(0);
+    return {
+      enabled: false,
+      allowed: false,
+      configured: false,
+      mode: 'disabled',
+      circuit: 'closed',
+      consecutiveFailures: 0,
+      inFlight: 0,
+      cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
+      reason: 'Disabled in production by ALLOW_LAYA guard',
+    };
+  }
+
+  if (!judge) {
+    setLayaEnabled(0);
+    return {
+      enabled: false,
+      allowed: true,
+      configured: false,
+      mode: 'disabled',
+      circuit: 'closed',
+      consecutiveFailures: 0,
+      inFlight: 0,
+      cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
+      reason: 'Laya is not in the active judge chain',
+    };
+  }
+
+  const health = layaHealth();
+  const status: LayaStatus = {
+    enabled: health.configured,
+    allowed: true,
+    configured: health.configured,
+    mode: health.mode,
+    circuit: health.circuit,
+    consecutiveFailures: health.consecutiveFailures,
+    inFlight: health.inFlight,
+    cache: health.cache,
+    reason: judge.reason,
+  };
+  setLayaEnabled(status.enabled ? 1 : 0);
+  return status;
+}
+
 /**
  * Replace the judge. Tests pass a stub to exercise the fallback paths, including
  * the degraded ones, without a key or network access.
@@ -472,4 +554,5 @@ export function setJevJudge(next: JevJudge | null): void {
 /** Reset the memoized chain so the next call re-reads the environment. */
 export function resetJevJudge(): void {
   judge = null;
+  activeLayaJudge = null;
 }

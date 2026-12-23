@@ -60,11 +60,20 @@ export async function GET(request: NextRequest): Promise<Response> {
       fetchJson(`${internal}/api/texts`),
     ]);
     const failures = [health, ready, texts].filter((result) => !result.ok).map((result) => result.error ?? 'unknown');
-    const textsData = texts.ok ? (texts.data as { data?: { texts?: unknown[] } } | null) : null;
+    const textsData = texts.ok
+      ? (texts.data as {
+          data?: {
+            texts?: unknown[];
+            traditionsCount?: number;
+            manifest?: unknown;
+          };
+        } | null)
+      : null;
     system = {
       health: health.ok ? health.data : null,
       ready: ready.ok ? ready.data : null,
-      texts: textsData ? textTotals(textsData.data?.texts) : null,
+      manifest: textsData?.data?.manifest ?? null,
+      texts: textsData ? textTotals(textsData.data?.texts, textsData.data?.traditionsCount) : null,
     };
     if (failures.length > 0) systemError = failures.join('; ');
   }
@@ -104,6 +113,11 @@ export async function GET(request: NextRequest): Promise<Response> {
     },
     system,
     systemError,
+    savant: payload.savant ?? null,
+    savantError: payload.savantError ?? null,
+    laya: payload.laya ?? null,
+    layaError: payload.layaError ?? null,
+    events: Array.isArray(payload.events) ? payload.events : [],
   };
 
   return NextResponse.json(snapshot, { status: 200, headers });

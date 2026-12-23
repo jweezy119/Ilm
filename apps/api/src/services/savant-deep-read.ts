@@ -28,6 +28,8 @@ import { LruCache } from '../lib/corpus-cache';
 import { passageWebUrl } from './mcp/tools';
 import { estimateSavantCostUsd, getSavantClient, type SavantClient } from './savant';
 import { consumeSavantQuota, getSavantQuota, SavantQuotaError, type SavantSubject } from './savant-quota';
+import { recordSavantUsageEvent, type SavantUsageEventInput } from './savant-ledger';
+import { recordSavantOutcome, type SavantOutcome } from './observability';
 import { searchPassages } from './search';
 
 const GOSPEL_BOOKS = ['Matthew', 'Mark', 'Luke', 'John'];
@@ -144,10 +146,7 @@ async function loadScopeCanonFromDb(scopeId: SavantScopeId): Promise<LoadedCanon
       ? { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } }
       : scopeId === 'all-compact'
         ? {
-            OR: [
-              { textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } },
-              { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } },
-            ],
+            OR: [{ textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } }, { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } }],
           }
         : { textId: { in: scope.textIds } };
 
@@ -312,6 +311,8 @@ export interface SavantDeepReadDeps {
   fallbackSearch?: typeof searchPassages;
   /** Who to meter. Omitted by tests and internal callers with no reader. */
   quotaSubject?: SavantSubject;
+  /** Durable ledger writer. Defaults to the shared Savant usage ledger. */
+  persistUsage?: (event: SavantUsageEventInput) => Promise<void>;
 }
 
 export async function runSavantDeepRead(
@@ -327,8 +328,22 @@ export async function runSavantDeepRead(
   const savant = deps.savantClient ?? getSavantClient();
   const loadCanon = deps.loadCanon ?? loadScopeCanonFromDb;
   const fallbackSearch = deps.fallbackSearch ?? searchPassages;
+  const persistUsage = deps.persistUsage ?? recordSavantUsageEvent;
 
-  const buildFallback = async (reason: string, passagesRead = scope.approxPassages): Promise<SavantDeepReadResult> => {
+  const persist = async (event: SavantUsageEventInput): Promise<void> => {
+    try {
+      await persistUsage(event);
+    } catch (error) {
+      console.error('[savant-ledger] could not persist deep-read usage', error);
+    }
+  };
+
+  const buildFallback = async (
+    reason: string,
+    passagesRead = scope.approxPassages,
+    outcome: SavantOutcome = 'derived',
+    persistDerived = true,
+  ): Promise<SavantDeepReadResult> => {
     const search = await fallbackSearch({
       query,
       limit: 18,
@@ -372,6 +387,23 @@ export async function runSavantDeepRead(
           ? 'partial'
           : 'unaddressed';
 
+    recordSavantOutcome(outcome, scope.id, reason);
+    if (persistDerived) {
+      await persist({
+        scope: scope.id,
+        source: 'derived',
+        cached: false,
+        fallbackReason: reason,
+        estimatedCostUsd: 0,
+        passagesRead,
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        outputTokens: 0,
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        findingsCount: findings.length,
+      });
+    }
+
     return {
       scope: scope.id,
       scopeLabel: scope.label,
@@ -405,15 +437,33 @@ export async function runSavantDeepRead(
   // it still consumes the caller's allowance.
   if (deps.quotaSubject) {
     const quota = await getSavantQuota(deps.quotaSubject);
-    if (quota.exhausted) throw new SavantQuotaError(quota);
+    if (quota.exhausted) {
+      recordSavantOutcome('budget', scope.id, 'Savant quota exhausted before the model call');
+      throw new SavantQuotaError(quota);
+    }
   }
 
   const cachedHit = resultCache.get(cacheKey);
   if (cachedHit) {
     if (deps.quotaSubject && !(await consumeSavantQuota(deps.quotaSubject))) {
       const quota = await getSavantQuota(deps.quotaSubject);
+      recordSavantOutcome('budget', scope.id, 'Savant quota exhausted on cached deep read');
       throw new SavantQuotaError(quota);
     }
+    await persist({
+      scope: scope.id,
+      source: 'savant',
+      cached: true,
+      fallbackReason: null,
+      estimatedCostUsd: 0,
+      passagesRead: 0,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      latencyMs: 1,
+      findingsCount: cachedHit.findings.length,
+    });
+    recordSavantOutcome('success', scope.id, 'cache hit');
     return {
       ...cachedHit,
       telemetry: { ...cachedHit.telemetry, cached: true, latencyMs: 1 },
@@ -451,13 +501,51 @@ export async function runSavantDeepRead(
       reasoningEffort: 'low',
     });
 
-    // The model call succeeded, so this one is spent. A fallback below is not.
+    // The model call succeeded, so this one is spent. If the quota ledger write
+    // fails, persist the actual cost before degrading to derived; a fallback
+    // response must not erase a billed call.
+    const findings = hydrateVerifiedFindings(res.data.findings, canon.byKey);
     if (deps.quotaSubject) {
-      const consumed = await consumeSavantQuota(deps.quotaSubject);
-      if (!consumed) throw new SavantQuotaError(await getSavantQuota(deps.quotaSubject));
+      let consumed = false;
+      let quotaError: unknown = null;
+      try {
+        consumed = await consumeSavantQuota(deps.quotaSubject);
+      } catch (error) {
+        consumed = false;
+        quotaError = error;
+      }
+      if (!consumed) {
+        const telemetry = {
+          passagesRead: canon.passagesRead,
+          inputTokens: res.usage.inputTokens,
+          cachedInputTokens: res.usage.cachedInputTokens,
+          outputTokens: res.usage.outputTokens,
+          latencyMs: Math.max(1, res.latencyMs || Date.now() - startedAt),
+          estimatedCostUsd: estimateSavantCostUsd(res.usage),
+        };
+        await persist({
+          scope: scope.id,
+          source: 'savant',
+          cached: false,
+          fallbackReason: 'quota_write_failed',
+          estimatedCostUsd: telemetry.estimatedCostUsd,
+          passagesRead: telemetry.passagesRead,
+          inputTokens: telemetry.inputTokens,
+          cachedInputTokens: telemetry.cachedInputTokens,
+          outputTokens: telemetry.outputTokens,
+          latencyMs: telemetry.latencyMs,
+          findingsCount: findings.length,
+        });
+        if (quotaError) {
+          console.error('[savant-ledger] post-call quota write failed; persisted actual spend', quotaError);
+        }
+        const reason = quotaError
+          ? 'Quota write failed after Savant model success; ledger records actual spend.'
+          : 'Quota limit reached after Savant model success; ledger records actual spend.';
+        return buildFallback(`${reason} Showing deterministic ranked search.`, canon.passagesRead, 'budget', false);
+      }
     }
 
-    const findings = hydrateVerifiedFindings(res.data.findings, canon.byKey);
     const verdict: SavantDeepReadResult['verdict'] =
       findings.length === 0 ? 'unaddressed' : res.data.verdict;
 
@@ -484,12 +572,32 @@ export async function runSavantDeepRead(
     };
 
     resultCache.set(cacheKey, report);
+    await persist({
+      scope: scope.id,
+      source: 'savant',
+      cached: false,
+      fallbackReason: null,
+      estimatedCostUsd: report.telemetry.estimatedCostUsd,
+      passagesRead: canon.passagesRead,
+      inputTokens: res.usage.inputTokens,
+      cachedInputTokens: res.usage.cachedInputTokens,
+      outputTokens: res.usage.outputTokens,
+      latencyMs: report.telemetry.latencyMs,
+      findingsCount: findings.length,
+    });
+    recordSavantOutcome('success', scope.id, null);
     return report;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Savant unavailable';
+    const outcome: SavantOutcome = /rate|429|cooldown|cooling/i.test(msg)
+      ? 'rate_limit'
+      : /budget|cap|quota/i.test(msg)
+        ? 'budget'
+        : 'error';
     return buildFallback(
       `SubQ Savant fallback (${msg}); showing deterministic ranked search.`,
-      canon.passagesRead
+      canon.passagesRead,
+      outcome,
     );
   }
 }
