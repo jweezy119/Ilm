@@ -179,7 +179,7 @@ issue) before creating or recovering. The live and synthetic steps pass
 `--retry-empty` for that reason. The workflow adds
 `issues: write` and passes `GITHUB_TOKEN: ${{ github.token }}`. Synthetic
 dispatch exercises create, comment, and recover with label
-`ops-alert-synthetic-test`, then closes any leftovers.
+`ops-alert-synthetic-test-<run_id>`, then closes any leftovers.
 
 Files:
 
@@ -274,7 +274,7 @@ gh workflow run ops-alerts.yml \
 That dispatch builds a fixture at 85% of the $1 Savant cap, runs the checker
 twice with one state file, asserts `savant-spend-50` and `savant-spend-80` on the
 first run, and asserts an empty alert list on the second. It then exercises the
-issue helper with label `ops-alert-synthetic-test`: create on the first fixture,
+issue helper with a run-specific `ops-alert-synthetic-test-<run_id>` label: create on the first fixture,
 comment on a new Jev fixture, recover/close on the empty fixture, and clean up
 any leftovers. It does not call production or use the `ops-alert` label.
 
@@ -320,8 +320,8 @@ Environment variables used or documented:
 - `OPS_ADMIN_TOKEN` — `x-admin-token` value for `/api/admin/ops`. The checker
   requires it unless `--ops-file` is supplied.
 - `OPS_ALERT_LABEL` — optional Issue label override for manual helper use; the
-  workflow uses `ops-alert` and the synthetic test uses
-  `ops-alert-synthetic-test`.
+  workflow uses `ops-alert` and the synthetic test uses a run-specific
+  `ops-alert-synthetic-test-<run_id>` label.
 - `OPS_STATE_FILE` — state path (default `.ops-alerts-state.json`).
 - `OPS_METRICS_EDGE_SECRET` — not used by the checker. Only use it for separate
   `/metrics` monitoring; if set, it is the API `EDGE_AUTH_SECRET` sent as
@@ -390,7 +390,8 @@ includes tokens or webhook URLs.
    `gh workflow run ops-alerts.yml -f synthetic_savant_percent=85` first; it
    should pass with `savant-spend-50`/`savant-spend-80` on the first run and an
    empty alert list on the second, and its synthetic issue step should show
-   create/comment/recover on `ops-alert-synthetic-test`. Then dispatch a live
+   create/comment/recover on the run-specific
+   `ops-alert-synthetic-test-<run_id>` label. Then dispatch a live
    dry run (`-f dry_run=true`, synthetic 0) against production; it should fetch
    `/api/admin/ops` successfully (no 403) and return `alerts: []` at the current
    1.4% Savant spend. A later live non-dry run with alerts should open/comment
@@ -401,8 +402,9 @@ includes tokens or webhook URLs.
 5. **Rollback**: remove `/ops` from the Cloudflare Access application, delete the
    `ADMIN_TOKEN`/session secret or rotate it, revert the `/metrics` gate (or stop
    calling it), disable `OPS_ALERTS_ENABLED` or delete the workflow, and remove
-   the `ops-alert`/`ops-alert-synthetic-test` labels and any open issues if you
-   are retiring the alert path. No webhook secret needs removal; there is no
+   the `ops-alert` and run-specific
+   `ops-alert-synthetic-test-*` labels and any open issues if you are retiring
+   the alert path. No webhook secret needs removal; there is no
    `OPS_ALERT_WEBHOOK_URL`. Remove the edge secret if it was only for the
    checker. No production config in this pass was changed.
 

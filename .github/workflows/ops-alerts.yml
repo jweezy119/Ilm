@@ -14,7 +14,7 @@ name: Ops alerts
 # GITHUB_TOKEN with issues: write and opens one issue labeled ops-alert; a new
 # alert comments on the oldest open issue, and zero alerts comments "Recovered"
 # and closes the open issue. Synthetic dispatch also exercises create, comment,
-# and recover with the separate label ops-alert-synthetic-test.
+# and recover with a run-specific ops-alert-synthetic-test-<run_id> label.
 #
 # Required repository secrets:
 #   OPS_ADMIN_TOKEN          API ADMIN_TOKEN read from the API process env
@@ -140,6 +140,8 @@ jobs:
 
       - name: Synthetic issue create/comment/recover
         if: github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
+        env:
+          SYNTHETIC_LABEL: ops-alert-synthetic-test-${{ github.run_id }}
         run: |
           set -euo pipefail
           cat > /tmp/ilm-issue-new.json <<'JSON'
@@ -148,13 +150,13 @@ jobs:
 
           # Start from a clean test label, then create, comment, and recover.
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-cleanup.log
+            --label "$SYNTHETIC_LABEL" --retry-empty 2>&1 | tee /tmp/issue-cleanup.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-first.json \
-            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-create.log
+            --label "$SYNTHETIC_LABEL" --retry-empty 2>&1 | tee /tmp/issue-create.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-issue-new.json \
-            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-comment.log
+            --label "$SYNTHETIC_LABEL" --retry-empty 2>&1 | tee /tmp/issue-comment.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test --retry-empty 2>&1 | tee /tmp/issue-recover.log
+            --label "$SYNTHETIC_LABEL" --retry-empty 2>&1 | tee /tmp/issue-recover.log
 
           grep -q '^ops-alert: created' /tmp/issue-create.log
           grep -q '^ops-alert: commented' /tmp/issue-comment.log
@@ -168,9 +170,10 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          SYNTHETIC_LABEL: ops-alert-synthetic-test-${{ github.run_id }}
         run: |
           set -euo pipefail
-          for number in $(gh issue list --label ops-alert-synthetic-test --state open --limit 100 --json number --jq '.[].number'); do
+          for number in $(gh issue list --label "$SYNTHETIC_LABEL" --state open --limit 100 --json number --jq '.[].number'); do
             gh issue close "$number"
           done
 
