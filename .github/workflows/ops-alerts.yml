@@ -148,17 +148,18 @@ jobs:
 
           # Start from a clean test label, then create, comment, and recover.
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test > /tmp/issue-cleanup.log
+            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-cleanup.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-first.json \
-            --label ops-alert-synthetic-test > /tmp/issue-create.log
+            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-create.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-issue-new.json \
-            --label ops-alert-synthetic-test > /tmp/issue-comment.log
+            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-comment.log
           node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
-            --label ops-alert-synthetic-test > /tmp/issue-recover.log
+            --label ops-alert-synthetic-test 2>&1 | tee /tmp/issue-recover.log
 
           grep -q '^ops-alert: created' /tmp/issue-create.log
           grep -q '^ops-alert: commented' /tmp/issue-comment.log
           grep -q '^ops-alert: recovered' /tmp/issue-recover.log
+          echo 'issue cleanup:'; cat /tmp/issue-cleanup.log
           echo 'issue create:'; cat /tmp/issue-create.log
           echo 'issue comment:'; cat /tmp/issue-comment.log
           echo 'issue recover:'; cat /tmp/issue-recover.log
@@ -169,8 +170,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh issue list --label ops-alert-synthetic-test --state open --limit 100 \
-            --json number --jq '.[].number' | xargs -r -n1 gh issue close
+          for number in $(gh issue list --label ops-alert-synthetic-test --state open --limit 100 --json number --jq '.[].number'); do
+            gh issue close "$number"
+          done
 
       - name: Check required secrets
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0

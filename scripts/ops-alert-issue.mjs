@@ -118,7 +118,8 @@ export async function notify({
 
   await ensureLabel(repo, token, apiBase, label);
   const open = await listOpenIssues(repo, token, apiBase, label);
-  const oldest = open.slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))[0];
+  const age = (issue) => (issue.createdAt ? new Date(issue.createdAt).getTime() : Number.POSITIVE_INFINITY);
+  const oldest = open.slice().sort((a, b) => age(a) - age(b) || a.number - b.number)[0];
 
   if (alerts.length > 0) {
     const body = buildIssueBody({ alerts, counters, generatedAt, runUrl });
@@ -146,7 +147,7 @@ export async function notify({
   if (oldest == null) return { action: 'none', issueNumbers: [] };
 
   const recovered = [];
-  for (const issue of open.slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))) {
+  for (const issue of open.slice().sort((a, b) => age(a) - age(b) || a.number - b.number)) {
     const comment = await api(`${apiBase}/repos/${repo}/issues/${issue.number}/comments`, token, {
       method: 'POST',
       body: JSON.stringify({ body: `Recovered: no alerts at ${generatedAt}. Closing.` }),
