@@ -185,13 +185,18 @@ that calls `/metrics`. If you use a separate Cloudflare-proxied API hostname, th
 Cloudflare Transform Rule must set the static `X-Ilm-Edge` header for `/metrics`
 only (not `/api/*` or `/mcp/*`); the current web path does not use that rule.
 
-State: `.ops-alerts-state.json` is restored and saved with `actions/cache` keyed
-by `github.run_id` and `restore-keys: ops-alerts-state-`, so 50/80 thresholds
-dedupe per UTC day across ephemeral runs. The synthetic dispatch runs the
-checker twice against the same fixture and state: the first run must include
-`savant-spend-50` and `savant-spend-80`, and the second must return an empty
-alert list. GitHub cache is best-effort and can evict; if you need hard
-guarantees, move the state file to a Fly volume or SQL.
+State: `.ops-alerts-state.json` is restored and saved with separate
+`actions/cache/restore@v4` and `actions/cache/save@v4` steps, keyed by
+`github.run_id` with `restore-keys: ops-alerts-state-`, so 50/80 thresholds
+dedupe per UTC day across ephemeral runners. The split avoids the restore action
+trying to reserve the save key. Two live dispatches verified the cycle: run
+51427844560 saved key `ops-alerts-state-51427844560`, and run
+51427955148 restored that key and saved `ops-alerts-state-51427955148`, both
+with `alerts: []`. The synthetic dispatch runs the checker twice against the
+same fixture and state: the first run must include `savant-spend-50` and
+`savant-spend-80`, and the second must return an empty alert list. GitHub cache
+is best-effort and can evict; if you need hard guarantees, move the state file to
+a Fly volume or SQL.
 
 Current auth audit (2026-12-23):
 
