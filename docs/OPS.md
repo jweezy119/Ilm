@@ -205,9 +205,16 @@ Current auth audit (2026-12-23):
 - The Fly VM shell's `ADMIN_TOKEN` can differ from the API process token (it was
   12 chars here, while the API process env had 64); a short VM token returns
   401. Set the repo secret from `/proc/<api pid>/environ`, not the VM shell.
+  The 12-char value was not found in `/proc/1/environ`, `/etc/environment`,
+  `/root/.bashrc`, `/root/.profile`, or the repo `.env` files; it behaves like a
+  stale interactive-shell override. It is not accepted by `/api/admin/ops`, so
+  production does not use it. If another service used that short value, rotate
+  that service's credential; do not rotate the production 64-char token unless it
+  was exposed.
 - `https://yadailm.org/api/texts` returns **200** through the Next internal
-  rewrite; `https://yadailm.org/metrics` returns **307** to `/en/metrics`, not
-  Prometheus text.
+  rewrite; `https://yadailm.org/metrics` returns **307** to `/en/metrics`, and
+  `/en/metrics` currently returns **404 HTML**, not Prometheus text. There is no
+  public metrics route; the checker uses `/api/admin/ops` only.
 - The trusted internal path works: `/metrics` through `ilm-api.internal` returns
   Prometheus text (12 Jev and 17 Savant/Laya series in the last check), and
   `/api/admin/ops` with `ADMIN_TOKEN` returns the SQL-backed ledger/Savant rows.
