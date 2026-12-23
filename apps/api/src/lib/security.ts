@@ -94,22 +94,101 @@ export function cleanUserText(value: unknown, max: number): string {
  * reader's library with their cookie attached. If the operator asks for `*`,
  * credentials are dropped rather than silently honoured.
  */
+function defaultAllowedOrigins(): string {
+  // Production must name its web origins explicitly. Localhost is a development
+  // default only; shipping it would let a dev-origin CSRF token from another
+  // service be accepted by the production API.
+  return process.env.NODE_ENV === 'production'
+    ? 'https://yadailm.org,https://www.yadailm.org'
+    : 'http://localhost:3000,https://yadailm.org,https://www.yadailm.org';
+}
+
 export function parseCorsOrigins(raw: string | undefined): {
   origin: string | string[];
   credentials: boolean;
 } {
-  const origins = (raw ?? 'http://localhost:3000')
-    .split(',')
+  const configured = raw
+    ?.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-
+  const origins = configured ?? defaultAllowedOrigins().split(',').map((origin) => origin.trim());
   if (origins.length === 0) {
-    return { origin: ['http://localhost:3000'], credentials: true };
+    // An explicit empty allow list is a denial, not a development fallback.
+    // Otherwise a trailing comma in production would silently re-open localhost.
+    return { origin: [], credentials: false };
   }
   if (origins.includes('*')) {
     return { origin: '*', credentials: false };
   }
   return { origin: origins, credentials: true };
+}
+
+/** Paths whose responses are user-specific and must never be shared caches. */
+export function isPersonalizedApiPath(path: string): boolean {
+  const clean = path.split('?')[0] ?? '';
+  return (
+    clean.startsWith('/api/journeys') ||
+    clean.startsWith('/api/gamification') ||
+    (clean.startsWith('/api/users/') && clean.includes('/weights')) ||
+    clean === '/api/license/me' ||
+    clean === '/api/workspace/export' ||
+    clean === '/api/savant/quota' ||
+    clean === '/api/library' ||
+    clean === '/api/saved'
+  );
+}
+
+/**
+ * Reject cross-site state-changing requests that declare an untrusted Origin.
+ *
+ * Browsers send `Origin` on POST/PATCH/DELETE, including same-origin ones, so
+ * this catches classic CSRF while leaving non-browser clients (curl, MCP) that
+ * omit the header working. A literal `Origin: null` is a sandboxed context and
+ * is refused rather than assumed safe.
+ */
+export function assertTrustedOrigin(request: { headers: IncomingHttpHeaders }): void {
+  const origin = request.headers.origin;
+  // Browsers send Origin on state-changing requests, including same-origin ones.
+  // A request with a cookie but no Origin cannot be attributed to a browser
+  // context; allow cookie-less non-browser clients (curl/MCP) to keep working.
+  if (!origin) {
+    if (request.headers.cookie) {
+      throw new HttpError(403, 'FORBIDDEN', 'Missing Origin for a cookie-authenticated state-changing request.');
+    }
+    return;
+  }
+  if (origin === 'null') throw new HttpError(403, 'FORBIDDEN', 'Untrusted origin for a state-changing request.');
+
+  const configuredRaw = process.env.ALLOWED_ORIGINS ??
+    process.env.CORS_ORIGINS ??
+    process.env.PUBLIC_SITE_URL ??
+    undefined;
+  const configured = configuredRaw
+    ?.split(',')
+    .map((value) => value.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  const allowed = new Set(configured ?? defaultAllowedOrigins().split(',').map((value) => value.trim()));
+  // Only the development default adds localhost; an explicit allow list is
+  // respected exactly, including an empty production list.
+  if (process.env.NODE_ENV !== 'production' && !configuredRaw) allowed.add('http://localhost:3000');
+  if (!allowed.has(origin)) throw new HttpError(403, 'FORBIDDEN', 'Untrusted origin for a state-changing request.');
+}
+
+/**
+ * Enforce JSON-only, trusted-origin writes for browser-reachable journey APIs.
+ *
+ * Form-encoded requests can be sent by a plain HTML form without preflight;
+ * JSON requires a preflight for cross-origin requests, so rejecting
+ * form-encoded content closes the simple CSRF path in addition to Origin.
+ */
+export function assertJsonMutationRequest(request: { method: string; headers: IncomingHttpHeaders; url: string }): void {
+  if (!['POST', 'PATCH', 'DELETE'].includes(request.method)) return;
+  if (!request.url.startsWith('/api/journeys')) return;
+  const contentType = String(request.headers['content-type'] ?? '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json');
+  }
+  assertTrustedOrigin(request);
 }
 
 /** TTS language tags are short BCP-47-ish codes; anything else is refused before it reaches upstream. */

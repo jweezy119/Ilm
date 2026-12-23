@@ -7,11 +7,14 @@
  * arbitrary header must not be mistaken for an API key.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import {
+  assertJsonMutationRequest,
+  assertTrustedOrigin,
   boundedString,
   clampInt,
   extractApiKey,
+  isPersonalizedApiPath,
   isSafeTtsLang,
   parseCorsOrigins,
   rateLimitKey,
@@ -67,6 +70,125 @@ describe('safeDecodeParam', () => {
   });
 });
 
+describe('assertTrustedOrigin', () => {
+  const original = process.env.ALLOWED_ORIGINS;
+  const originalNodeEnv = process.env.NODE_ENV;
+  beforeEach(() => {
+    process.env.NODE_ENV = 'test';
+  });
+  afterEach(() => {
+    if (original === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = original;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('allows a missing origin for non-browser clients', () => {
+    expect(() => assertTrustedOrigin({ headers: {} })).not.toThrow();
+  });
+
+  it('rejects an untrusted origin', () => {
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() => assertTrustedOrigin({ headers: { origin: 'https://evil.example' } })).toThrow();
+  });
+
+  it('rejects a sandboxed null origin', () => {
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() => assertTrustedOrigin({ headers: { origin: 'null' } })).toThrow();
+  });
+
+  it('allows an explicit configured origin', () => {
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() => assertTrustedOrigin({ headers: { origin: 'https://yadailm.org' } })).not.toThrow();
+  });
+
+  it('does not allow localhost in production by default', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.ALLOWED_ORIGINS;
+    expect(() => assertTrustedOrigin({ headers: { origin: 'http://localhost:3000' } })).toThrow();
+  });
+
+  it('does not allow an explicit production origin list to include localhost implicitly', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() => assertTrustedOrigin({ headers: { origin: 'http://localhost:3000' } })).toThrow();
+  });
+
+  it('rejects a cookie-authenticated request with a missing Origin', () => {
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() =>
+      assertTrustedOrigin({ headers: { cookie: 'ilm_uid=2bd25f68-db9e-447e-bc07-dcdb105864a1' } })
+    ).toThrow();
+  });
+
+  it('allows a cookie-less non-browser request with a missing Origin', () => {
+    process.env.ALLOWED_ORIGINS = 'https://yadailm.org';
+    expect(() => assertTrustedOrigin({ headers: {} })).not.toThrow();
+  });
+});
+
+describe('assertJsonMutationRequest', () => {
+  it('rejects form-encoded journey writes', () => {
+    expect(() =>
+      assertJsonMutationRequest({
+        method: 'POST',
+        url: '/api/journeys/j1/stops',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://yadailm.org' },
+      })
+    ).toThrow();
+  });
+
+  it('accepts JSON from an allowed origin', () => {
+    expect(() =>
+      assertJsonMutationRequest({
+        method: 'POST',
+        url: '/api/journeys/j1/stops',
+        headers: { 'content-type': 'application/json', origin: 'https://yadailm.org' },
+      })
+    ).not.toThrow();
+  });
+
+  it('rejects text/plain journey writes', () => {
+    expect(() =>
+      assertJsonMutationRequest({
+        method: 'POST',
+        url: '/api/journeys/j1/stops',
+        headers: { 'content-type': 'text/plain', origin: 'https://yadailm.org' },
+      })
+    ).toThrow();
+  });
+
+  it('rejects null origin on JSON writes', () => {
+    expect(() =>
+      assertJsonMutationRequest({
+        method: 'PATCH',
+        url: '/api/journeys/j1',
+        headers: { 'content-type': 'application/json', origin: 'null' },
+      })
+    ).toThrow();
+  });
+});
+
+describe('isPersonalizedApiPath', () => {
+  it.each([
+    '/api/journeys',
+    '/api/journeys/j1/progress',
+    '/api/gamification/me',
+    '/api/users/u1/weights',
+    '/api/license/me',
+    '/api/workspace/export',
+    '/api/savant/quota',
+    '/api/library',
+    '/api/saved',
+  ])('marks %s personalized', (path) => {
+    expect(isPersonalizedApiPath(path)).toBe(true);
+  });
+
+  it.each(['/api/search', '/api/passages/quran%3A1%3A1%3A1', '/api/health'])('does not mark %s personalized', (path) => {
+    expect(isPersonalizedApiPath(path)).toBe(false);
+  });
+});
+
 describe('boundedString', () => {
   it('trims and truncates', () => {
     expect(boundedString('  abcdef  ', 3)).toBe('abc');
@@ -90,11 +212,41 @@ describe('parseCorsOrigins', () => {
     expect(parseCorsOrigins('*')).toEqual({ origin: '*', credentials: false });
   });
 
-  it('falls back to localhost when unset', () => {
+  it('falls back to localhost plus production origins in development', () => {
     expect(parseCorsOrigins(undefined)).toEqual({
-      origin: ['http://localhost:3000'],
+      origin: ['http://localhost:3000', 'https://yadailm.org', 'https://www.yadailm.org'],
       credentials: true,
     });
+  });
+
+  it('treats an explicit empty allow list as denial, not a localhost fallback', () => {
+    const originalEnv = process.env.NODE_ENV;
+    const originalAllowed = process.env.ALLOWED_ORIGINS;
+    process.env.NODE_ENV = 'production';
+    process.env.ALLOWED_ORIGINS = ',';
+    try {
+      expect(parseCorsOrigins(',')).toEqual({ origin: [], credentials: false });
+      expect(() => assertTrustedOrigin({ headers: { origin: 'http://localhost:3000' } })).toThrow();
+    } finally {
+      if (originalEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalEnv;
+      if (originalAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
+      else process.env.ALLOWED_ORIGINS = originalAllowed;
+    }
+  });
+
+  it('does not fall back to localhost in production when unset', () => {
+    const original = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      expect(parseCorsOrigins(undefined)).toEqual({
+        origin: ['https://yadailm.org', 'https://www.yadailm.org'],
+        credentials: true,
+      });
+    } finally {
+      if (original === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = original;
+    }
   });
 });
 

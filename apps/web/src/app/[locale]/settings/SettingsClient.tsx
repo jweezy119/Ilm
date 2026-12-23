@@ -6,6 +6,7 @@ import type { RecommendationWeights } from '@ilm/shared';
 import { DEFAULT_WEIGHTS } from '@ilm/shared/constants';
 import { api, ApiError, clearApiReadCache, type Health, type CorpusStats } from '@/lib/api';
 import { clearLocalCache, getLocalCacheStats } from '@/lib/local-cache';
+import { useGamificationSummary } from '@/lib/use-journey-progress';
 import {
   clearLocalSearchIndex,
   getLocalIndexOptIn,
@@ -52,8 +53,10 @@ export default function SettingsPage() {
   const { weights, setWeights, resetWeights } = useSettingsStore();
   const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
   const setGamifiedMode = useGamificationStore((s) => s.setGamifiedMode);
-  const xp = useGamificationStore((s) => s.xp);
-  const streakDays = useGamificationStore((s) => s.streakDays);
+  const storeXp = useGamificationStore((s) => s.xp);
+  const { summary } = useGamificationSummary();
+  const xp = summary?.xp ?? storeXp;
+  const streakDays = summary?.daysVisitedThisWeek ?? 0;
   const resetProgress = useGamificationStore((s) => s.resetProgress);
   const [confirmReset, setConfirmReset] = useState(false);
 

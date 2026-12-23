@@ -13,7 +13,7 @@ import { decodeJourneyShare } from '@/lib/journey-export';
 import { pickBalancedStarterKeys } from '@/lib/journey-gamification';
 import { CURATED_WORLD_JOURNEYS, type CuratedWorldJourney } from '@/lib/curated-journeys';
 import { passageReference } from '@/lib/passage-ref';
-import type { JourneySummary, Topic } from '@ilm/shared';
+import type { JourneyProgress, JourneySummary, Topic } from '@ilm/shared';
 import { getTextLabel } from '@/lib/utils';
 
 export default function JourneysPage() {
@@ -53,7 +53,6 @@ function Journeys() {
   const removeJourney = useJourneysStore((s) => s.removeJourney);
 
   const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
-  const journeyProgress = useGamificationStore((s) => s.journeyProgress);
 
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -65,6 +64,7 @@ function Journeys() {
   const [announcement, setAnnouncement] = useState('');
   const [topics, setTopics] = useState<Topic[]>([]);
   const [launchingSlug, setLaunchingSlug] = useState<string | null>(null);
+  const [serverProgress, setServerProgress] = useState<Record<string, JourneyProgress>>({});
 
   const importToken = params.get('import');
   const sharedImport = useMemo(
@@ -85,6 +85,31 @@ function Journeys() {
       cancelled = true;
     };
   }, [loadStore]);
+
+  useEffect(() => {
+    if (!loaded || journeys.length === 0) {
+      setServerProgress({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      journeys.map(async (journey) => {
+        const progress = await api.journeyProgress(journey.id);
+        return [journey.id, progress] as const;
+      })
+    )
+      .then((entries) => {
+        if (!cancelled) setServerProgress(Object.fromEntries(entries));
+      })
+      .catch(() => {
+        // The list still renders; progress falls back to an empty ledger rather
+        // than showing stale local counts.
+        if (!cancelled) setServerProgress({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loaded, journeys]);
 
   useEffect(() => {
     if (!announcement) return;
@@ -445,8 +470,8 @@ function Journeys() {
       ) : (
         <ul className="space-y-2">
           {journeys.map((j) => {
-            const prog = journeyProgress[j.id];
-            const completedCount = prog?.completedKeys.length ?? 0;
+            const prog = serverProgress[j.id];
+            const completedCount = prog?.completedPassages.length ?? 0;
             const totalCount = j.nodeCount;
             const pct = totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0;
             const isComplete = totalCount > 0 && completedCount >= totalCount;

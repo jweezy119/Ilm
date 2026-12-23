@@ -326,7 +326,8 @@ export async function setJourneyNodeNote(
   userId: string,
   journeyId: string,
   passageKey: string,
-  note: string | null
+  note: string | null,
+  options: { idempotencyKey?: string } = {}
 ): Promise<{ note: string | null }> {
   const owned = await ownedJourney(userId, journeyId);
   const key = PassageKeySchema.parse(passageKey);
@@ -334,10 +335,25 @@ export async function setJourneyNodeNote(
   if (trimmedNote && trimmedNote.length > JOURNEY_LIMITS.noteLength) {
     throw new JourneyError(`Keep a note under ${JOURNEY_LIMITS.noteLength} characters.`);
   }
+
+  const before = await prisma.journeyNode.findUnique({
+    where: { journeyId_passageKey: { journeyId: owned.id, passageKey: key } },
+    select: { note: true },
+  });
+
   await prisma.journeyNode.updateMany({
     where: { journeyId: owned.id, passageKey: key },
     data: { note: trimmedNote },
   });
+
+  // A takeaway is rewarded once per journey/passage, when an empty note becomes
+  // a note. Editing the text later is not a second takeaway, and deleting it
+  // does not create one.
+  if (trimmedNote && !before?.note && options.idempotencyKey) {
+    const { recordTakeaway } = await import('./journey-gamification');
+    await recordTakeaway(userId, owned.id, key, options.idempotencyKey);
+  }
+
   await touch(owned.id);
   return { note: trimmedNote };
 }

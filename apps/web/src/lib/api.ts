@@ -28,6 +28,8 @@ import type {
   RelatedPassages,
   JourneySummary,
   JourneyGraph,
+  JourneyProgress,
+  DiscoveryCheck,
   TextAuditResult,
   SavantDeepReadResult,
   SavantScopeId,
@@ -612,13 +614,54 @@ export const api = {
     );
   },
 
-  saveJourneyNote: (id: string, passageKey: string, note: string | null) => {
+  saveJourneyNote: (id: string, passageKey: string, note: string | null, idempotencyKey?: string) => {
     invalidateCache(`/api/journeys/${encodeURIComponent(id)}`);
     return put<{ note: string | null }>(
       `/api/journeys/${encodeURIComponent(id)}/nodes/${encodeURIComponent(passageKey)}/note`,
-      { note }
+      { note, ...(idempotencyKey ? { idempotencyKey } : {}) }
     );
   },
+
+  journeyProgress: (id: string) =>
+    get<JourneyProgress>(`/api/journeys/${encodeURIComponent(id)}/progress`),
+
+  gamificationMe: () => get<JourneyProgress>('/api/gamification/me'),
+
+  journeyStop: (id: string, passageKey: string, idempotencyKey: string) =>
+    post<{
+      xpGained: number;
+      journeyCompleted: boolean;
+      progress: JourneyProgress;
+      duplicate: boolean;
+    }>(`/api/journeys/${encodeURIComponent(id)}/stops`, { passageKey, idempotencyKey }),
+
+  journeyCheck: (id: string, passageKey: string) =>
+    get<DiscoveryCheck>(`/api/journeys/${encodeURIComponent(id)}/checks/${encodeURIComponent(passageKey)}`),
+
+  journeyAnswer: (
+    id: string,
+    passageKey: string,
+    answer: string,
+    idempotencyKey: string
+  ) =>
+    post<{
+      correct: boolean;
+      reveal: {
+        passageKey: string;
+        targetPassageKey?: string;
+        targetTextId?: string;
+        edgeKind?: string;
+        provenance?: 'jev' | 'derived' | 'manual';
+        theme?: string;
+      };
+      xpGained: number;
+      progress: JourneyProgress;
+      duplicate: boolean;
+    }>(`/api/journeys/${encodeURIComponent(id)}/checks`, {
+      passageKey,
+      answer,
+      idempotencyKey,
+    }),
 
   /**
    * The order as passage keys rather than positions: what the client has after

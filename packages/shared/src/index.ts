@@ -676,6 +676,91 @@ export const JOURNEY_LIMITS = {
   noteLength: 2000,
 } as const;
 
+/**
+ * Reward and cap constants for journey acts.
+ *
+ * These live in the shared contract so the API and the UI quote the same numbers
+ * without either side quietly recomputing them. XP is awarded by the server from
+ * the event ledger; the UI only displays the result.
+ */
+export const JOURNEY_GAMIFICATION_LIMITS = {
+  xp: {
+    stop: 10,
+    discoveryCheck: 15,
+    takeawayNote: 20,
+    completeJourney: 50,
+  },
+  dailyCapXp: {
+    stop: 150,
+    discoveryCheck: 150,
+    takeawayNote: 100,
+    completeJourney: 100,
+  },
+  maxIdempotencyKeyLength: 200,
+  maxAnswerLength: 200,
+} as const;
+
+export const JourneyEventKindSchema = z.enum([
+  'stop',
+  'check',
+  'takeaway',
+  'journey_complete',
+]);
+export type JourneyEventKind = z.infer<typeof JourneyEventKindSchema>;
+
+export const DiscoveryCheckOptionSchema = z.object({
+  id: z.string().min(1).max(200),
+  value: z.string().min(1).max(200),
+});
+export type DiscoveryCheckOption = z.infer<typeof DiscoveryCheckOptionSchema>;
+
+/**
+ * A discovery check as the client sees it. The correct answer is deliberately
+ * absent: the client submits an option value, and the server compares it with the
+ * corpus relation. This is the difference between a quiz and a lookup with a
+ * hidden key.
+ */
+export const DiscoveryCheckSchema = z.object({
+  kind: z.enum(['tradition_link', 'relation_kind', 'corpus_source']),
+  passageKey: z.string(),
+  targetPassageKey: z.string().optional(),
+  targetTextId: TextIdSchema.optional(),
+  edgeKind: z.string().optional(),
+  provenance: z.enum(['jev', 'derived', 'manual']).optional(),
+  theme: z.string().optional(),
+  options: z.array(DiscoveryCheckOptionSchema).min(2),
+});
+export type DiscoveryCheck = z.infer<typeof DiscoveryCheckSchema>;
+
+/**
+ * The public shape served by GET /api/journeys/:id/checks/:passageKey. It omits
+ * the answer fields that remain on the internal check used by submit.
+ */
+export type PublicDiscoveryCheck = Omit<DiscoveryCheck, 'targetTextId' | 'edgeKind'>;
+
+export const JourneyProgressSchema = z.object({
+  journeyId: z.string(),
+  totalStops: z.number().int().nonnegative(),
+  stops: z.number().int().nonnegative(),
+  checks: z.number().int().nonnegative(),
+  takeaways: z.number().int().nonnegative(),
+  completedJourneys: z.number().int().nonnegative(),
+  xp: z.number().int().nonnegative(),
+  daysVisited: z.number().int().nonnegative(),
+  daysVisitedThisWeek: z.number().int().nonnegative(),
+  activeDays: z.array(z.string()).max(3650),
+  checkedPassages: z.array(z.string()).max(1000),
+  completedPassages: z.array(z.string()).max(1000),
+  badges: z.array(z.string()).max(100),
+  caps: z.object({
+    stop: z.object({ cap: z.number().int(), awarded: z.number().int() }),
+    discoveryCheck: z.object({ cap: z.number().int(), awarded: z.number().int() }),
+    takeawayNote: z.object({ cap: z.number().int(), awarded: z.number().int() }),
+    completeJourney: z.object({ cap: z.number().int(), awarded: z.number().int() }),
+  }),
+});
+export type JourneyProgress = z.infer<typeof JourneyProgressSchema>;
+
 export const RelatedPassageSchema = z.object({
   passageKey: z.string(),
   textId: TextIdSchema,

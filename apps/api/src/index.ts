@@ -32,6 +32,7 @@ import {
   MAX_URL_LENGTH,
   REDACT_PATHS,
   extractApiKey,
+  isPersonalizedApiPath,
   parseCorsOrigins,
 } from './lib/security';
 import { enforceEdgeAccess, rateLimitIp, requestIdentity } from './lib/edge-trust';
@@ -178,6 +179,15 @@ async function main(): Promise<void> {
         },
       };
     },
+  });
+
+  // User-specific and personalized responses must never be shared by a CDN.
+  // This is root-level so it covers routes registered by plugins, including the
+  // gamification, library, Savant quota and workspace export surfaces.
+  app.addHook('onSend', async (request, reply, payload) => {
+    const path = (request.url.split('?')[0] ?? '') as string;
+    if (isPersonalizedApiPath(path)) reply.header('Cache-Control', 'private, no-store');
+    return payload;
   });
 
   // Fastify 5 types the handler's error as `unknown`, so the shape Fastify errors

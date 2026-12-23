@@ -131,23 +131,24 @@ function SearchInner() {
   const [searched, setSearched] = useState<number | null>(null);
 
   const { query, response, activeTexts, setQuery, setResponse, setActiveTexts, toggleText, allTexts, clear, remember } = useSearchStore();
+  const coveragePromise = useRef<Promise<unknown> | null>(null);
+  const ensureCoverage = useCallback(() => {
+    if (!coveragePromise.current) {
+      coveragePromise.current = fetchCoverage().then((corpus) => {
+        if (corpus) {
+          setUnindexed(corpus.search.unindexedTexts);
+          setSearched(corpus.search.passagesIndexed);
+        }
+        return corpus;
+      });
+    }
+    return coveragePromise.current;
+  }, []);
   const [narrowOpen, setNarrowOpen] = useState(false);
   // A search covering fewer than every text is a narrower claim, so it is named
   // rather than left for the reader to infer from a result count.
   const narrowedFromDefault = activeTexts.length < TEXT_IDS.length;
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetchCoverage().then((corpus) => {
-      if (!cancelled && corpus) {
-        setUnindexed(corpus.search.unindexedTexts);
-        setSearched(corpus.search.passagesIndexed);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const { passageKeys, toggle, has } = useComparisonStore();
   const { segments: podcastSegments } = usePodcastQueue();
 
@@ -177,6 +178,9 @@ function SearchInner() {
       setLoading(true);
       setError(null);
       setLocalIndexNotice(null);
+      // Coverage is only needed to label the result; it must not fire on the
+      // landing render, where the page should make no per-visitor API call.
+      void ensureCoverage();
 
       try {
         let result = null;
@@ -254,7 +258,7 @@ function SearchInner() {
         if (!isStale()) setLoading(false);
       }
     },
-    [setQuery, setResponse, remember, router, effectiveSemantic, tSettings]
+    [setQuery, setResponse, remember, router, effectiveSemantic, tSettings, ensureCoverage]
   );
 
   const resetToHome = useCallback(() => {

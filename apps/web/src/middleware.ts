@@ -122,6 +122,12 @@ export default function middleware(request: NextRequest) {
   const response = intlMiddleware(request);
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  // The landing pages are ISR with revalidate=60. Next's default static
+  // expireTime is one year and would leak a multi-year stale-while-revalidate
+  // window; clamp the document so an edge cannot serve yesterday's passage.
+  if (['/en', '/ar', '/he'].includes(request.nextUrl.pathname)) {
+    response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60');
+  }
   return response;
 }
 

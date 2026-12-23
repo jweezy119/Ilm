@@ -27,5 +27,9 @@ export default defineConfig({
         url: `${BASE_URL}/en`,
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,
+        env: {
+          NEXT_INTERNAL_API_URL:
+            process.env.NEXT_INTERNAL_API_URL ?? 'http://127.0.0.1:4000',
+        },
       },
 });

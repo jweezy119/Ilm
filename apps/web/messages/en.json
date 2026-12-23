@@ -166,7 +166,14 @@
         "term": "the sabbath",
         "hint": "rest, obligation, exile"
       }
-    }
+    },
+    "passageOfDayLabel": "Today's passage",
+    "passageOfDayOriginal": "Original",
+    "passageOfDayTranslation": "Translation",
+    "passageOfDaySource": "Source",
+    "passageOfDayProvenance": "Source",
+    "passageOfDayRead": "Read in context",
+    "passageOfDayLicense": "License"
   },
   "common": {
     "printHandout": "Print handout",
@@ -687,7 +694,8 @@
     "badgeDesc_fact_verifier": "Verify 5 database-backed discovery checks.",
     "badgeDesc_own_understanding": "Write 3 personal takeaway notes.",
     "badgeDesc_journey_complete": "Walk through every stop of a journey.",
-    "badgeDesc_three_day_streak": "Read passages on 3 consecutive days."
+    "badgeDesc_three_day_streak": "Visit on 3 different days in a week.",
+    "daysVisited": "{count} days visited this week"
   },
   "speech": {
     "recitationHeading": "Recitation",
@@ -901,11 +909,11 @@
       }
     },
     "gamifiedTitle": "Gamified journey mode",
-    "gamifiedBody": "Show XP, reading streaks, milestone badges, and fact-based discovery checks while walking journeys. Progress is stored locally on this device for instant feedback; your saved journeys and notes stay synced.",
+    "gamifiedBody": "Show XP, days visited this week, milestone badges, and fact-based discovery checks while walking journeys. Progress is kept in the server-side journey ledger; saved journeys and notes stay synced.",
     "gamifiedEnabled": "Enabled",
     "gamifiedDisabled": "Scholarly mode",
-    "gamifiedStats": "Local progress: {xp} XP · {streak}-day streak",
-    "resetProgress": "Reset local progress",
+    "gamifiedStats": "Progress: {xp} XP · {streak} days visited this week",
+    "resetProgress": "Reset local display",
     "confirmResetProgress": "Confirm reset",
     "cancelReset": "Cancel"
   },

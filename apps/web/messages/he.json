@@ -166,7 +166,14 @@
         "term": "שבת",
         "hint": "מנוחה, מחויבות, גלות"
       }
-    }
+    },
+    "passageOfDayLabel": "פסוק היום",
+    "passageOfDayOriginal": "הטקסט המקורי",
+    "passageOfDayTranslation": "תרגום",
+    "passageOfDaySource": "מקור",
+    "passageOfDayProvenance": "מקור",
+    "passageOfDayRead": "קראו בהקשר",
+    "passageOfDayLicense": "רישיון"
   },
   "common": {
     "printHandout": "הדפס דף עבודה",
@@ -687,7 +694,8 @@
     "badgeDesc_fact_verifier": "אמת 5 בדיקות עובדות מבוססות מאגר.",
     "badgeDesc_own_understanding": "כתוב 3 הערות תובנה אישיות.",
     "badgeDesc_journey_complete": "עבור על כל התחנות של מסע.",
-    "badgeDesc_three_day_streak": "קרא קטעים ב-3 ימים רצופים."
+    "badgeDesc_three_day_streak": "ביקרו ב-3 ימים שונים בשבוע.",
+    "daysVisited": "{count} ימים שהתרגלו השבוע"
   },
   "speech": {
     "recitationHeading": "קריאה",
@@ -901,11 +909,11 @@
       }
     },
     "gamifiedTitle": "מצב מסע ממושחק",
-    "gamifiedBody": "הצג XP, רצפי קריאה, אבני דרך ובדיקות עובדות במהלך הליכה במסעות. ההתקדמות נשמרת מקומית במכשיר לתגובה מיידית; המסעות וההערות שלך נשארים שמורים.",
+    "gamifiedBody": "הצג XP, ימי ביקור השבוע, אבני דרך ובדיקות עובדות במהלך הליכה במסעות. ההתקדמות נשמרת בניהול הרשת של מסעות; המסעות וההערות שלך נשארים מסונכרנים.",
     "gamifiedEnabled": "מופעל",
     "gamifiedDisabled": "מצב מחקרי",
-    "gamifiedStats": "התקדמות מקומית: {xp} XP · רצף של {streak} ימים",
-    "resetProgress": "אפס התקדמות מקומית",
+    "gamifiedStats": "התקדמות: {xp} XP · {streak} ימי ביקור השבוע",
+    "resetProgress": "איפוס התצוגה המקומית",
     "confirmResetProgress": "אשר איפוס",
     "cancelReset": "ביטול"
   },

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import SearchClient from './SearchClient';
+import { DailyPassage } from '@/components/DailyPassage';
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -24,6 +25,8 @@ export async function generateMetadata({
   };
 }
 
+export const revalidate = 60; // Refresh near the UTC day boundary; the manifest itself is deterministic.
+
 export default async function HomePage({
   params,
 }: {
@@ -31,5 +34,10 @@ export default async function HomePage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <SearchClient />;
+  return (
+    <>
+      <DailyPassage />
+      <SearchClient />
+    </>
+  );
 }

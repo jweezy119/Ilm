@@ -11,7 +11,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, identityOf } from './shared';
-import { boundedString, safeDecodeParam } from '../lib/security';
+import { assertJsonMutationRequest, boundedString, safeDecodeParam } from '../lib/security';
 import {
   listJourneys,
   createJourney,
@@ -26,8 +26,39 @@ import {
   JourneyError,
 } from '../services/journey-graph';
 import { repairStatus } from '../services/sefaria-repair';
+import {
+  createJourneyShare,
+  getDiscoveryCheck,
+  getGamificationSummary,
+  getJourneyProgress,
+  getSharedJourneyGraph,
+  recordJourneyStop,
+  submitDiscoveryCheck,
+  GamificationError,
+} from '../services/journey-gamification';
 
 export async function registerJourneyRoutes(app: FastifyInstance): Promise<void> {
+  // Every journey write is user-owned state. Refuse a browser request whose
+  // Origin is not the configured site; missing Origin (curl/MCP) still passes.
+  app.addHook('onRequest', async (request) => {
+    if (['POST', 'PATCH', 'DELETE'].includes(request.method) && request.url.startsWith('/api/journeys')) {
+      assertJsonMutationRequest(request);
+    }
+  });
+
+  // User-specific journey/license/weights responses must never sit in a shared
+  // cache, even if a CDN rule is later added broadly.
+  app.addHook('onSend', async (request, reply, payload) => {
+    const path = request.url.split('?')[0] ?? '';
+    const personalized =
+      path.startsWith('/api/journeys') ||
+      path.startsWith('/api/gamification') ||
+      (path.startsWith('/api/users/') && path.includes('/weights')) ||
+      path === '/api/license/me' ||
+      path === '/api/workspace/export';
+    if (personalized) reply.header('Cache-Control', 'private, no-store');
+    return payload;
+  });
 /* ==========================================================================
    Journeys
    ========================================================================== */
@@ -159,10 +190,122 @@ app.delete('/api/journeys/:id/nodes/:passageKey', async (request: FastifyRequest
   }
 });
 
-app.put('/api/journeys/:id/nodes/:passageKey/note', async (request: FastifyRequest<{ Params: { id: string; passageKey: string }; Body: { note?: string | null } }>, reply: FastifyReply) => {
+app.put('/api/journeys/:id/nodes/:passageKey/note', async (request: FastifyRequest<{ Params: { id: string; passageKey: string }; Body: { note?: string | null; idempotencyKey?: string } }>, reply: FastifyReply) => {
   const userId = identityOf(request, reply);
   try {
-    return ok(await setJourneyNodeNote(userId, request.params.id, boundedString(safeDecodeParam(request.params.passageKey), 200), boundedString(request.body?.note, 2000) || null));
+    return ok(await setJourneyNodeNote(
+      userId,
+      request.params.id,
+      boundedString(safeDecodeParam(request.params.passageKey), 200),
+      boundedString(request.body?.note, 2000) || null,
+      { idempotencyKey: request.body?.idempotencyKey }
+    ));
+  } catch (error) {
+    return journeyFail(reply, error);
+  }
+});
+
+/* ==========================================================================
+   Gamification ledger
+   ==========================================================================
+   These routes are the only place XP is awarded. The client supplies an
+   idempotency key and an answer; it never supplies an XP amount or an answer
+   key. Every response is user-specific and no-store.
+ */
+
+app.get('/api/gamification/me', async (request: FastifyRequest, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  reply.header('Cache-Control', 'private, no-store');
+  return ok(await getGamificationSummary(userId));
+});
+
+app.get('/api/journeys/:id/progress', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  reply.header('Cache-Control', 'private, no-store');
+  try {
+    return ok(await getJourneyProgress(userId, request.params.id));
+  } catch (error) {
+    return journeyFail(reply, error);
+  }
+});
+
+app.post('/api/journeys/:id/stops', {
+  config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Params: { id: string }; Body: { passageKey?: string; idempotencyKey?: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  const passageKey = boundedString(request.body?.passageKey, 200);
+  const idempotencyKey = boundedString(request.body?.idempotencyKey, 200);
+  if (!passageKey || !idempotencyKey) return fail(reply, 400, 'INVALID_INPUT', 'passageKey and idempotencyKey are required');
+  try {
+    return ok(await recordJourneyStop(userId, request.params.id, passageKey, idempotencyKey));
+  } catch (error) {
+    if (error instanceof GamificationError) return fail(reply, error.status, 'GAMIFICATION_ERROR', error.message);
+    return journeyFail(reply, error);
+  }
+});
+
+app.get('/api/journeys/:id/checks/:passageKey', async (request: FastifyRequest<{ Params: { id: string; passageKey: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  reply.header('Cache-Control', 'private, no-store');
+  try {
+    return ok(await getDiscoveryCheck(userId, request.params.id, boundedString(safeDecodeParam(request.params.passageKey), 200)));
+  } catch (error) {
+    return journeyFail(reply, error);
+  }
+});
+
+app.post('/api/journeys/:id/checks', {
+  config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Params: { id: string }; Body: { passageKey?: string; answer?: string; idempotencyKey?: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  const passageKey = boundedString(request.body?.passageKey, 200);
+  const answer = boundedString(request.body?.answer, 200);
+  const idempotencyKey = boundedString(request.body?.idempotencyKey, 200);
+  if (!passageKey || !answer || !idempotencyKey) {
+    return fail(reply, 400, 'INVALID_INPUT', 'passageKey, answer, and idempotencyKey are required');
+  }
+  try {
+    return ok(await submitDiscoveryCheck({
+      userId,
+      journeyId: request.params.id,
+      passageKey,
+      answer,
+      idempotencyKey,
+    }));
+  } catch (error) {
+    if (error instanceof GamificationError) return fail(reply, error.status, 'GAMIFICATION_ERROR', error.message);
+    return journeyFail(reply, error);
+  }
+});
+
+app.post('/api/journeys/:id/share', {
+  config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  try {
+    return ok(await createJourneyShare(userId, request.params.id));
+  } catch (error) {
+    return journeyFail(reply, error);
+  }
+});
+
+app.get('/api/journeys/share/:token', async (request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) => {
+  reply.header('Cache-Control', 'private, no-store');
+  try {
+    return ok(await getSharedJourneyGraph(request.params.token));
+  } catch (error) {
+    return journeyFail(reply, error);
+  }
+});
+
+app.delete('/api/journeys/:id/share', {
+  config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+}, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  const userId = identityOf(request, reply);
+  try {
+    const { prisma } = await import('../services/passage');
+    await prisma.journeyShare.deleteMany({ where: { journeyId: request.params.id, journey: { userId } } });
+    return ok({ revoked: true });
   } catch (error) {
     return journeyFail(reply, error);
   }

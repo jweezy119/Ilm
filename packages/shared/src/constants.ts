@@ -60,6 +60,21 @@ export const TRADITION_FAMILIES: Record<TraditionFamily, { label: string; texts:
   },
 };
 
+/** Human-readable tradition grouping for the 11-text corpus. */
+export const TEXT_TRADITION_ID: Record<TextId, string> = {
+  quran: 'islam',
+  bukhari: 'islam',
+  muslim: 'islam',
+  torah: 'judaism',
+  talmud: 'judaism',
+  ot: 'judaism',
+  enoch: 'judaism',
+  nt: 'christianity',
+  gita: 'hinduism',
+  dhammapada: 'buddhism',
+  tao: 'daoism',
+};
+
 export const JOURNEY_LIMITS = {
   maxJourneys: 40,
   maxNodes: 200,

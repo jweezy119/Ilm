@@ -9,8 +9,8 @@ import {
   Award,
   Check,
   CheckCircle2,
+  CalendarDays,
   Compass,
-  Flame,
   Loader2,
   Map as MapIcon,
   PenLine,
@@ -19,15 +19,15 @@ import {
   Share2,
   Sparkles,
 } from 'lucide-react';
-import type { JourneyGraph, TextId } from '@ilm/shared';
+import type { DiscoveryCheck, JourneyGraph, TextId } from '@ilm/shared';
 import { Link } from '@/i18n/navigation';
 import { SourceBadge, type DisplaySource } from '@/components/SourceBadge';
 import { describeEdge } from '@/lib/journey-layout';
 import {
-  buildDiscoveryCheck,
   getExplorerTier,
   type BadgeId,
 } from '@/lib/journey-gamification';
+import { useJourneyProgress } from '@/lib/use-journey-progress';
 import { passageReference } from '@/lib/passage-ref';
 import { cn, getTextLabel } from '@/lib/utils';
 import { LookupableText } from '@/components/LexiconPanel';
@@ -64,6 +64,8 @@ interface WalkToast {
   xp: number;
   badges: BadgeId[];
   completed?: boolean;
+  error?: string;
+  retry?: () => void;
 }
 
 /**
@@ -99,15 +101,13 @@ export function JourneyWalkMode({
   );
 
   const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
-  const xp = useGamificationStore((s) => s.xp);
-  const streakDays = useGamificationStore((s) => s.streakDays);
-  const progress = useGamificationStore((s) => s.journeyProgress[graph.journey.id]);
-  const recordStopVisited = useGamificationStore((s) => s.recordStopVisited);
-  const recordDiscoveryCheck = useGamificationStore((s) => s.recordDiscoveryCheck);
-  const recordTakeawayNote = useGamificationStore((s) => s.recordTakeawayNote);
+  const storeXp = useGamificationStore((s) => s.xp);
+  const { progress, recordStop, getCheck, answerCheck, refresh } = useJourneyProgress(graph.journey.id);
+  const xp = progress?.xp ?? storeXp;
+  const daysVisited = progress?.daysVisitedThisWeek ?? 0;
 
-  const completedSet = useMemo(() => new Set(progress?.completedKeys ?? []), [progress]);
-  const checkedSet = useMemo(() => new Set(progress?.checkedKeys ?? []), [progress]);
+  const completedSet = useMemo(() => new Set(progress?.completedPassages ?? []), [progress]);
+  const checkedSet = useMemo(() => new Set(progress?.checkedPassages ?? []), [progress]);
 
   // Start on the first uncompleted stop, or stop 0 if all done / fresh.
   const [stepIndex, setStepIndex] = useState<number>(() => {
@@ -121,8 +121,13 @@ export function JourneyWalkMode({
   const [savedNoteFlash, setSavedNoteFlash] = useState(false);
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [toast, setToast] = useState<WalkToast | null>(null);
+  const [checkData, setCheckData] = useState<DiscoveryCheck | null>(null);
+  const [checkResult, setCheckResult] = useState<{ correct: boolean; reveal: Record<string, unknown> } | null>(null);
+  const [checkLoading, setCheckLoading] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [sessionXp, setSessionXp] = useState(0);
   const [sessionBadges, setSessionBadges] = useState<BadgeId[]>([]);
+  const pendingStopRef = useRef<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const safeIndex = Math.max(0, Math.min(stepIndex, Math.max(0, ordered.length - 1)));
@@ -149,28 +154,51 @@ export function JourneyWalkMode({
     setToast({ xp: xpGained, badges: newBadges, completed });
   }, []);
 
+  const retryStop = useCallback(async () => {
+    // Read the ref, not the captured state: the toast can hold a retry
+    // callback from the render before pendingStop was set. A stale closure
+    // would see null and silently do nothing.
+    const key = pendingStopRef.current;
+    if (!key) return;
+    pendingStopRef.current = null;
+    try {
+      const result = await recordStop(key);
+      if (result && result.xpGained > 0) {
+        showRewardToast(result.xpGained, [], result.journeyCompleted);
+      } else {
+        setToast({ xp: 0, badges: [], error: 'That stop is already saved.' });
+      }
+    } catch {
+      pendingStopRef.current = key;
+      setToast({ xp: 0, badges: [], error: 'Not saved yet. Tap retry.' });
+    }
+  }, [recordStop, showRewardToast]);
+
+  const markStop = useCallback(
+    async (passageKey: string) => {
+      if (!gamifiedMode) return;
+      pendingStopRef.current = null;
+      try {
+        const result = await recordStop(passageKey);
+        if (result && result.xpGained > 0) {
+          showRewardToast(result.xpGained, [], result.journeyCompleted);
+        }
+      } catch {
+        // A failed ledger write must not trap the reader on a stop. Keep the
+        // act pending and let them retry without losing their place.
+        pendingStopRef.current = passageKey;
+        setToast({ xp: 0, badges: [], error: 'Not saved yet. Tap retry.', retry: retryStop });
+      }
+    },
+    [gamifiedMode, recordStop, showRewardToast, retryStop]
+  );
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Mark the active stop as visited when viewed (awards XP once per stop in gamified mode).
-  useEffect(() => {
-    if (!activeNode || activeNode.missing || showSummary) return;
-    const res = recordStopVisited(graph.journey.id, activeNode.passageKey, activeNode.textId, ordered.length);
-    if (gamifiedMode) {
-      showRewardToast(res.xpGained, res.newBadges, res.journeyJustCompleted);
-    }
-  }, [
-    activeNode,
-    showSummary,
-    graph.journey.id,
-    ordered.length,
-    recordStopVisited,
-    gamifiedMode,
-    showRewardToast,
-  ]);
 
   const goPrev = useCallback(() => {
     if (showSummary) {
@@ -180,13 +208,18 @@ export function JourneyWalkMode({
     setStepIndex((i) => Math.max(0, i - 1));
   }, [showSummary]);
 
-  const goNext = useCallback(() => {
+  const goNext = useCallback(async () => {
+    if (showSummary) {
+      setShowSummary(false);
+      return;
+    }
+    if (activeNode && gamifiedMode) void markStop(activeNode.passageKey);
     if (safeIndex < ordered.length - 1) {
       setStepIndex(safeIndex + 1);
     } else {
       setShowSummary(true);
     }
-  }, [safeIndex, ordered.length]);
+  }, [activeNode, gamifiedMode, markStop, safeIndex, showSummary, ordered.length]);
 
   // Keyboard navigation (ArrowLeft / ArrowRight) when not typing inside a textarea/input.
   useEffect(() => {
@@ -219,16 +252,52 @@ export function JourneyWalkMode({
     return graph.suggested.filter((s) => s.from === activeNode.passageKey).slice(0, 3);
   }, [graph.suggested, activeNode]);
 
-  const discoveryCheck = useMemo(
-    () => (activeNode && gamifiedMode ? buildDiscoveryCheck(graph, activeNode.passageKey) : null),
-    [graph, activeNode, gamifiedMode]
-  );
+  useEffect(() => {
+    if (!activeNode || !gamifiedMode || showSummary) {
+      setCheckData(null);
+      setCheckResult(null);
+      setCheckError(null);
+      return;
+    }
+    if (progress?.checkedPassages.includes(activeNode.passageKey) && selectedChoice === null) {
+      setCheckData(null);
+      setCheckResult(null);
+      return;
+    }
 
-  const handleSelectOption = (optionId: string, isCorrect: boolean) => {
-    if (!activeNode || selectedChoice !== null) return;
+    let cancelled = false;
+    setCheckLoading(true);
+    setCheckError(null);
+    void getCheck(activeNode.passageKey)
+      .then((check) => {
+        if (!cancelled) setCheckData(check);
+      })
+      .catch(() => {
+        if (!cancelled) setCheckError('That check could not be loaded.');
+      })
+      .finally(() => {
+        if (!cancelled) setCheckLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeNode, gamifiedMode, showSummary, progress?.checkedPassages, selectedChoice, getCheck]);
+
+  const handleSelectOption = async (optionId: string, answer: string) => {
+    if (!activeNode || selectedChoice !== null || checkLoading) return;
     setSelectedChoice(optionId);
-    const res = recordDiscoveryCheck(graph.journey.id, activeNode.passageKey, isCorrect);
-    showRewardToast(res.xpGained, res.newBadges);
+    setCheckLoading(true);
+    try {
+      const result = await answerCheck(activeNode.passageKey, answer);
+      if (result) {
+        setCheckResult({ correct: result.correct, reveal: result.reveal as Record<string, unknown> });
+        if (result.xpGained > 0) showRewardToast(result.xpGained, [], false);
+      }
+    } catch {
+      setCheckError('That answer could not be verified.');
+    } finally {
+      setCheckLoading(false);
+    }
   };
 
   const handleSaveTakeaway = async () => {
@@ -237,11 +306,8 @@ export function JourneyWalkMode({
     try {
       const trimmed = draftNote.trim() || null;
       await onSaveNote(activeNode.passageKey, trimmed);
+      await refresh();
       setSavedNoteFlash(true);
-      if (trimmed && gamifiedMode) {
-        const res = recordTakeawayNote(activeNode.passageKey);
-        showRewardToast(res.xpGained, res.newBadges);
-      }
       setTimeout(() => setSavedNoteFlash(false), 2200);
     } finally {
       setSavingNote(false);
@@ -376,10 +442,10 @@ export function JourneyWalkMode({
 
           {gamifiedMode ? (
             <div className="flex items-center gap-3 text-fg-muted">
-              {streakDays > 0 ? (
-                <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
-                  <Flame className="h-3.5 w-3.5" aria-hidden />
-                  {t('streakDays', { count: streakDays })}
+              {daysVisited > 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                  {t('daysVisited', { count: daysVisited })}
                 </span>
               ) : null}
               <span className="inline-flex items-center gap-1 font-mono tabular-nums text-accent">
@@ -450,6 +516,17 @@ export function JourneyWalkMode({
             <span className="inline-flex items-center gap-1 text-fg">
               <Award className="h-3.5 w-3.5 text-accent" aria-hidden />
               {toast.badges.map((b) => t(`badge_${b}`)).join(', ')}
+            </span>
+          ) : null}
+
+          {toast.error ? (
+            <span className="inline-flex items-center gap-2 text-fg">
+              {toast.error}
+              {toast.retry ? (
+                <button type="button" onClick={() => void toast.retry?.()} className="underline">
+                  Retry
+                </button>
+              ) : null}
             </span>
           ) : null}
         </div>
@@ -613,7 +690,7 @@ export function JourneyWalkMode({
       </article>
 
       {/* Fact-Based Discovery Check (Gamified Mode only) */}
-      {gamifiedMode && discoveryCheck ? (
+      {gamifiedMode && (checkData || checkResult || alreadyChecked || checkLoading || checkError) ? (
         <section className="animate-step-in rounded-2xl border border-line bg-panel/40 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-accent">
@@ -625,68 +702,83 @@ export function JourneyWalkMode({
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                 {t('discoveryCheckDone')}
               </span>
+            ) : checkLoading ? (
+              <span className="text-[11px] text-fg-faint">…</span>
             ) : (
               <span className="text-[11px] text-fg-faint">+15 XP</span>
             )}
           </div>
 
-          <p className="mt-2 text-sm font-medium text-fg">
-            {discoveryCheck.kind === 'tradition_link'
-              ? t('checkPromptTradition')
-              : discoveryCheck.kind === 'relation_kind' && discoveryCheck.targetPassageKey
-                ? t('checkPromptRelation', { reference: passageReference(discoveryCheck.targetPassageKey) })
-                : t('checkPromptCorpus')}
-          </p>
+          {checkError ? <p className="mt-2 text-xs text-red-700 dark:text-red-300">{checkError}</p> : null}
 
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {discoveryCheck.options.map((opt) => {
-              const isSelected = selectedChoice === opt.id;
-              const revealed = selectedChoice !== null;
-              const label =
-                discoveryCheck.kind === 'relation_kind'
-                  ? describeEdge({ kind: opt.value as 'quotation' | 'allusion' | 'alignment' | 'shared-theme' }, t)
-                  : getTextLabel(opt.value as TextId);
+          {checkData && !alreadyChecked ? (
+            <>
+              <p className="mt-2 text-sm font-medium text-fg">
+                {checkData.kind === 'tradition_link'
+                  ? t('checkPromptTradition')
+                  : checkData.kind === 'relation_kind' && checkData.targetPassageKey
+                    ? t('checkPromptRelation', { reference: passageReference(checkData.targetPassageKey) })
+                    : t('checkPromptCorpus')}
+              </p>
 
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  disabled={revealed}
-                  onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
-                  className={cn(
-                    'flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-start text-sm transition-all',
-                    !revealed && 'border-line bg-raised hover:border-accent/60 hover:bg-panel',
-                    revealed && opt.isCorrect && 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
-                    revealed && isSelected && !opt.isCorrect && 'border-red-400 bg-red-500/10 text-red-800 dark:text-red-200',
-                    revealed && !opt.isCorrect && !isSelected && 'border-line/60 bg-panel/30 opacity-60'
-                  )}
-                >
-                  <span>{label}</span>
-                  {revealed && opt.isCorrect ? (
-                    <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {checkData.options.map((opt) => {
+                  const isSelected = selectedChoice === opt.id;
+                  const revealed = Boolean(checkResult) || selectedChoice !== null;
+                  const correctValue =
+                    checkData.kind === 'relation_kind'
+                      ? checkResult?.reveal.edgeKind
+                      : checkResult?.reveal.targetTextId;
+                  const isCorrectOption = Boolean(correctValue) && correctValue === opt.value;
+                  const isWrongSelected = revealed && isSelected && !isCorrectOption;
+                  const isDim = revealed && !isCorrectOption && !isSelected;
+
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={revealed || checkLoading}
+                      onClick={() => void handleSelectOption(opt.id, opt.value)}
+                      className={cn(
+                        'flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-start text-sm transition-all',
+                        !revealed && 'border-line bg-raised hover:border-accent/60 hover:bg-panel',
+                        revealed && isCorrectOption && 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
+                        isWrongSelected && 'border-red-400 bg-red-500/10 text-red-800 dark:text-red-200',
+                        isDim && 'border-line/60 bg-panel/30 opacity-60'
+                      )}
+                    >
+                      <span>
+                        {checkData.kind === 'relation_kind'
+                          ? describeEdge({ kind: opt.value as 'quotation' | 'allusion' | 'alignment' | 'shared-theme' }, t)
+                          : getTextLabel(opt.value as TextId)}
+                      </span>
+                      {revealed && isCorrectOption ? (
+                        <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {checkResult ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised px-3.5 py-2.5 text-xs text-fg-muted" aria-live="polite" role="status">
+                  <span className="font-medium text-fg">
+                    {checkResult.correct ? t('checkCorrect') : t('checkReveal')}
+                  </span>
+                  {checkData.targetPassageKey ? (
+                    <span>
+                      {passageReference(checkData.targetPassageKey)}
+                      {checkData.edgeKind ? ` · ${describeEdge({ kind: checkData.edgeKind, theme: checkData.theme }, t)}` : ''}
+                    </span>
                   ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedChoice !== null ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised px-3.5 py-2.5 text-xs text-fg-muted">
-              <span className="font-medium text-fg">
-                {discoveryCheck.options.find((o) => o.id === selectedChoice)?.isCorrect
-                  ? t('checkCorrect')
-                  : t('checkReveal')}
-              </span>
-              {discoveryCheck.targetPassageKey ? (
-                <span>
-                  {passageReference(discoveryCheck.targetPassageKey)}
-                  {discoveryCheck.edgeKind ? ` · ${describeEdge({ kind: discoveryCheck.edgeKind, theme: discoveryCheck.theme }, t)}` : ''}
-                </span>
+                  {checkData.provenance ? (
+                    <SourceBadge source={checkData.provenance as DisplaySource} />
+                  ) : null}
+                </div>
               ) : null}
-              {discoveryCheck.provenance ? (
-                <SourceBadge source={discoveryCheck.provenance as DisplaySource} />
-              ) : null}
-            </div>
+            </>
+          ) : alreadyChecked ? (
+            <p className="mt-2 text-xs text-fg-muted">{t('discoveryCheckDone')}</p>
           ) : null}
         </section>
       ) : null}

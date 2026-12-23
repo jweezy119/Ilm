@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Award, BookOpen, ChevronDown, ChevronUp, Flame, Sparkles } from 'lucide-react';
+import { Award, BookOpen, CalendarDays, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { BADGE_IDS, getExplorerTier } from '@/lib/journey-gamification';
 import { TEXT_IDS, cn } from '@/lib/utils';
 import { useGamificationStore } from '@/store';
+import { useGamificationSummary } from '@/lib/use-journey-progress';
 
 /**
  * Compact explorer progress bar for `/journeys`.
@@ -17,10 +18,10 @@ export function JourneyProgressStrip() {
   const t = useTranslations('journeys');
   const gamifiedMode = useGamificationStore((s) => s.gamifiedMode);
   const setGamifiedMode = useGamificationStore((s) => s.setGamifiedMode);
-  const xp = useGamificationStore((s) => s.xp);
-  const streakDays = useGamificationStore((s) => s.streakDays);
+  const storeXp = useGamificationStore((s) => s.xp);
+  const storeBadges = useGamificationStore((s) => s.unlockedBadges);
   const corporaExplored = useGamificationStore((s) => s.corporaExplored);
-  const unlockedBadges = useGamificationStore((s) => s.unlockedBadges);
+  const { summary } = useGamificationSummary();
 
   const [showBadges, setShowBadges] = useState(false);
 
@@ -40,8 +41,11 @@ export function JourneyProgressStrip() {
     );
   }
 
+  const xp = summary?.xp ?? storeXp;
+  const daysVisited = summary?.daysVisitedThisWeek ?? 0;
+  const badges = summary?.badges ?? storeBadges;
   const tierInfo = getExplorerTier(xp);
-  const unlockedSet = new Set(unlockedBadges);
+  const unlockedSet = new Set(badges);
 
   return (
     <section
@@ -63,14 +67,8 @@ export function JourneyProgressStrip() {
           </span>
 
           <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
-            <Flame
-              className={cn(
-                'h-3.5 w-3.5',
-                streakDays > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-fg-faint'
-              )}
-              aria-hidden
-            />
-            {t('streakDays', { count: streakDays })}
+            <CalendarDays className="h-3.5 w-3.5 text-fg-faint" aria-hidden />
+            {t('daysVisited', { count: daysVisited })}
           </span>
 
           <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
@@ -87,7 +85,7 @@ export function JourneyProgressStrip() {
             className="btn btn-secondary px-2.5 py-1.5 text-xs"
           >
             <Award className="h-3.5 w-3.5 text-accent" aria-hidden />
-            {t('milestonesCount', { count: unlockedBadges.length, total: BADGE_IDS.length })}
+            {t('milestonesCount', { count: badges.length, total: BADGE_IDS.length })}
             {showBadges ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden />
             ) : (

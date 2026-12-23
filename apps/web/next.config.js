@@ -58,6 +58,11 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 const nextConfig = {
   reactStrictMode: true,
+  // Keep the HTML freshness window at the passage's UTC refresh interval. The
+  // default expireTime is one year; combined with revalidate=60 it would emit a
+  // multi-year stale-while-revalidate window and let an edge serve yesterday's
+  // passage past midnight.
+  expireTime: 60,
   poweredByHeader: false,
   transpilePackages: ['@ilm/shared'],
   // Next blocks dev-only assets (including the HMR websocket at /_next/hmr)
@@ -83,6 +88,28 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+        ],
+      },
+      {
+        // The landing route is ISR with revalidate=60. Next's default expireTime
+        // would otherwise emit a one-year stale-while-revalidate window, which
+        // can serve yesterday's passage past the UTC day boundary. Clamp the
+        // edge/browser freshness to the same minute.
+        source: '/en',
+        headers: [
+          { key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=60' },
+        ],
+      },
+      {
+        source: '/ar',
+        headers: [
+          { key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=60' },
+        ],
+      },
+      {
+        source: '/he',
+        headers: [
+          { key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=60' },
         ],
       },
       {
@@ -126,6 +153,7 @@ const nextConfig = {
       { source: '/api/passages/:path*', destination: `${API_ORIGIN}/api/passages/:path*` },
       { source: '/api/themes/:path*', destination: `${API_ORIGIN}/api/themes/:path*` },
       { source: '/api/journeys/:path*', destination: `${API_ORIGIN}/api/journeys/:path*` },
+      { source: '/api/gamification/:path*', destination: `${API_ORIGIN}/api/gamification/:path*` },
       // The curated topic list behind the quick links. A new API route has to be
       // added here as well, or the browser gets a 404 from Next while the API is
       // serving it perfectly well one origin over.

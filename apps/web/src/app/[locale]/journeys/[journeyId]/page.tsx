@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -43,6 +43,7 @@ const JourneySharePanel = dynamic(
 );
 import { usePodcast, type SpeechSegment } from '@/components/PodcastContext';
 import { api, ApiError } from '@/lib/api';
+import { idempotencyKeyFor } from '@/lib/use-journey-progress';
 import { MAX_COMPARISON, useComparisonStore, useGamificationStore, useJourneysStore } from '@/store';
 import type { JourneyGraph } from '@ilm/shared';
 import { passageReference } from '@/lib/passage-ref';
@@ -115,6 +116,7 @@ function Journey() {
   const [savingMeta, setSavingMeta] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
+  const noteKeys = useRef(new Map<string, string>());
 
   const load = useCallback(() => {
     if (!id) return;
@@ -303,7 +305,12 @@ function Journey() {
         nodes: graph.nodes.map((n) => (n.passageKey === passageKey ? { ...n, note: next } : n)),
       });
       try {
-        await api.saveJourneyNote(id, passageKey, next);
+        // Reuse the note's idempotency key across retries: a retry after a
+        // lost response must not mint a new takeaway key. The server also
+        // dedupes on the natural (journey, passage) key, but reusing the key
+        // keeps the ledger unambiguous when the first write is still in flight.
+        const idempotencyKey = idempotencyKeyFor(noteKeys.current, passageKey);
+        await api.saveJourneyNote(id, passageKey, next, idempotencyKey);
         setNoteFor(null);
         setDraftNote('');
         setAnnouncement(t('noteSaved'));

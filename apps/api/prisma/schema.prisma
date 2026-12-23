@@ -458,6 +458,7 @@ model Journey {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   nodes JourneyNode[]
+  shares JourneyShare[]
 
   @@unique([userId, name])
   @@index([userId, updatedAt(sort: Desc)])
@@ -483,6 +484,54 @@ model JourneyNode {
   @@unique([journeyId, passageKey])
   @@index([journeyId, position])
   @@map("journey_nodes")
+}
+
+// A rewarded, idempotent act in a reader's journey.
+//
+// The event table is the ledger, not a counter. XP is derived from rows, so a
+// retry cannot create a second row and a daily cap cannot be bypassed by a
+// reload. `dedupeKey` is the natural key of the act (stop/check/takeaway/
+// completion); `idempotencyKey` is the client's request key. Both are unique per
+// user, which is what makes a double click and a network retry the same event.
+model JourneyEvent {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  journeyId      String?  @map("journey_id")
+  passageKey     String?  @map("passage_key")
+  textId         String?  @map("text_id")
+  kind           String   // stop | check | takeaway | journey_complete
+  dedupeKey      String   @map("dedupe_key")
+  idempotencyKey String   @map("idempotency_key")
+  day            String   // UTC YYYY-MM-DD; the server owns the day boundary
+  xpAwarded      Int      @default(0) @map("xp_awarded")
+  correct        Boolean?
+  pairKey        String?  @map("pair_key")
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, dedupeKey])
+  @@unique([userId, idempotencyKey])
+  @@index([userId, day, kind])
+  @@index([userId, journeyId, kind])
+  @@index([userId, passageKey])
+  @@map("journey_events")
+}
+
+// A server-side, revocable share link. The raw token is returned once and never
+// stored; only its SHA-256 digest is. A share exposes the journey structure and
+// detected relations, never the reader's notes unless a separate explicit share
+// is created for them (this first version is notes-free by design).
+model JourneyShare {
+  id        String    @id @default(cuid())
+  journeyId String    @map("journey_id")
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@index([journeyId])
+  @@map("journey_shares")
 }
 
 // A named group of saved passages. Unused by the first version of the library,
