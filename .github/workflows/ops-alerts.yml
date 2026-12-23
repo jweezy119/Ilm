@@ -142,6 +142,11 @@ jobs:
           set -euo pipefail
           : "${OPS_ADMIN_TOKEN:?Set repository secret OPS_ADMIN_TOKEN}"
 
+      - name: Debug secret lengths
+        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
+        run: |
+          printf 'admin_len=%s base_len=%s\n' "${#OPS_ADMIN_TOKEN}" "${#OPS_BASE_URL}"
+
       - name: Live checker
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
         run: |
