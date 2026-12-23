@@ -215,6 +215,13 @@ same fixture and state: the first run must include `savant-spend-50` and
 is best-effort and can evict; if you need hard guarantees, move the state file to
 a Fly volume or SQL.
 
+Verified after the issue change: synthetic run 51432520414 created issue #32,
+commented on #32 for the new Jev fixture, then recovered and closed #32; the
+run-specific label had no leftovers. Live non-dry run 51432379141 fetched
+production, returned `alerts: []`, logged `ops-alert: none`, and saved state.
+`npm test` passes: 15 ops-alert/helper tests plus the API suite (715 passed) and
+web suite (448 passed).
+
 Current auth audit (2026-12-23):
 
 - `fly secrets list -a ilm-api` (names only) shows `ADMIN_TOKEN` and
@@ -377,7 +384,8 @@ includes tokens or webhook URLs.
    unauthenticated direct `/metrics` is 403, `/api/admin/ops` is 200 with the
    admin token, and `yadailm.org/api/texts` is 200 after any change. Otherwise
    use a Fly-internal scheduler with only `OPS_ADMIN_TOKEN`.
-3. **Alert channel and schedule**: there is no Slack/Discord webhook. Set
+3. **Alert channel and schedule**: there is no Slack/Discord webhook, and an
+   existing `OPS_ALERT_WEBHOOK_URL` secret is unused; delete it if present. Set
    repository secret `OPS_ADMIN_TOKEN` (API `ADMIN_TOKEN`) and optionally
    `OPS_BASE_URL` (default `https://ilm-api.fly.dev`). The workflow supplies
    `GITHUB_TOKEN` and has `issues: write`; it creates/updates one issue labeled
