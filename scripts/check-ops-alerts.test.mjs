@@ -217,3 +217,51 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
   assert.ok(ids.includes('jev-spend-80'));
   assert.ok(payload.alerts.every((alert) => alert.title && alert.message));
 });
+
+test('dry-run CLI emits Savant 85% alerts from fixtures', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ilm-ops-alerts-savant-'));
+  const metricsFile = path.join(dir, 'metrics.txt');
+  const opsFile = path.join(dir, 'ops.json');
+  const stateFile = path.join(dir, 'state.json');
+
+  await writeFile(metricsFile, 'ilm_jev_calls_total 0\n');
+  await writeFile(
+    opsFile,
+    JSON.stringify({
+      data: {
+        ledger: {
+          day: '2026-12-21',
+          spentUsd: 0,
+          limitUsd: 2,
+          percent: 0,
+          exhausted: false,
+          available: true,
+        },
+        savant: {
+          available: true,
+          budget: { capUsd: 1, spentUsd: 0.85 },
+          today: { costUsd: 0.85 },
+        },
+      },
+    }),
+  );
+
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [
+      path.join('scripts', 'check-ops-alerts.mjs'),
+      '--dry-run',
+      '--json',
+      `--metrics-file=${metricsFile}`,
+      `--ops-file=${opsFile}`,
+      `--state-file=${stateFile}`,
+    ],
+    { cwd: process.cwd() },
+  );
+
+  const payload = JSON.parse(stdout);
+  const ids = payload.alerts.map((alert) => alert.id);
+  assert.ok(ids.includes('savant-spend-50'));
+  assert.ok(ids.includes('savant-spend-80'));
+  assert.deepEqual(payload.state.savantSpendAlerted['2026-12-21'], ['50', '80']);
+});

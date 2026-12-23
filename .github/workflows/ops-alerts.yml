@@ -1,0 +1,143 @@
+name: Ops alerts
+
+# Runs the stdlib checker every five minutes. The scheduled job is gated on the
+# repository variable OPS_ALERTS_ENABLED so it stays skipped until the secrets
+# below are configured. workflow_dispatch can run a synthetic Savant threshold
+# test without production credentials.
+#
+# Required repository secrets:
+#   OPS_ALERT_WEBHOOK_URL    Slack incoming webhook URL
+#   OPS_ADMIN_TOKEN          API ADMIN_TOKEN
+#   OPS_METRICS_EDGE_SECRET  API EDGE_AUTH_SECRET (sent as X-Ilm-Edge)
+#
+# OPS_API_BASE_URL is deliberately the public Fly hostname: GitHub Actions cannot
+# reach the Fly .internal network. Set EDGE_AUTH_SECRET on ilm-api before the
+# first scheduled run; otherwise /metrics fails closed with 403.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: no webhook and no state write'
+        type: boolean
+        default: false
+      synthetic_savant_percent:
+        description: 'Synthetic Savant spend percent (0 = live production)'
+        type: number
+        default: 0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    if: github.event_name == 'workflow_dispatch' || vars.OPS_ALERTS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OPS_API_BASE_URL: https://ilm-api.fly.dev
+      OPS_METRICS_EDGE_SECRET: ${{ secrets.OPS_METRICS_EDGE_SECRET }}
+      OPS_ADMIN_TOKEN: ${{ secrets.OPS_ADMIN_TOKEN }}
+      OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
+      OPS_STATE_FILE: .ops-alerts-state.json
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore alert state
+        if: github.event_name != 'workflow_dispatch' || (inputs.dry_run != true && inputs.synthetic_savant_percent == 0)
+        uses: actions/cache@v4
+        with:
+          path: .ops-alerts-state.json
+          key: ops-alerts-state-${{ github.run_id }}
+          restore-keys: |
+            ops-alerts-state-
+
+      - name: Synthetic Savant threshold dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
+        env:
+          SYNTHETIC_PERCENT: ${{ inputs.synthetic_savant_percent }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { writeFile } from 'node:fs/promises';
+
+          const percent = Number(process.env.SYNTHETIC_PERCENT);
+          if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+            throw new Error('synthetic_savant_percent must be between 0 and 100');
+          }
+
+          const capUsd = 1;
+          const spentUsd = Number(((capUsd * percent) / 100).toFixed(8));
+          const day = new Date().toISOString().slice(0, 10);
+
+          await writeFile(
+            '/tmp/ilm-metrics.txt',
+            [
+              'ilm_jev_provider_errors_total 0',
+              'ilm_jev_budget_exhausted_total 0',
+              'ilm_jev_busy_rejections_total 0',
+              'ilm_jev_calls_total 0',
+              '',
+            ].join('\n'),
+          );
+          await writeFile(
+            '/tmp/ilm-ops.json',
+            JSON.stringify({
+              data: {
+                ledger: {
+                  day,
+                  spentUsd: 0,
+                  limitUsd: 2,
+                  percent: 0,
+                  exhausted: false,
+                  available: true,
+                },
+                savant: {
+                  available: true,
+                  budget: { capUsd, spentUsd },
+                  today: { costUsd: spentUsd },
+                },
+              },
+            }),
+          );
+          NODE
+
+          node scripts/check-ops-alerts.mjs \
+            --dry-run \
+            --json \
+            --metrics-file /tmp/ilm-metrics.txt \
+            --ops-file /tmp/ilm-ops.json \
+            --state-file /tmp/ilm-state.json \
+            > /tmp/ilm-synthetic.json
+
+          cat /tmp/ilm-synthetic.json
+          jq -e '(.alerts | map(.id)) as $ids | ($ids | index("savant-spend-50")) != null and ($ids | index("savant-spend-80")) != null' \
+            /tmp/ilm-synthetic.json >/dev/null
+
+      - name: Check required secrets
+        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
+        run: |
+          set -euo pipefail
+          : "${OPS_ADMIN_TOKEN:?Set repository secret OPS_ADMIN_TOKEN}"
+          : "${OPS_METRICS_EDGE_SECRET:?Set repository secret OPS_METRICS_EDGE_SECRET}"
+
+      - name: Live checker
+        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            node scripts/check-ops-alerts.mjs --dry-run
+          else
+            node scripts/check-ops-alerts.mjs
+          fi
