@@ -7,12 +7,13 @@ import { CORPUS_MANIFEST, TEXT_IDS } from '@ilm/shared';
 
 const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
+const texts = CORPUS_MANIFEST.textsCount;
 
 export const LLMS_TXT = `# Ilm (علم) — Sacred Text Comparison Engine
 
 > Primary-source retrieval, statement weighing, cross-corpus silence verdicts,
 > side-by-side alignment, shared figures, and published multi-script lexicons
-> across ${passages} passages from ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah,
+> across ${passages} passages from ${texts} texts in ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah,
 > Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim,
 > Bhagavad Gita, Dhammapada, and Tao Te Ching). Zero generated prose — every score carries explicit provenance
 > (jev | laya | local | derived | ngram).
@@ -116,7 +117,7 @@ Read-only tools are free at 600/min anonymously and 500/month on a free key. The
 
 | Tool | Required Args | Optional Args | Access | What It Returns |
 | --- | --- | --- | --- | --- |
-| \`ilm_search_passages\` | \`query\` (1–500 chars) | \`texts\` (${traditions}-tradition enum), \`limit\` (1–20, default 8), \`excludeKeys\` (up to 100 keys), \`semantic\` (bool) | Free (600/min) | Ranked passages with \`passageKey\`, \`url\`, \`score\`, \`originalText\`, \`translation\`, plus corpus-level \`verdict\` and \`rerankSource\`. |
+| \`ilm_search_passages\` | \`query\` (1–500 chars) | \`texts\` (${texts}-text enum across ${traditions} traditions), \`limit\` (1–20, default 8), \`excludeKeys\` (up to 100 keys), \`semantic\` (bool) | Free (600/min) | Ranked passages with \`passageKey\`, \`url\`, \`score\`, \`originalText\`, \`translation\`, plus corpus-level \`verdict\` and \`rerankSource\`. |
 | \`ilm_cross_examine_corpora\` | \`query\` (2–500 chars) | — | Free (600/min) | Per-corpus verdict matrix across all ${traditions} traditions (\`addressed\` \\| \`partial\` \\| \`unaddressed\` \\| \`unknown\`) with top passages & \`url\`. |
 | \`ilm_compare_passages\` | \`passageKeys\` (2–8 keys) | — | Free (600/min) | Full primary texts, pairwise alignments, verbatim shared phrases, and shared themes. |
 | \`ilm_get_passage\` | \`passageKey\` | — | Free (600/min) | Exact primary-source text, original script, alternative translations, themes, and \`url\`. |
@@ -145,7 +146,7 @@ export function buildOpenApiSpec(serverUrl = 'https://ilm-api.fly.dev') {
       // tools. Kept independent of the package version, which tracks the app.
       version: '1.2.0',
       description:
-        `Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across ${passages} passages in ${traditions} sacred traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).`,
+        `Primary-source search, statement weighing, cross-corpus silence verdicts, side-by-side passage alignments, 11 shared figures, and 4-script + English published lexicons across ${passages} passages in ${texts} texts and ${traditions} traditions. Zero generated commentary; every score reports explicit provenance (jev | laya | local | derived).`,
       license: { name: 'GNU AGPL-3.0', url: 'https://github.com/jweezy119/Ilm/blob/master/LICENSE' },
     },
     servers: [{ url: serverUrl, description: 'Production Ilm API' }],

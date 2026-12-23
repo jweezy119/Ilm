@@ -10,6 +10,7 @@ import { prisma } from '../lib/db';
 import { cached, catalogueCache, corpusCache } from '../lib/corpus-cache';
 import { getPackStoreIfEnabled } from '../lib/pack-store';
 import { Passage, TextId, BookMetadata, PassageKey, createPassageKey, TEXT_METADATA } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 import type { CrossReference } from '@prisma/client';
 import { getHistoricalContext } from './historical-context';
 
@@ -597,6 +598,7 @@ export async function getTextStats(textId: TextId) {
 
   return {
     textId,
+    traditionId: TEXT_TRADITION_ID[textId],
     name: meta?.name ?? textId,
     originalLanguage: meta?.originalLanguage ?? null,
     direction: meta?.direction ?? 'ltr',
@@ -617,6 +619,7 @@ export async function getCorpusStats() {
     async () => {
       const texts = (Object.keys(TEXT_METADATA) as TextId[]).map((textId) => textId);
       const perText = await Promise.all(texts.map((textId) => getTextStats(textId)));
+      const traditionIds = [...new Set(perText.map((text) => text.traditionId).filter(Boolean))].sort();
       return {
         texts: perText,
         totals: {
@@ -624,6 +627,8 @@ export async function getCorpusStats() {
           books: perText.reduce((sum, t) => sum + t.bookCount, 0),
           crossReferences: perText.reduce((sum, t) => sum + t.crossRefCount, 0),
         },
+        traditionsCount: traditionIds.length,
+        traditionIds,
       };
     },
     catalogueCache

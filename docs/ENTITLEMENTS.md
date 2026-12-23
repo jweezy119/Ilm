@@ -6,7 +6,7 @@ the API, and the admin console should not drift apart.
 
 ## Principles
 
-- The reading room is free: all 62,154 passages across 11 traditions, search,
+- The reading room is free: all 62,154 passages across 11 texts in 6 traditions, search,
   comparison, weighing, verification, lexicons, figures, and library features.
 - No ads, no accounts required to read, no generated prose presented as
   scripture. Paid features add convenience, scale, machine access, or

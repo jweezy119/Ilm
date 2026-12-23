@@ -21,6 +21,7 @@ import { api, ApiError } from '@/lib/api';
 
 const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
+const texts = CORPUS_MANIFEST.textsCount;
 
 const BASE = 'https://ilm-api.fly.dev';
 const MCP_URL = `${BASE}/mcp`;
@@ -283,7 +284,7 @@ export function DevelopersClient() {
     <Page wide>
       <PageHeader
         title="Ilm Developer & MCP Platform"
-        description={`Zero-login Streamable HTTP MCP server (12 tools) and structured JSON API across ${passages} passages in ${traditions} sacred traditions — with one-shot citation auditing, anti-hallucination verification, corpus silence verdicts, clickable source links, and explicit provenance.`}
+        description={`Zero-login Streamable HTTP MCP server (12 tools) and structured JSON API across ${passages} passages in ${texts} texts and ${traditions} traditions — with one-shot citation auditing, anti-hallucination verification, corpus silence verdicts, clickable source links, and explicit provenance.`}
         action={
           <div className="flex items-center gap-2">
             <Link href="/verify" className="btn btn-secondary">
@@ -555,7 +556,7 @@ export function DevelopersClient() {
           <section className="rounded-2xl border border-line bg-bg p-5 text-xs leading-relaxed text-fg-muted">
             <h3 className="mb-2 text-sm font-semibold text-fg">Why Ilm MCP</h3>
             <ul className="space-y-1.5">
-              <li>• <strong>{traditions} sacred traditions</strong> ({passages} passages) — not locked to one corpus or language.</li>
+              <li>• <strong>{traditions} sacred traditions</strong> across {texts} texts ({passages} passages) — not locked to one corpus or language.</li>
               <li>• <strong>12 grounded tools</strong> including anti-hallucination citation verification (<code className="font-mono">ilm_verify_citation</code>) and statement weighing (<code className="font-mono">ilm_weigh</code>).</li>
               <li>• <strong>Zero login to start</strong> — 600 req/min free anonymous tier, no OAuth browser wall. A free key adds 500 read-only calls + 3 Savant deep-reads/month.</li>
               <li>• <strong>Honest silence</strong> — corpus-level verdicts report <code className="font-mono">unaddressed</code> instead of forcing weak matches.</li>

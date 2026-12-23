@@ -193,7 +193,8 @@ describe('MCP v2 JSON-RPC 2.0 handler', () => {
     expect(card.capabilities.tools).toHaveLength(12);
     expect(card.capabilities.prompts).toHaveLength(5);
     expect(card.capabilities.resources).toContain('ilm://skill');
-    expect(card.description).toContain('eleven sacred traditions');
+    expect(card.description).toContain(`${CORPUS_MANIFEST.textsCount} texts`);
+    expect(card.description).toContain(`${CORPUS_MANIFEST.traditionsCount} traditions`);
     expect(card.authentication.schemes).toContain('x402');
   });
 
@@ -266,15 +267,16 @@ describe('OpenAPI 3.1 & llms.txt', () => {
         '/api/lexicon',
       ])
     );
-    expect(spec.info.description).toContain(`${CORPUS_MANIFEST.traditionsCount} sacred traditions`);
+    expect(spec.info.description).toContain(`${CORPUS_MANIFEST.textsCount} texts and ${CORPUS_MANIFEST.traditionsCount} traditions`);
   });
 
-  it('documents MCP v2, Server Card, OpenAPI, 11 traditions, and llms-full.txt', () => {
+  it('documents MCP v2, Server Card, OpenAPI, 11 texts / 6 traditions, and llms-full.txt', () => {
     expect(LLMS_TXT).toContain('/mcp');
     expect(LLMS_TXT).toContain('/.well-known/mcp.json');
     expect(LLMS_TXT).toContain('/llms-full.txt');
     expect(LLMS_TXT).toContain('ilm_verify_citation');
     expect(LLMS_TXT).toContain('/openapi.json');
+    expect(LLMS_TXT).toContain(`${CORPUS_MANIFEST.textsCount} texts in ${CORPUS_MANIFEST.traditionsCount} sacred traditions`);
     expect(LLMS_TXT).toContain('quran:2:1:255');
     expect(LLMS_TXT).toContain('gita:bhagavad-gita:2:47');
 

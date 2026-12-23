@@ -17,11 +17,20 @@ const expected = {
   booksCount: counts.booksCount,
   textsCount: counts.textsCount,
   traditionsCount: counts.traditionsCount,
+  traditionIds: counts.traditionIds,
   partial: counts.partial,
 };
 
 const mismatches = Object.entries(expected)
-  .filter(([key, value]) => CORPUS_MANIFEST[key as keyof typeof expected] !== value)
+  .filter(([key, value]) => {
+    const manifestValue = CORPUS_MANIFEST[key as keyof typeof expected];
+    if (Array.isArray(value)) {
+      const manifestArray = Array.isArray(manifestValue) ? manifestValue : [];
+      return JSON.stringify([...(value as string[])].sort()) !==
+        JSON.stringify([...manifestArray].sort());
+    }
+    return manifestValue !== value;
+  })
   .map(([key, value]) => `${key}: manifest=${String(CORPUS_MANIFEST[key as keyof typeof expected])} db=${String(value)}`);
 
 if (counts.problems.length > 0) {
@@ -40,5 +49,6 @@ if (process.exitCode) process.exit(1);
 
 console.log(
   `Manifest OK: ${counts.passagesCount.toLocaleString('en-US')} passages, ${counts.booksCount} books, ` +
-    `${counts.textsCount} texts, ${counts.traditionsCount} traditions, partial=false`,
+    `${counts.textsCount} texts, ${counts.traditionsCount} traditions ` +
+    `(${counts.traditionIds.join(', ')}), partial=false`,
 );

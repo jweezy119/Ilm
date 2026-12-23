@@ -8,6 +8,7 @@
 
 import { existsSync } from 'node:fs';
 import { BookMetadata, Passage, TEXT_METADATA, TextId } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 import {
   DecodedIlmPack,
   UnpackedThemeEntry,
@@ -191,6 +192,7 @@ export class PackStore {
     const meta = TEXT_METADATA[textId];
     return {
       textId,
+      traditionId: TEXT_TRADITION_ID[textId],
       name: meta?.name ?? textId,
       originalLanguage: meta?.originalLanguage ?? null,
       direction: meta?.direction ?? 'ltr',
@@ -204,6 +206,7 @@ export class PackStore {
 
   getCorpusStats() {
     const texts = (Object.keys(TEXT_METADATA) as TextId[]).map((textId) => this.getTextStats(textId));
+    const traditionIds = [...new Set(texts.map((text) => text.traditionId).filter(Boolean))].sort();
     return {
       texts,
       totals: {
@@ -211,6 +214,8 @@ export class PackStore {
         books: texts.reduce((sum, t) => sum + t.bookCount, 0),
         crossReferences: 0,
       },
+      traditionsCount: traditionIds.length,
+      traditionIds,
     };
   }
 }

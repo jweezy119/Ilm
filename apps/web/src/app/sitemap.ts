@@ -42,7 +42,7 @@ const FIGURE_SLUGS = [
 ] as const;
 
 /**
- * Flagship passages across all eleven traditions plus every verified stop from the
+ * Flagship passages across all 11 texts in 6 traditions plus every verified stop from the
  * curated journeys so crawlers enter the passage graph immediately.
  */
 const FLAGSHIP_PASSAGE_KEYS = [

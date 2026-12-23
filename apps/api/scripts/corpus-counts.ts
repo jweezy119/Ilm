@@ -8,13 +8,15 @@
  * than the one it asserts.
  */
 import { prisma } from '../src/lib/db';
-import { TEXT_METADATA } from '@ilm/shared';
+import { TextId, TEXT_METADATA } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 
 export interface CorpusCounts {
   passagesCount: number;
   booksCount: number;
   textsCount: number;
   traditionsCount: number;
+  traditionIds: string[];
   partial: boolean;
   textIds: string[];
   problems: string[];
@@ -59,7 +61,21 @@ export async function readCorpusCounts(): Promise<CorpusCounts> {
 
   const expectedTextIds = Object.keys(TEXT_METADATA).sort();
   const actualTextIds = textRows.map((row) => row.text_id).sort();
+  const traditionIds = [
+    ...new Set(
+      actualTextIds
+        .map((textId) => TEXT_TRADITION_ID[textId as TextId])
+        .filter((traditionId): traditionId is string => Boolean(traditionId)),
+    ),
+  ].sort();
+  const unmappedTexts = actualTextIds.filter(
+    (textId) => !TEXT_TRADITION_ID[textId as TextId],
+  );
   const problems: string[] = [];
+
+  if (unmappedTexts.length > 0) {
+    problems.push(`passages reference texts without a tradition mapping: ${unmappedTexts.join(', ')}`);
+  }
 
   if (totals.passages !== textRows.reduce((sum, row) => sum + row.passages, 0)) {
     problems.push('passage count does not match the per-text breakdown');
@@ -81,7 +97,8 @@ export async function readCorpusCounts(): Promise<CorpusCounts> {
     passagesCount: totals.passages,
     booksCount,
     textsCount,
-    traditionsCount: actualTextIds.length,
+    traditionsCount: traditionIds.length,
+    traditionIds,
     partial: problems.length > 0,
     textIds: actualTextIds,
     problems,

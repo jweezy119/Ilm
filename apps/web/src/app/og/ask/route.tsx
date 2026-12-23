@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
 import type { CorpusVerdict } from '@ilm/shared';
+import { CORPUS_TEXT_COUNT, CORPUS_TRADITION_COUNT } from '@ilm/shared/constants';
 import { fetchCrossExamineForMeta } from '@/lib/server-api';
 import { OG_TRADITIONS } from '@/lib/traditions';
 import {
@@ -11,7 +12,7 @@ import {
   logOgRender,
 } from '@/lib/og-brand';
 
-const ELEVEN_TRADITIONS = OG_TRADITIONS;
+const OG_TEXTS = OG_TRADITIONS;
 
 export function verdictBadgeStyle(verdict: CorpusVerdict | undefined): {
   verdictLabel: string;
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     loadOgFonts(),
   ]);
 
-  const cards = ELEVEN_TRADITIONS.map((trad) => {
+  const cards = OG_TEXTS.map((trad) => {
     const entry = data?.resultsByCorpus?.[trad.id];
     const badge = verdictBadgeStyle(entry?.verdict);
     return {
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
         }}
       >
         <IlmOgHeader
-          sectionLabel="11-TRADITION CROSS-EXAMINATION"
+          sectionLabel={`${CORPUS_TEXT_COUNT} TEXTS · ${CORPUS_TRADITION_COUNT} TRADITIONS CROSS-EXAMINATION`}
           badgeText="Zero generated prose"
           logoSize={40}
           compact

@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
 import type { WeighPassageStance, WeighTradition } from '@ilm/shared';
+import { CORPUS_TEXT_COUNT, CORPUS_TRADITION_COUNT } from '@ilm/shared/constants';
 import { fetchWeighForMeta } from '@/lib/server-api';
 import { OG_TRADITIONS } from '@/lib/traditions';
 import {
@@ -11,7 +12,7 @@ import {
   logOgRender,
 } from '@/lib/og-brand';
 
-const ELEVEN_TRADITIONS = OG_TRADITIONS;
+const OG_TEXTS = OG_TRADITIONS;
 
 const VERDICT_COLORS: Record<string, { bg: string; fg: string; border: string; label: string }> = {
   addressed: { bg: '#064e3b', fg: '#6ee7b7', border: '#059669', label: 'ADDRESSED' },
@@ -132,7 +133,7 @@ export async function GET(request: Request) {
                 borderRadius: 999,
               }}
             >
-              {data ? overallBadge.label : 'ELEVEN TRADITIONS'}
+              {data ? overallBadge.label : `${CORPUS_TEXT_COUNT} TEXTS · ${CORPUS_TRADITION_COUNT} TRADITIONS`}
             </div>
             {data ? (
               <div style={{ display: 'flex', fontSize: 15, color: '#a8a29e' }}>
@@ -180,9 +181,9 @@ export async function GET(request: Request) {
           ) : null}
         </div>
 
-        {/* 11-Tradition Alignment Grid */}
+        {/* 11-Text · 6-Tradition Alignment Grid */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
-          {ELEVEN_TRADITIONS.map((tradition) => {
+          {OG_TEXTS.map((tradition) => {
             const entry = byText.get(tradition.id);
             const colors = VERDICT_COLORS[entry?.verdict ?? 'unknown'] ?? VERDICT_COLORS.unknown;
             const stance = topStance(entry);

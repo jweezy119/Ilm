@@ -10,7 +10,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORPUS_MANIFEST } from '../../../packages/shared/src/corpus-manifest';
+import { TEXT_TRADITION_ID } from '../../../packages/shared/src/constants';
 import { loadLocalEnv } from '../src/lib/env';
+import { getCorpusStats } from '../src/services/passage';
 import { readCorpusCounts } from '../scripts/corpus-counts';
 
 loadLocalEnv();
@@ -42,8 +44,30 @@ describe.skipIf(!dbEnabled)('corpus manifest', () => {
     expect(CORPUS_MANIFEST.booksCount).toBe(counts.booksCount);
     expect(CORPUS_MANIFEST.textsCount).toBe(counts.textsCount);
     expect(CORPUS_MANIFEST.traditionsCount).toBe(counts.traditionsCount);
+    expect(CORPUS_MANIFEST.traditionIds).toEqual(counts.traditionIds);
+    const expectedTraditionIds = [
+      ...new Set(
+        counts.textIds
+          .map((textId) => TEXT_TRADITION_ID[textId as keyof typeof TEXT_TRADITION_ID])
+          .filter((traditionId): traditionId is string => Boolean(traditionId)),
+      ),
+    ].sort();
+    expect(counts.traditionIds).toEqual(expectedTraditionIds);
+    expect(CORPUS_MANIFEST.traditionIds).toEqual(expectedTraditionIds);
     expect(CORPUS_MANIFEST.partial).toBe(false);
     expect([...CORPUS_MANIFEST.textIds].sort()).toEqual([...counts.textIds].sort());
+  });
+
+  it('exposes per-text tradition ids and distinct tradition totals in corpus stats', async () => {
+    const counts = await readCorpusCounts();
+    if (counts.passagesCount === 0) return;
+
+    const stats = await getCorpusStats();
+    expect(stats.traditionsCount).toBe(counts.traditionsCount);
+    expect(stats.traditionIds).toEqual(counts.traditionIds);
+    expect(stats.texts).toHaveLength(counts.textsCount);
+    expect(stats.texts.find((text) => text.textId === 'quran')?.traditionId).toBe('islam');
+    expect(stats.texts.find((text) => text.textId === 'nt')?.traditionId).toBe('christianity');
   });
 
   it('does not carry the retired legacy counts', () => {
@@ -54,9 +78,24 @@ describe.skipIf(!dbEnabled)('corpus manifest', () => {
   });
 
   it('does not carry retired counts in shipped copy', () => {
-    const forbidden = ['47,669', '46,464', '62,165', '9 traditions', 'nine traditions', '9-tradition', 'nine-tradition'];
+    const forbidden = [
+      '47,669',
+      '46,464',
+      '62,165',
+      '9 traditions',
+      'nine traditions',
+      '9-tradition',
+      'nine-tradition',
+      'eleven traditions',
+      '11 traditions',
+      '11-tradition',
+    ];
     const stale = walk(repoRoot)
-      .filter((file) => !file.endsWith('corpus-manifest.test.ts'))
+      .filter(
+        (file) =>
+          !file.endsWith('corpus-manifest.test.ts') &&
+          !file.endsWith('landing-no-api.spec.ts'),
+      )
       .filter((file) => {
         const content = readFileSync(file, 'utf8').toLowerCase();
         return forbidden.some((term) => content.includes(term.toLowerCase()));

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yada Ilm — Cross-Tradition Scripture Search",
-    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 62,154 passages across eleven traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
+    "description": "Search the Quran, Torah, Talmud, Old and New Testaments together — 62,154 passages across 11 texts in 6 traditions — in Hebrew, Greek, Aramaic and Arabic. Yada Ilm shows source text, citations and evidence — and says when these texts do not address a question."
   },
   "nav": {
     "jump": "Jump",
@@ -73,7 +73,7 @@
     "submit": "Search",
     "clear": "Clear",
     "heroTitle": "What the texts actually say.",
-    "heroSubtitle": "Search 62,154 passages across eleven traditions in their original languages — primary sources only, zero commentary.",
+    "heroSubtitle": "Search 62,154 passages across 11 texts in 6 traditions in their original languages — primary sources only, zero commentary.",
     "examples": "Try",
     "results": "results",
     "result": "result",
@@ -135,7 +135,7 @@
     "recent": "Recent",
     "browseByTheme": "Browse by theme",
     "searchAgain": "Search again",
-    "crossExamineCta": "Cross-examine across all eleven traditions",
+    "crossExamineCta": "Cross-examine across all 11 texts in 6 traditions",
     "trayFull": "Comparison holds 8 passages. Remove one before adding another.",
     "nothingMatched": "Nothing matched",
     "nothingMatchedLimited": "This deployment can search {indexed} of {total} texts. Try another phrasing, or clear the text filters.",
@@ -1218,7 +1218,7 @@
   "verify": {
     "title": "Citation Auditor",
     "pageTitle": "Scripture Citation Auditor",
-    "description": "Paste a sermon, khutbah, lecture transcript, article, or AI answer. Ilm deterministically extracts and verifies every scripture citation and quote across eleven sacred traditions — zero generated commentary.",
+    "description": "Paste a sermon, khutbah, lecture transcript, article, or AI answer. Ilm deterministically extracts and verifies every scripture citation and quote across 11 texts in 6 sacred traditions — zero generated commentary.",
     "trySample": "Try a sample:",
     "presetAiAudit": "AI Answer Audit (Mixed)",
     "presetComparative": "Comparative Essay",

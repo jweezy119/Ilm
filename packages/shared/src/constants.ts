@@ -258,3 +258,22 @@ export function diffQuoteTokens(claimedQuote: string, referenceText: string): Qu
       return { text: part, matched, isWord: true };
     });
 }
+
+/**
+ * Corpus copy counts, derived from the generated manifest so ingest changes
+ * cannot leave a stale tradition-count label behind. `textsCount` is the
+ * text/corpus rows; `traditionsCount` is the distinct tradition grouping.
+ */
+import { CORPUS_MANIFEST } from './corpus-manifest';
+
+export const CORPUS_TEXT_COUNT = CORPUS_MANIFEST.textsCount;
+export const CORPUS_TRADITION_COUNT = CORPUS_MANIFEST.traditionsCount;
+export const CORPUS_PASSAGES_COUNT = CORPUS_MANIFEST.passagesCount;
+
+function formatCount(value: number): string {
+  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+export const CORPUS_SUMMARY = `${CORPUS_TRADITION_COUNT} traditions · ${CORPUS_TEXT_COUNT} texts · ${formatCount(
+  CORPUS_PASSAGES_COUNT,
+)} passages`;

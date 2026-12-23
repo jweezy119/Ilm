@@ -115,13 +115,14 @@ export function passageWebUrl(passageKey: string): string {
 
 const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
+const texts = CORPUS_MANIFEST.textsCount;
 const textEnum = [...TEXT_IDS];
 
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_search_passages',
     description:
-      `Search ${passages} primary-source passages across ${traditions} traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching). Returns ranked passages with clickable Ilm URLs, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Supports excludeKeys to page past already-read passages. Zero generated commentary.`,
+      `Search ${passages} primary-source passages across ${texts} texts in ${traditions} traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, Book of Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching). Returns ranked passages with clickable Ilm URLs, a corpus-level silence verdict (whether the texts address the query at all), and explicit provenance (jev | laya | local | derived). Supports excludeKeys to page past already-read passages. Zero generated commentary.`,
     annotations: READ_ONLY_ANNOTATIONS('Search Sacred Passages'),
     inputSchema: {
       type: 'object',
@@ -446,7 +447,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ilm_weigh',
     description:
-      'Weigh a statement or question against chosen traditions. Returns, per passage, a closed-set stance (supports | contradicts | qualifies | mentions | unrelated | affirms | denies | answers | partial) with a 0-1 strength, a per-tradition rollup, and optional additive `scoring`, `figureBreakdown`, and `reasoning` (`claimStructure`, `counterSearchTerms`, `traditionAlignmentScore`, `traditionAlignment`, `strongestFor`, `strongestAgainst`). Verbatim passages only; zero generated commentary.',
+      'Weigh a statement or question against chosen texts. Returns, per passage, a closed-set stance (supports | contradicts | qualifies | mentions | unrelated | affirms | denies | answers | partial) with a 0-1 strength, a per-tradition rollup, and optional additive `scoring`, `figureBreakdown`, and `reasoning` (`claimStructure`, `counterSearchTerms`, `traditionAlignmentScore`, `traditionAlignment`, `strongestFor`, `strongestAgainst`). Verbatim passages only; zero generated commentary.',
     annotations: {
       title: 'Weigh a Claim Against Scripture',
       readOnlyHint: true,
@@ -463,9 +464,9 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         texts: {
           type: 'array',
           items: { type: 'string', enum: [...textEnum] },
-          description: 'Optional list of traditions to weigh; omit for all',
+          description: 'Optional list of texts to weigh; omit for all',
         },
-        limit: { type: 'integer', minimum: 1, maximum: 5, default: 3, description: 'Passages examined per tradition' },
+        limit: { type: 'integer', minimum: 1, maximum: 5, default: 3, description: 'Passages examined per text' },
       },
     },
   },

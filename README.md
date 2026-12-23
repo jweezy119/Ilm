@@ -4,7 +4,7 @@
 
 **What the texts actually say.**
 
-*Search, cross-examine, and compare **62,154 passages across eleven sacred traditions** — with calibrated System-1 scoring, Search v2 concept bridging, a Zero-Prose Central Brain, an MCP v2 server, published multi-script lexicons, and **zero generated prose**.*
+*Search, cross-examine, and compare **62,154 passages across 11 texts in 6 traditions** — with calibrated System-1 scoring, Search v2 concept bridging, a Zero-Prose Central Brain, an MCP v2 server, published multi-script lexicons, and **zero generated prose**.*
 
 [![Live App](https://img.shields.io/badge/Live%20App-yadailm.org-1a73e8?style=flat-square)](https://yadailm.org)
 [![API Health](https://img.shields.io/badge/API%20Health-ilm--api.fly.dev-0f766e?style=flat-square)](https://ilm-api.fly.dev/health)
@@ -13,7 +13,7 @@
 [![Tests](https://img.shields.io/badge/Tests-118%20test%20files%20passing-16a34a?style=flat-square)](#scripts)
 [![Support Hosting](https://img.shields.io/badge/Support-Keep%20Ilm%20Ad--Free-ea580c?style=flat-square)](https://yadailm.org/en/support)
 
-[Try Live App](https://yadailm.org) · [Cross-Examine 11 Traditions](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://yadailm.org/en/weigh) · [Citation Auditor](https://yadailm.org/en/verify) · [Figures Across Traditions](https://yadailm.org/en/figures) · [Study Journeys](https://yadailm.org/en/journeys) · [Developers & MCP](https://yadailm.org/en/developers) · [Pricing](https://yadailm.org/en/pricing)
+[Try Live App](https://yadailm.org) · [Cross-Examine 11 Texts in 6 Traditions](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [Weigh a Statement](https://yadailm.org/en/weigh) · [Citation Auditor](https://yadailm.org/en/verify) · [Figures Across Traditions](https://yadailm.org/en/figures) · [Study Journeys](https://yadailm.org/en/journeys) · [Developers & MCP](https://yadailm.org/en/developers) · [Pricing](https://yadailm.org/en/pricing)
 
 </div>
 
@@ -55,9 +55,9 @@ Ilm takes the opposite stance: **zero generated prose.** Every connection, verdi
 
 Click any link to see Ilm's primary-source workflows in action:
 
-- **Cross-Examine 11 Traditions:** [Ask all 11 traditions about *"forgiveness of enemies"*](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://yadailm.org/en/ask?q=grief%20and%20suffering)
-- **Weigh a Statement Against 9 Traditions:** [Weigh claims or questions (`/weigh`)](https://yadailm.org/en/weigh)
-- **Live 9-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://yadailm.org/og/ask?q=grief+and+suffering)
+- **Cross-Examine 11 Texts in 6 Traditions:** [Ask all 11 texts in 6 traditions about *"forgiveness of enemies"*](https://yadailm.org/en/ask?q=forgiveness%20of%20enemies) · [*"grief and suffering"*](https://yadailm.org/en/ask?q=grief%20and%20suffering)
+- **Weigh a Statement Against 11 Texts in 6 Traditions:** [Weigh claims or questions (`/weigh`)](https://yadailm.org/en/weigh)
+- **Live 11-Text · 6-Tradition Verdict Card (PNG):** [`/og/ask?q=grief+and+suffering`](https://yadailm.org/og/ask?q=grief+and+suffering)
 - **Figures Across Scripts:** [Abraham (`إبراهيم · אַבְרָהָם · Ἀβραάμ`)](https://yadailm.org/en/figure/abraham) · [Moses](https://yadailm.org/en/figure/moses) · [Jesus](https://yadailm.org/en/figure/jesus) · [All 11 Figures](https://yadailm.org/en/figures)
 - **Deep Passage Reading + Lexicon + Context:** [Ayat al-Kursi (`quran:2:1:255`)](https://yadailm.org/en/passage/quran/2/1/255) · [Bhagavad Gita 2:47 (`gita:bhagavad-gita:2:47`)](https://yadailm.org/en/passage/gita/bhagavad-gita/2/47) · [Dhammapada 1:5 (`dhammapada:dhammapada:1:5`)](https://yadailm.org/en/passage/dhammapada/dhammapada/1/5) · [Tao Te Ching Ch. 1 (`tao:tao-te-ching:1:1`)](https://yadailm.org/en/passage/tao/tao-te-ching/1/1)
 - **Guided Multi-Tradition Walks:** [Explore 5 Curated World-Tradition Journeys](https://yadailm.org/en/journeys)
@@ -66,14 +66,14 @@ Click any link to see Ilm's primary-source workflows in action:
 
 ## Feature Tour
 
-### 1. Cross-Examine All 9 Traditions (`/ask`) + Dynamic Verdict Cards (`/og/ask`)
-Ask a single question across the **Quran, Torah, Talmud, Old Testament, New Testament, 1 Enoch, Bhagavad Gita, Dhammapada, and Tao Te Ching** simultaneously. Ilm returns a **per-corpus Verdict Strip** (`addressed`, `partial`, `unaddressed`, `unknown`), ranked primary-source hits with inline context drawers, one-click **Start a Journey**, **Compare top passages**, **Markdown**, **Print / PDF**, and **Frictionless Share & Save** — launching the native mobile share sheet with a crisp generated **9-Tradition Verdict PNG card** (or 1-click PNG download, Copy Quote, X, and WhatsApp on desktop).
+### 1. Cross-Examine All 11 Texts in 6 Traditions (`/ask`) + Dynamic Verdict Cards (`/og/ask`)
+Ask a single question across the **Quran, Torah, Talmud, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching** simultaneously. Ilm returns a **per-corpus Verdict Strip** (`addressed`, `partial`, `unaddressed`, `unknown`), ranked primary-source hits with inline context drawers, one-click **Start a Journey**, **Compare top passages**, **Markdown**, **Print / PDF**, and **Frictionless Share & Save** — launching the native mobile share sheet with a crisp generated **11-Text · 6-Tradition Verdict PNG card** (or 1-click PNG download, Copy Quote, X, and WhatsApp on desktop).
 
 ### 2. Search v2 (`concept-bridge.ts`) & Zero-Prose Central Brain (`QueryMemory`)
 - **Cross-Tradition Concept Bridge:** Deterministic curated philosophical bridges expand queries across traditions without generating prose (e.g., *forgiveness ↔ non-hatred / detachment / yielding*, *charity ↔ almsgiving / generosity / dana*, *prayer ↔ meditation / stillness*).
 - **Zero-Prose Central Brain:** Persistent Postgres `QueryMemory` + `QueryPassageMemory` + anonymized reader signals (`QueryPassageSignal`, `PassagePairSignal`) fuse proven relevance into search and serve pre-warmed cross-examinations in **`<150 ms`** over HTTPS.
 
-### 3. Unified 9-Tradition Knowledge Graph & Side-by-Side Comparison (`/compare`)
+### 3. Unified 11-Text · 6-Tradition Knowledge Graph & Side-by-Side Comparison (`/compare`)
 - **899 cross-tradition world edges** (`detectedBy: 'derived'`) weave Bhagavad Gita, Dhammapada, and Tao Te Ching passages into Ilm's `CrossReference` graph alongside Abrahamic cross-references.
 - Compare **2–8 passages** side by side with batched pair alignment, verbatim phrase highlights, synchronized scrolling, dynamic OpenGraph cards (`/og/passage`), and shareable `?keys=...` URLs.
 
@@ -101,7 +101,7 @@ Tap any word in a passage to open published reference definitions — cached acr
 Ilm ships a first-class, zero-prose Model Context Protocol server (`POST /mcp`, `GET /.well-known/mcp/server-card.json`, plus a local stdio bridge in `packages/ilm-mcp/`):
 - **10 Free Read-Only Annotated Tools:** `ilm_audit_text` (one-shot document/transcript citation auditor with verse ranges & Arabic/Hebrew parsing), `ilm_verify_citation`, `ilm_search_passages`, `ilm_cross_examine_corpora`, `ilm_get_passage`, `ilm_compare_passages`, `ilm_lookup_lexicon`, `ilm_get_figure`, `ilm_get_chapter_context`, `ilm_find_related_passages`.
 - **2 Advanced Research Tools:** `ilm_weigh` (statement weighing) and `ilm_research` (long-context research via SubQ Savant with ranked-search fallback) — included with Developer API keys (`/en/pricing`, with self-serve Square key claiming) or payable per call by autonomous agents via **x402** (EVM & Solana, advertised to the Bazaar).
-- **`ilm://` Resources & 5 Research Prompts** with JSON-RPC batching so Claude, Cursor, Windsurf, and custom agents can verify citations and cross-examine all 11 traditions without hallucinating verses.
+- **`ilm://` Resources & 5 Research Prompts** with JSON-RPC batching so Claude, Cursor, Windsurf, and custom agents can verify citations and cross-examine all 11 texts in 6 traditions without hallucinating verses.
 
 ---
 
@@ -121,7 +121,7 @@ deploy/hf-laya     Free 16 GB RAM Hugging Face Space Docker package for the Laya
 flowchart LR
   Web["Next.js 16 Web\n(EN / AR / HE + Dynamic OG)"] --> API["Fastify API\n(Search v2 + Central Brain + MCP v2)"]
   Agents["AI Agents (MCP)"] --> API
-  API --> PG[("PostgreSQL 16\n62,154 Passages · 11 Traditions\nQueryMemory · Lexicon · CrossRefs")]
+  API --> PG[("PostgreSQL 16\n62,154 Passages · 11 Texts · 6 Traditions\nQueryMemory · Lexicon · CrossRefs")]
   API --> Chain{"Judge Chain\n(JUDGE_MODE)"}
   Chain -->|"laya-only / laya-first\n($0, ~40-150ms)"| Laya["LayaJudge\n@receptron/laya ONNX\nor Free HF Space Sidecar"]
   Laya -->|"Uncertain IDs only\n(laya-first + key)"| Jev["SdkJudge\nTypeSafe Jev"]
@@ -140,7 +140,7 @@ Instead of generating prose, both **Laya** (`@receptron/laya`) and **Jev** (`@ty
 
 ---
 
-## Corpus (11 Sacred Traditions)
+## Corpus (11 Texts · 6 Traditions)
 
 | Text | Language | Structure | Passages | Source |
 | --- | --- | --- | --- | --- |
@@ -229,7 +229,7 @@ GET    /api/traffic                               aggregate anonymized daily API
 POST   /api/search                                unified Search v2 (FTS + Concept Bridge + Brain + silence verdict)
 GET    /api/search/suggest?q=                     autocomplete
 POST   /api/search/intent                         classify query intent
-GET    /api/cross-examine?q=                      cached 11-tradition verdict matrix (also POST /api/cross-examine)
+GET    /api/cross-examine?q=                      cached 11-text / 6-tradition verdict matrix (also POST /api/cross-examine)
 
 GET    /api/brain/stats                           Central Brain telemetry (learned queries, passage links, signals)
 POST   /api/signals/query                         anonymized query-passage relevance signal
@@ -252,7 +252,7 @@ GET    /api/library                               saved passages & collections (
 GET    /api/texts                                 corpus summary, books & chapters
 GET    /api/tts?text=&lang=                       cached text-to-speech audio
 
-GET    /og/ask?q=                                 dynamic 11-tradition verdict OpenGraph PNG card (web)
+GET    /og/ask?q=                                 dynamic 11-text / 6-tradition verdict OpenGraph PNG card (web)
 GET    /og/weigh?q=                               dynamic statement-weighing OpenGraph PNG card (web)
 GET    /og/passage?key=                           dynamic passage citation OpenGraph PNG card (web)
 GET    /og/compare?keys=                          dynamic comparison OpenGraph PNG card (web)

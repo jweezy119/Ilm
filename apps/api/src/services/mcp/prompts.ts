@@ -9,6 +9,7 @@ import { CORPUS_MANIFEST } from '@ilm/shared';
 
 const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
+const texts = CORPUS_MANIFEST.textsCount;
 
 export interface McpPromptArgument {
   name: string;
@@ -26,7 +27,7 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
   {
     name: 'cross_examine_topic',
     description:
-      `Cross-examine one question across all ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching), explicitly reporting silence verdicts, clickable Ilm URLs, and verbatim primary texts.`,
+      `Cross-examine one question across all ${texts} texts in ${traditions} traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching), explicitly reporting silence verdicts, clickable Ilm URLs, and verbatim primary texts.`,
     arguments: [
       {
         name: 'topic',

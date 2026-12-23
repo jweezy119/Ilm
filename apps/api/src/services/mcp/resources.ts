@@ -15,10 +15,11 @@ import { passageWebUrl } from './tools';
 
 const passages = CORPUS_MANIFEST.passagesCount.toLocaleString('en-US');
 const traditions = CORPUS_MANIFEST.traditionsCount;
+const texts = CORPUS_MANIFEST.textsCount;
 
 const ILM_SKILL_MARKDOWN = `# Ilm Scripture Research Skill
 
-Use Ilm's hosted MCP server (${passages} primary-source passages across ${traditions} traditions: Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching) with zero generated commentary.
+Use Ilm's hosted MCP server (${passages} primary-source passages from ${texts} texts in ${traditions} traditions: Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching) with zero generated commentary.
 
 ## Grounding Rules
 1. Never quote scripture from memory — call \`ilm_verify_citation\` or \`ilm_get_passage\` first.
@@ -49,7 +50,7 @@ export const MCP_RESOURCES: McpResourceDefinition[] = [
     uri: 'ilm://corpora',
     name: 'Ilm Sacred Text Corpora Catalog',
     description:
-      `Live verse counts, scripts, and canonical passageKey grammar across ${traditions} sacred traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching).`,
+      `Live verse counts, scripts, and canonical passageKey grammar across ${texts} texts in ${traditions} traditions (Quran, Torah, Talmud/Mishnah, Old Testament, New Testament, 1 Enoch, Sahih al-Bukhari, Sahih Muslim, Bhagavad Gita, Dhammapada, and Tao Te Ching).`,
     mimeType: 'application/json',
   },
   {
