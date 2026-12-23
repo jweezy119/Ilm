@@ -106,7 +106,7 @@ machine. It never shows raw labels that could carry IPs, query text, or prompts.
 | AI health | `/metrics` Jev counters + `/health`/`/ready` + `/api/texts` | Provider errors, busy rejections, budget exhaustion, calls; one status sentence; derived vs Jev share when available |
 | Reader experience | `/metrics` counters + `/health`/`/ready` + `/api/texts` | 429/busy count, keyed vs anonymous split, p95 when logged, derived vs Jev share; route-level events when present |
 | Cache & traffic | Optional Cloudflare analytics via `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` | Cache hit %, requests, unique visitors, origin MB, top 5 paths. Shows **not connected** when tokens are absent; never fails the page |
-| System health | `/health`, `/ready`, `/api/texts` + optional Fly metrics via `FLY_API_TOKEN` | API up/ready, manifest version/generatedAt/stale/partial, counts, RSS vs limit, CPU, machine count, last ingest/version |
+| System health | `/health`, `/ready`, `/api/texts` + optional Fly metrics via `FLY_API_TOKEN` | API up/ready, manifest fingerprint/generatedAt/stale/partial, counts, RSS vs limit, CPU, machine count, last ingest/version |
 | Recent events | `/metrics` event log + `/health`/`/ready` | Last 20 provider-error/budget/busy events with timestamps; route labels when available; links to Fly/Cloudflare dashboards |
 | Quick links | Static links | Fly dashboard, Cloudflare analytics, GitHub Actions, `/metrics` (internal link) |
 
@@ -120,13 +120,26 @@ dashboard link. The page has a manual refresh, a 30-second auto-refresh toggle, 
 The `/ops` page is intentionally isolated: its client bundle is about 27 KB gzipped,
 well below the 80 KB per-route and 200 KB total budgets.
 
+`manifest.version` is a per-process counter: it starts at 0, increments on
+manifest invalidation/expiry, and resets on restart. It is not a content
+fingerprint and must not be used alone for cache busting. `/api/texts` and
+`/ready` also return `manifest.fingerprint`, a sha256 over manifest counts,
+text IDs, coverage, and indexed text lists; it is stable across restarts for
+unchanged content and changes on ingest/rebuild with different counts. `/ops`
+displays the fingerprint; use `?v=<fingerprint>` (or the fingerprint as a
+cache key) when a client needs a stable content version. If counts do not move
+but passage text changes, a full content hash would be required; the current
+manifest is count/coverage based.
+
 ## 4. Alert checker
 
 The documented-but-unwired alerts are wired through a small Node script that uses
 only the standard library. It fetches `/api/admin/ops` (or the `/ops` API) and
-`/metrics` through the authenticated path, computes deltas from a small JSON state
-file, and sends alerts to a Slack webhook or logs them in dry-run. It does not add
-a Prometheus/Grafana dependency.
+`/metrics` through the authenticated path, computes deltas from a small JSON
+state file, and sends alerts to a Slack webhook or logs them in dry-run. It
+does not add a Prometheus/Grafana dependency. Spend alerts read the SQL daily
+ledger from `/api/admin/ops` for both Jev (`ledger`) and Savant
+(`savant.today.costUsd` / `savant.budget.capUsd`), not per-process gauges.
 
 Files:
 
@@ -172,10 +185,20 @@ Rules implemented:
 4. **Daily spend at 50% and 80% of cap** — reads `ledger.percent` from `/api/admin/ops`;
    emits one alert per threshold per UTC day; titles “Approaching Jev daily cap.”
    The state file records which thresholds already alerted.
+5. **Savant daily spend at 50% and 80% of cap** — reads `savant.today.costUsd`
+   and `savant.budget.capUsd` from `/api/admin/ops` (the SQL daily ledger), and
+   emits one alert per threshold per UTC day; titles
+   “Approaching Savant daily cap.” Savant thresholds use a separate state key so
+   they cannot collide with Jev thresholds.
+
+Credentials: a public base URL requires both `OPS_METRICS_EDGE_SECRET` and
+`OPS_ADMIN_TOKEN`; an internal `.internal`/localhost base URL needs only
+`OPS_ADMIN_TOKEN` because the API trusts its internal hostname. Fixtures
+(`--metrics-file` plus `--ops-file`) need neither.
 
 State file: `.ops-alerts-state.json` (gitignored; default
 `OPS_STATE_FILE`). It contains counters, a provider streak, and per-day spend
-threshold flags — no secrets. If the state file is lost, thresholds can repeat
+thresholds for Jev and Savant — no secrets. If the state file is lost, thresholds
 once until the next successful run.
 
 Environment variables added or documented:

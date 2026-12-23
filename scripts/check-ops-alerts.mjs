@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Small scheduled ops checker for the four Jev/ledger alerts.
+ * Small scheduled ops checker for Jev ledger alerts and Savant daily-spend
+ * thresholds.
  *
  * It reads Prometheus text (or a fixture with --metrics-file) and the admin-gated
  * /api/admin/ops JSON (or --ops-file), computes deltas since the previous run,
@@ -56,6 +57,7 @@ export function emptyState() {
     counters: null,
     providerStreak: 0,
     spendAlerted: {},
+    savantSpendAlerted: {},
   };
 }
 
@@ -72,33 +74,32 @@ function delta(current, previous) {
   return Math.max(0, current - previous);
 }
 
-function appendSpendAlert(state, day, threshold) {
-  state.spendAlerted[day] ??= [];
-  if (!state.spendAlerted[day].includes(String(threshold))) state.spendAlerted[day].push(String(threshold));
+function appendSpendAlert(spendAlerted, day, threshold) {
+  spendAlerted[day] ??= [];
+  if (!spendAlerted[day].includes(String(threshold))) spendAlerted[day].push(String(threshold));
 }
 
-export function evaluateAlerts({ counters, ledger, previous, now, config = {} }) {
+export function evaluateAlerts({ counters, ledger, savant = null, previous, now, config = {} }) {
   const sustainedRuns = config.sustainedRuns ?? 2;
   const minBusyDelta = config.minBusyDelta ?? 1;
   const day = ledger?.day ?? new Date(now).toISOString().slice(0, 10);
   const prevCounters = previous?.counters ?? null;
-  const restarted = Boolean(prevCounters) && (
-    counters.providerErrors < prevCounters.providerErrors ||
-    counters.budgetExhausted < prevCounters.budgetExhausted ||
-    counters.busyRejections < prevCounters.busyRejections
-  );
+  const restarted =
+    Boolean(prevCounters) &&
+    (counters.providerErrors < prevCounters.providerErrors ||
+      counters.budgetExhausted < prevCounters.budgetExhausted ||
+      counters.busyRejections < prevCounters.busyRejections);
 
   const providerDelta = delta(counters.providerErrors, prevCounters?.providerErrors);
   const budgetDelta = delta(counters.budgetExhausted, prevCounters?.budgetExhausted);
   const busyDelta = delta(counters.busyRejections, prevCounters?.busyRejections);
 
-  const providerStreak = restarted
-    ? 0
-    : (previous?.providerStreak ?? 0) + (providerDelta > 0 ? 1 : 0);
+  const providerStreak = restarted ? 0 : (previous?.providerStreak ?? 0) + (providerDelta > 0 ? 1 : 0);
 
   const alerts = [];
   const push = (alert) => alerts.push(alert);
   const spendAlerted = { ...(previous?.spendAlerted ?? {}) };
+  const savantSpendAlerted = { ...(previous?.savantSpendAlerted ?? {}) };
 
   if (providerDelta > 0 && providerStreak >= sustainedRuns) {
     push({
@@ -122,7 +123,7 @@ export function evaluateAlerts({ counters, ledger, previous, now, config = {} })
     push({
       id: 'jev-busy-saturation',
       severity: 'warning',
-      title: 'Semaphore saturation; anonymous traffic being 429\'d',
+      title: "Semaphore saturation; anonymous traffic being 429'd",
       message: `${busyDelta} new busy rejection(s) in the last check window.`,
     });
   }
@@ -136,12 +137,29 @@ export function evaluateAlerts({ counters, ledger, previous, now, config = {} })
           title: `Approaching Jev daily cap (${threshold}%)`,
           message: `${Math.round(ledger.percent)}% of today’s cap used (${formatUsd(ledger.spentUsd)} of ${formatUsd(ledger.limitUsd)}).`,
         });
-        appendSpendAlert({ spendAlerted }, day, threshold);
+        appendSpendAlert(spendAlerted, day, threshold);
       }
     }
   }
 
-  return { alerts, providerStreak: restarted ? 0 : providerStreak, spendAlerted };
+  const savantCap = savant?.budget?.capUsd;
+  const savantSpent = savant?.today?.costUsd ?? savant?.budget?.spentUsd ?? 0;
+  if (savant?.available && Number.isFinite(savantCap) && savantCap > 0 && Number.isFinite(savantSpent)) {
+    const savantPercent = Math.round((savantSpent / savantCap) * 100);
+    for (const threshold of LEDGER_THRESHOLDS) {
+      if (savantPercent >= threshold && !(savantSpendAlerted[day] ?? []).includes(String(threshold))) {
+        push({
+          id: `savant-spend-${threshold}`,
+          severity: threshold >= 80 ? 'critical' : 'warning',
+          title: `Approaching Savant daily cap (${threshold}%)`,
+          message: `${Math.round(savantPercent)}% of today’s Savant cap used (${formatUsd(savantSpent)} of ${formatUsd(savantCap)}).`,
+        });
+        appendSpendAlert(savantSpendAlerted, day, threshold);
+      }
+    }
+  }
+
+  return { alerts, providerStreak: restarted ? 0 : providerStreak, spendAlerted, savantSpendAlerted };
 }
 
 function formatUsd(value) {
@@ -149,27 +167,30 @@ function formatUsd(value) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 }
 
-function updateState({ counters, providerStreak, spendAlerted, now }) {
+function updateState({ counters, providerStreak, spendAlerted, savantSpendAlerted, now }) {
   return {
     version: 1,
     lastRun: new Date(now).toISOString(),
     counters,
     providerStreak,
     spendAlerted,
+    savantSpendAlerted,
   };
 }
 
 export async function sendAlerts(alerts, webhookUrl, dryRun = false) {
   if (alerts.length === 0) return;
   if (dryRun) {
-    for (const alert of alerts) console.error(`OPS_ALERT_DRY_RUN ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
+    for (const alert of alerts)
+      console.error(`OPS_ALERT_DRY_RUN ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
     return;
   }
   const body = {
     text: alerts.map((alert) => `*${alert.severity.toUpperCase()}* — ${alert.title}\n${alert.message}`).join('\n\n'),
   };
   if (!webhookUrl) {
-    for (const alert of alerts) console.error(`OPS_ALERT ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
+    for (const alert of alerts)
+      console.error(`OPS_ALERT ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
     return;
   }
   const response = await fetch(webhookUrl, {
@@ -219,8 +240,15 @@ Environment:
     const headers = {};
     if (process.env.OPS_METRICS_EDGE_SECRET) headers['x-ilm-edge'] = process.env.OPS_METRICS_EDGE_SECRET;
     if (process.env.OPS_ADMIN_TOKEN) headers['x-admin-token'] = process.env.OPS_ADMIN_TOKEN;
-    if (!process.env.OPS_METRICS_EDGE_SECRET && !process.env.OPS_ADMIN_TOKEN) {
-      console.error('Set OPS_METRICS_EDGE_SECRET and OPS_ADMIN_TOKEN (or use --metrics-file/--ops-file).');
+    const isInternal = /\.internal(?::|\/|$)/.test(base) || /^https?:\/\/(localhost|127\.0\.0\.1)(?::|\/|$)/.test(base);
+    const missingEdge = !isInternal && !process.env.OPS_METRICS_EDGE_SECRET;
+    const missingAdmin = !process.env.OPS_ADMIN_TOKEN;
+    if (missingEdge || missingAdmin) {
+      console.error(
+        missingEdge
+          ? 'Set OPS_METRICS_EDGE_SECRET for the public /metrics endpoint (or use an internal base URL).'
+          : 'Set OPS_ADMIN_TOKEN for /api/admin/ops (or use --ops-file).',
+      );
       return 2;
     }
     const metricsResponse = await fetch(`${base}/metrics`, {
@@ -240,6 +268,7 @@ Environment:
   const evaluated = evaluateAlerts({
     counters,
     ledger,
+    savant: ops?.data?.savant ?? null,
     previous,
     now: Date.now(),
     config: { sustainedRuns: dryRun ? 1 : 2 },
@@ -248,6 +277,7 @@ Environment:
     counters,
     providerStreak: evaluated.providerStreak,
     spendAlerted: evaluated.spendAlerted,
+    savantSpendAlerted: evaluated.savantSpendAlerted,
     now: Date.now(),
   });
 
@@ -276,6 +306,6 @@ if (isMain) {
     (error) => {
       console.error(error instanceof Error ? error.message : error);
       process.exit(2);
-    }
+    },
   );
 }

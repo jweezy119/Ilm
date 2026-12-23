@@ -53,6 +53,19 @@ describe('ops display helpers', () => {
     });
     expect(manifestLabel(numeric)).toContain('v7');
     expect(manifestLabel(numeric)).not.toContain('unknown');
+
+    // The stable content fingerprint is the useful /ops/cache-busting label;
+    // version remains a per-process counter.
+    expect(
+      manifestLabel(
+        manifestInfo({
+          version: 0,
+          generatedAt: '2026-12-23T12:00:00.000Z',
+          fingerprint: 'abcdef1234567890',
+        }),
+      ),
+    ).toContain('manifest abcdef12');
+    expect(manifestLabel(manifestInfo({ version: 0, generatedAt: '2026-12-23T12:00:00.000Z' }))).toContain('v0');
   });
 
   it('uses optional (Fly) instead of a bare dash for an unset memory limit', () => {
@@ -85,7 +98,7 @@ describe('ops display helpers', () => {
         enabled: true,
         mode: 'in-process',
         callsByOutcome: { success: 2, error: 0, cache_hit: 1 },
-      })
+      }),
     ).toBe('Enabled — 3 calls since process start');
     expect(layaStatusLabel(null)).toBe('Laya status unavailable');
   });
@@ -112,8 +125,6 @@ describe('ops display helpers', () => {
       },
     } as unknown as Parameters<typeof healthStatus>[0]['savant'];
 
-    expect(healthStatus({ ledger, jev: null, budget: null, savant })).toBe(
-      'Savant cap reached — deep reads fall back'
-    );
+    expect(healthStatus({ ledger, jev: null, budget: null, savant })).toBe('Savant cap reached — deep reads fall back');
   });
 });

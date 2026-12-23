@@ -102,6 +102,37 @@ test('evaluateAlerts emits a 50% spend alert only once per day', () => {
   assert.ok(!second.alerts.some((alert) => alert.id === 'jev-spend-50'));
 });
 
+test('evaluateAlerts emits Savant 50/80 spend alerts and dedupes per day', () => {
+  const savant = {
+    available: true,
+    budget: { capUsd: 1, spentUsd: 0.8 },
+    today: { costUsd: 0.8 },
+  };
+  const base = { counters, providerStreak: 0, spendAlerted: {}, savantSpendAlerted: {} };
+  const first = evaluateAlerts({
+    counters,
+    ledger: null,
+    savant,
+    previous: base,
+    now: Date.parse('2026-12-21T18:00:00.000Z'),
+  });
+  assert.ok(
+    first.alerts.map((alert) => alert.id).includes('savant-spend-50'),
+  );
+  assert.ok(first.alerts.map((alert) => alert.id).includes('savant-spend-80'));
+  assert.deepEqual(first.savantSpendAlerted['2026-12-21'], ['50', '80']);
+
+  const second = evaluateAlerts({
+    counters,
+    ledger: null,
+    savant,
+    previous: { ...base, ...first },
+    now: Date.parse('2026-12-21T18:05:00.000Z'),
+  });
+  assert.ok(!second.alerts.some((alert) => alert.id === 'savant-spend-50'));
+  assert.ok(!second.alerts.some((alert) => alert.id === 'savant-spend-80'));
+});
+
 test('dry-run never posts to the webhook', async () => {
   const originalFetch = global.fetch;
   let calls = 0;
@@ -114,7 +145,7 @@ test('dry-run never posts to the webhook', async () => {
     await sendAlerts(
       [{ id: 'test', severity: 'warning', title: 'Test', message: 'test' }],
       'https://hooks.example.com/test',
-      true
+      true,
     );
   } finally {
     global.fetch = originalFetch;
@@ -137,7 +168,7 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
       'ilm_jev_busy_rejections_total 1',
       'ilm_jev_calls_total 100',
       '',
-    ].join('\n')
+    ].join('\n'),
   );
   await writeFile(
     opsFile,
@@ -152,7 +183,7 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
           available: true,
         },
       },
-    })
+    }),
   );
   await writeFile(
     stateFile,
@@ -162,7 +193,7 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
       counters,
       providerStreak: 1,
       spendAlerted: {},
-    })
+    }),
   );
 
   const { stdout } = await execFileAsync(
@@ -175,7 +206,7 @@ test('dry-run CLI emits expected alert payloads from fixtures', async () => {
       `--ops-file=${opsFile}`,
       `--state-file=${stateFile}`,
     ],
-    { cwd: process.cwd() }
+    { cwd: process.cwd() },
   );
 
   const payload = JSON.parse(stdout);

@@ -6,6 +6,7 @@
  * belong to one app instance, not to the module.
  */
 
+import { createHash } from 'node:crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TextId, TextIdSchema, parseCitation, ComparisonRequestSchema } from '@ilm/shared';
 import { PassageKeySchema, RecommendationBodySchema, WeightsBodySchema } from './schemas';
@@ -57,14 +58,54 @@ import { recordCoStudyPair } from '../services/brain';
 import { getEmbeddingConfig } from '../services/embeddings';
 import { getHistoricalContext } from '../services/historical-context';
 
-export async function registerPassageRoutes(app: FastifyInstance): Promise<void> {
-interface Coverage {
+export interface Coverage {
 indexedPassages: number;
 allTexts: string[];
 /** Texts the engine has, or null when it has all of them. */
 indexedTexts: string[] | null;
 }
 
+export interface ManifestFingerprintInput {
+totals: { passages: number; books: number; crossReferences: number };
+texts: Array<{
+textId: string;
+passageCount: number;
+bookCount: number;
+themeCount: number;
+crossRefCount: number;
+alignmentCount: number;
+}>;
+traditionsCount: number;
+traditionIds: string[];
+}
+
+/**
+ * Stable fingerprint for the manifest content. It deliberately excludes
+ * generatedAt/version so a process restart with unchanged corpus counts keeps
+ * the same fingerprint; ingest changes the counts and therefore the fingerprint.
+ * /ops displays it as a short label, and clients can use it for ?v= cache keys.
+ */
+export function manifestFingerprint(input: ManifestFingerprintInput, coverage: Coverage): string {
+const stable = {
+totals: input.totals,
+texts: input.texts.map((text) => ({
+textId: text.textId,
+passageCount: text.passageCount,
+bookCount: text.bookCount,
+themeCount: text.themeCount,
+crossRefCount: text.crossRefCount,
+alignmentCount: text.alignmentCount,
+})),
+traditionsCount: input.traditionsCount,
+traditionIds: input.traditionIds,
+allTexts: coverage.allTexts,
+indexedTexts: coverage.indexedTexts,
+indexedPassages: coverage.indexedPassages,
+};
+return createHash('sha256').update(JSON.stringify(stable)).digest('hex').slice(0, 16);
+}
+
+export async function registerPassageRoutes(app: FastifyInstance): Promise<void> {
 let coverageMemo: { at: number; value: Coverage } | null = null;
 
 /** Index coverage, recomputed at most every 60s. See the call site for why. */
@@ -161,6 +202,7 @@ interface CorpusManifest {
   coverage: Coverage;
   generatedAt: number;
   version: number;
+  fingerprint: string;
   stale?: boolean;
   partial?: boolean;
 }
@@ -190,7 +232,13 @@ function buildCorpusManifest(): Promise<CorpusManifest> {
   return (async () => {
     const stats = await getCorpusStats();
     const coverage = await coverageCache(stats.totals.passages);
-    return { stats, coverage, generatedAt: Date.now(), version: manifestVersion };
+    return {
+      stats,
+      coverage,
+      generatedAt: Date.now(),
+      version: manifestVersion,
+      fingerprint: manifestFingerprint(stats, coverage),
+    };
   })();
 }
 
@@ -246,6 +294,7 @@ async function getCorpusManifest(): Promise<CorpusManifest> {
       coverage: stale.coverage,
       generatedAt: stale.generatedAt,
       version: stale.version,
+      fingerprint: stale.fingerprint,
       stale: true,
       partial: stale.partial,
     };
@@ -314,6 +363,7 @@ app.get('/ready', async (_request, reply) => {
     manifest: {
       version: snapshot.version,
       generatedAt: snapshot.generatedAt,
+      fingerprint: snapshot.fingerprint,
       stale: snapshot.stale ?? false,
     },
     search: { ready: true, engine: engineName },
@@ -619,6 +669,7 @@ app.get('/api/texts', async (request: FastifyRequest<{ Querystring: { include?: 
     manifest: {
       version: snapshot.version,
       generatedAt: snapshot.generatedAt,
+      fingerprint: snapshot.fingerprint,
       stale: snapshot.stale ?? false,
       partial: snapshot.partial ?? false,
     },

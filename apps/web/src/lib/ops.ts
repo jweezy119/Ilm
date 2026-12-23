@@ -91,7 +91,12 @@ export interface OpsSavant {
   };
   today: OpsSavantToday | null;
   outcomes: Record<'success' | 'derived' | 'budget' | 'rate_limit' | 'error', number>;
-  events: Array<{ at: string; scope: string; outcome: 'success' | 'derived' | 'budget' | 'rate_limit' | 'error'; detail: string | null }>;
+  events: Array<{
+    at: string;
+    scope: string;
+    outcome: 'success' | 'derived' | 'budget' | 'rate_limit' | 'error';
+    detail: string | null;
+  }>;
   byScope: unknown[];
   available: boolean;
   error?: string | null;
@@ -216,17 +221,13 @@ export function healthManifest(ready: unknown): ReturnType<typeof normalizeManif
 function normalizeManifest(value: unknown): {
   version?: string;
   generatedAt?: string;
+  fingerprint?: string;
   stale?: boolean;
   partial?: boolean;
 } | null {
   if (!value || typeof value !== 'object') return null;
   const record = value as Record<string, unknown>;
-  if (
-    !('version' in record) &&
-    !('generatedAt' in record) &&
-    !('stale' in record) &&
-    !('partial' in record)
-  ) {
+  if (!('version' in record) && !('generatedAt' in record) && !('stale' in record) && !('partial' in record)) {
     return null;
   }
 
@@ -236,20 +237,22 @@ function normalizeManifest(value: unknown): {
       : typeof record.version === 'number' && Number.isFinite(record.version)
         ? String(record.version)
         : undefined;
+  const fingerprint =
+    typeof record.fingerprint === 'string' && record.fingerprint.length > 0
+      ? record.fingerprint.slice(0, 64)
+      : undefined;
 
   let generatedAt: string | undefined;
   if (typeof record.generatedAt === 'string') {
     generatedAt = record.generatedAt;
-  } else if (
-    typeof record.generatedAt === 'number' &&
-    Number.isFinite(record.generatedAt)
-  ) {
+  } else if (typeof record.generatedAt === 'number' && Number.isFinite(record.generatedAt)) {
     const date = new Date(record.generatedAt);
     if (!Number.isNaN(date.getTime())) generatedAt = date.toISOString();
   }
 
   return {
     version,
+    fingerprint,
     generatedAt,
     stale: Boolean(record.stale),
     partial: Boolean(record.partial),
@@ -259,17 +262,18 @@ function normalizeManifest(value: unknown): {
 export function manifestInfo(value: unknown): {
   version?: string;
   generatedAt?: string;
+  fingerprint?: string;
   stale?: boolean;
   partial?: boolean;
 } | null {
   return normalizeManifest(value);
 }
 
-export function manifestLabel(
-  manifest: ReturnType<typeof manifestInfo>
-): string {
+export function manifestLabel(manifest: ReturnType<typeof manifestInfo>): string {
   if (!manifest) return 'not available';
-  return `v${manifest.version ?? 'unknown'} · ${manifest.generatedAt ? formatTime(manifest.generatedAt) : 'unknown'}`;
+  const time = manifest.generatedAt ? formatTime(manifest.generatedAt) : 'unknown';
+  if (manifest.fingerprint) return `manifest ${manifest.fingerprint.slice(0, 8)} · ${time}`;
+  return `v${manifest.version ?? 'unknown'} · ${time}`;
 }
 
 export function corpusLabel(totals: OpsSystem['texts']): string {
@@ -286,15 +290,11 @@ export function memoryLimitLabel(memoryLimitMb: number | null | undefined): stri
 export function layaStatusLabel(laya: OpsLaya | null): string {
   if (!laya) return 'Laya status unavailable';
   if (!laya.enabled) return 'Disabled in production by guard';
-  const calls =
-    laya.callsByOutcome.success + laya.callsByOutcome.error + laya.callsByOutcome.cache_hit;
+  const calls = laya.callsByOutcome.success + laya.callsByOutcome.error + laya.callsByOutcome.cache_hit;
   return `Enabled — ${formatNumber(calls)} calls since process start`;
 }
 
-export function textTotals(
-  texts: unknown,
-  traditionsCount?: number | null
-): OpsSystem['texts'] {
+export function textTotals(texts: unknown, traditionsCount?: number | null): OpsSystem['texts'] {
   if (!Array.isArray(texts)) return null;
   let passageCount = 0;
   let bookCount = 0;
@@ -311,9 +311,10 @@ export function textTotals(
   // /api/texts returns one row per text and a separate traditionsCount. The
   // row count is the text count; traditions are the distinct traditionIds (or
   // the aggregate supplied by the API). Never collapse the two into one number.
-  const count = Number.isFinite(Number(traditionsCount)) && Number(traditionsCount) > 0
-    ? Number(traditionsCount)
-    : traditionIds.size;
+  const count =
+    Number.isFinite(Number(traditionsCount)) && Number(traditionsCount) > 0
+      ? Number(traditionsCount)
+      : traditionIds.size;
   return {
     textCount: texts.length,
     traditionCount: count,

@@ -78,7 +78,8 @@ export const SAVANT_SCOPES: readonly SavantScopeInfo[] = [
   {
     id: 'all-compact',
     label: '6 Complete Canons Combined',
-    description: 'Entire Quran + All 4 Gospels + Bhagavad Gita + Dhammapada + Tao Te Ching + 1 Enoch in one mega-context.',
+    description:
+      'Entire Quran + All 4 Gospels + Bhagavad Gita + Dhammapada + Tao Te Ching + 1 Enoch in one mega-context.',
     approxPassages: 12200,
     approxTokens: 390_000,
     textIds: ['quran', 'nt', 'gita', 'dhammapada', 'tao', 'enoch'],
@@ -146,7 +147,10 @@ async function loadScopeCanonFromDb(scopeId: SavantScopeId): Promise<LoadedCanon
       ? { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } }
       : scopeId === 'all-compact'
         ? {
-            OR: [{ textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } }, { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } }],
+            OR: [
+              { textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } },
+              { textId: 'nt', bookSlug: { in: GOSPEL_BOOKS } },
+            ],
           }
         : { textId: { in: scope.textIds } };
 
@@ -229,9 +233,7 @@ function parseRawSavantPayload(value: unknown): RawSavantDeepReadPayload {
   }
   const obj = value as Record<string, unknown>;
   const verdict =
-    obj.verdict === 'addressed' || obj.verdict === 'partial' || obj.verdict === 'unaddressed'
-      ? obj.verdict
-      : 'partial';
+    obj.verdict === 'addressed' || obj.verdict === 'partial' || obj.verdict === 'unaddressed' ? obj.verdict : 'partial';
   const rawList = Array.isArray(obj.findings) ? obj.findings : [];
   const findings: RawSavantDeepReadPayload['findings'] = [];
 
@@ -258,7 +260,7 @@ function parseRawSavantPayload(value: unknown): RawSavantDeepReadPayload {
  */
 export function hydrateVerifiedFindings(
   rawFindings: RawSavantDeepReadPayload['findings'],
-  byKey: Map<string, LoadedCanonRow>
+  byKey: Map<string, LoadedCanonRow>,
 ): SavantFinding[] {
   const seen = new Set<string>();
   const hydrated: SavantFinding[] = [];
@@ -274,10 +276,7 @@ export function hydrateVerifiedFindings(
       book: row.book,
       chapter: row.chapter,
       verse: row.verse,
-      reference:
-        row.textId === 'quran'
-          ? `Quran ${row.book}:${row.verse}`
-          : `${row.book} ${row.chapter}:${row.verse}`,
+      reference: row.textId === 'quran' ? `Quran ${row.book}:${row.verse}` : `${row.book} ${row.chapter}:${row.verse}`,
       url: passageWebUrl(row.passageKey),
       originalText: row.originalText,
       translation: row.translation,
@@ -318,7 +317,7 @@ export interface SavantDeepReadDeps {
 export async function runSavantDeepRead(
   scopeId: SavantScopeId,
   rawQuery: string,
-  deps: SavantDeepReadDeps = {}
+  deps: SavantDeepReadDeps = {},
 ): Promise<SavantDeepReadResult> {
   const query = rawQuery.trim();
   const scope = getSavantScopeInfo(scopeId);
@@ -537,7 +536,12 @@ export async function runSavantDeepRead(
           findingsCount: findings.length,
         });
         if (quotaError) {
-          console.error('[savant-ledger] post-call quota write failed; persisted actual spend', quotaError);
+          console.error('[savant-ledger] post-call quota write failed; persisted actual spend', {
+            scope: scope.id,
+            estimatedCostUsd: telemetry.estimatedCostUsd,
+            fallbackReason: 'quota_write_failed',
+            error: quotaError,
+          });
         }
         const reason = quotaError
           ? 'Quota write failed after Savant model success; ledger records actual spend.'
@@ -546,8 +550,7 @@ export async function runSavantDeepRead(
       }
     }
 
-    const verdict: SavantDeepReadResult['verdict'] =
-      findings.length === 0 ? 'unaddressed' : res.data.verdict;
+    const verdict: SavantDeepReadResult['verdict'] = findings.length === 0 ? 'unaddressed' : res.data.verdict;
 
     const report: SavantDeepReadResult = {
       scope: scope.id,

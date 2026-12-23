@@ -554,6 +554,69 @@ describe('Savant Deep Read', () => {
     expect(event.estimatedCostUsd).toBeGreaterThan(0);
   }, 20_000);
 
+  it('persists actual Savant spend and returns derived when the post-call quota write throws', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'subq-savant-1.4',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'addressed',
+                findings: [
+                  {
+                    passageKey: 'tao:tao-te-ching:56:1',
+                    role: 'metaphor',
+                    confidence: 0.95,
+                    matchedSpan: 'Those who know do not speak',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+        usage: {
+          prompt_tokens: 85_000,
+          completion_tokens: 400,
+          prompt_tokens_details: { cached_tokens: 84_000 },
+        },
+      }),
+    });
+    const client = new SavantClient({
+      config: TEST_CONFIG,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const subject = {
+      subjectKey: 'device:test',
+      tier: 'anonymous' as const,
+      savantLimit: 10,
+    };
+    const persistUsage = vi.fn(async (_event: unknown) => {});
+    quotaMocks.consumeSavantQuota.mockRejectedValue(new Error('quota ledger unavailable'));
+
+    const result = await runSavantDeepRead('eastern-enoch', 'metaphors for silence', {
+      quotaSubject: subject,
+      savantClient: client,
+      loadCanon: async () => makeCanon(),
+      persistUsage,
+    });
+
+    expect(result.source).toBe('derived');
+    expect(persistUsage).toHaveBeenCalledTimes(1);
+    const event = persistUsage.mock.calls[0]![0] as {
+      source: string;
+      fallbackReason: string | null;
+      estimatedCostUsd: number;
+    };
+    expect(event).toMatchObject({
+      source: 'savant',
+      fallbackReason: 'quota_write_failed',
+    });
+    expect(event.estimatedCostUsd).toBeGreaterThan(0);
+  }, 20_000);
+
   it('persists a derived fallback event with zero Savant cost', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
