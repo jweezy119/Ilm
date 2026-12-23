@@ -125,7 +125,21 @@ export default function middleware(request: NextRequest) {
   // The landing pages are ISR with revalidate=60. Next's default static
   // expireTime is one year and would leak a multi-year stale-while-revalidate
   // window; clamp the document so an edge cannot serve yesterday's passage.
-  if (['/en', '/ar', '/he'].includes(request.nextUrl.pathname)) {
+  // The same applies to copy pages whose metadata or body restates corpus
+  // counts (/pricing, /developers, /verify), otherwise a future correction
+  // could stay on the CDN for a year.
+  const isCopyPage = (pathname: string) => {
+    const locale = pathname.match(/^\/(en|ar|he)(?=\/|$)/)?.[1];
+    if (!locale) return false;
+    const rest = pathname.slice(locale.length + 1) || '/';
+    return (
+      rest === '/' ||
+      ['/pricing', '/developers', '/verify'].some(
+        (path) => rest === path || rest.startsWith(`${path}/`),
+      )
+    );
+  };
+  if (isCopyPage(request.nextUrl.pathname)) {
     response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60');
   }
   return response;

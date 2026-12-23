@@ -30,3 +30,37 @@ describe('canonical host', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 });
+
+describe('HTML cache clamp for copy pages', () => {
+  it.each([
+    '/en',
+    '/ar',
+    '/he',
+    '/en/pricing',
+    '/ar/pricing',
+    '/he/pricing',
+    '/en/developers',
+    '/ar/developers',
+    '/he/developers',
+    '/en/verify',
+    '/ar/verify',
+    '/he/verify',
+  ])('clamps %s to a 60-second HTML window', (pathname) => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://yadailm.org');
+    const response = middleware(new NextRequest(`https://yadailm.org${pathname}`));
+
+    expect(response.headers.get('cache-control')).toBe(
+      'public, s-maxage=60, stale-while-revalidate=60',
+    );
+  });
+
+  it('does not apply the copy cache to personalized or no-store routes', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://yadailm.org');
+    for (const pathname of ['/en/ask', '/en/ops']) {
+      const response = middleware(new NextRequest(`https://yadailm.org${pathname}`));
+      expect(response.headers.get('cache-control')).not.toBe(
+        'public, s-maxage=60, stale-while-revalidate=60',
+      );
+    }
+  });
+});
