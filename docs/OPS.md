@@ -140,11 +140,12 @@ manifest is count/coverage based.
 The checker is wired to `.github/workflows/ops-alerts.yml`, which runs every 5
 minutes (`*/5 * * * *`) when repository variable `OPS_ALERTS_ENABLED=true`. It
 uses only the standard library, reads `/api/admin/ops` (or an `--ops-file`
-fixture), computes deltas from a small JSON state file, and sends alerts to a
-Slack webhook or logs them in dry-run. It does not add a Prometheus/Grafana
-dependency. Spend alerts read the SQL daily ledger from `/api/admin/ops` for both
-Jev (`ledger`) and Savant (`savant.today.costUsd` / `savant.budget.capUsd`), not
-per-process gauges.
+fixture), computes deltas from a small JSON state file, and logs alerts to
+stderr. The workflow then opens or updates a GitHub Issue using `GITHUB_TOKEN`;
+there is no Slack/Discord webhook and no OPS_ALERT_WEBHOOK_URL requirement. It
+does not add a Prometheus/Grafana dependency. Spend alerts read the SQL daily
+ledger from `/api/admin/ops` for both Jev (`ledger`) and Savant
+(`savant.today.costUsd` / `savant.budget.capUsd`), not per-process gauges.
 
 **It no longer calls `/metrics` and does not need an edge secret.** `/api/admin/ops`
 already carries the counters the checker reads:
@@ -169,14 +170,27 @@ the workflow at `yadailm.org`: `/api/*` is proxied server-side by the Next app t
 use a Cloudflare-proxied API hostname with a Transform Rule that sets the static
 `X-Ilm-Edge` header; that is not part of the current checker.
 
+Issue behavior: a new alert opens one issue titled `Ops alert: <alert IDs>` with
+label `ops-alert`; a later alert comments on the oldest open issue instead of
+creating a duplicate; zero alerts comments `Recovered` and closes every open
+`ops-alert` issue. The helper creates the label if missing. The workflow adds
+`issues: write` and passes `GITHUB_TOKEN: ${{ github.token }}`. Synthetic
+dispatch exercises create, comment, and recover with label
+`ops-alert-synthetic-test`, then closes any leftovers.
+
 Files:
 
 - `scripts/check-ops-alerts.mjs` — checker; derives counters from
-  `/api/admin/ops` and has no `/metrics`/edge-secret path.
+  `/api/admin/ops`, logs alerts, and has no `/metrics`/edge-secret or webhook path.
 - `scripts/check-ops-alerts.test.mjs` — evaluator, counter derivation, dedupe,
   and dry-run CLI tests.
+- `scripts/ops-alert-issue.mjs` — creates/comments/closes the GitHub Issue via
+  the REST API; it is the webhook-free delivery path.
+- `scripts/ops-alert-issue.test.mjs` — create/comment/recover and label-creation
+  tests against a mocked GitHub API.
 - `.github/workflows/ops-alerts.yml` — schedule, dispatch inputs, state cache,
-  synthetic 85% first-run assertions, and a second-run empty-alert assertion.
+  synthetic 85% first-run assertions, second-run empty-alert assertion, and the
+  synthetic issue create/comment/recover test.
 
 Scheduled runs use `OPS_BASE_URL=https://ilm-api.fly.dev` and `OPS_ADMIN_TOKEN`.
 `OPS_BASE_URL` is optional and defaults to that public Fly hostname. Do not set
@@ -225,13 +239,14 @@ Current auth audit (2026-12-23):
   `/api/admin/ops` with `ADMIN_TOKEN` returns the SQL-backed ledger/Savant rows.
 
 So the checker is runnable against production with only `OPS_ADMIN_TOKEN`; it no
-longer waits for `EDGE_AUTH_SECRET`. The workflow's scheduled job is still skipped
-until repository variable `OPS_ALERTS_ENABLED=true`. The API has no edge secret
-and therefore has no public `/metrics` path; internal web→API traffic is trusted
-by hostname, API-key/MCP clients are authorized separately, and setting a future
-`EDGE_AUTH_SECRET` would not affect those internal/API-key routes.
+longer waits for `EDGE_AUTH_SECRET`. The workflow's issue step adds
+`GITHUB_TOKEN` (with `issues: write`) and needs no `OPS_ALERT_WEBHOOK_URL`. The
+API has no edge secret and therefore has no public `/metrics` path; internal
+web→API traffic is trusted by hostname, API-key/MCP clients are authorized
+separately, and setting a future `EDGE_AUTH_SECRET` would not affect those
+internal/API-key routes.
 
-Dry run:
+Dry run (no issue creation, no state write):
 
 ```bash
 OPS_BASE_URL=https://ilm-api.fly.dev \
@@ -239,16 +254,13 @@ OPS_ADMIN_TOKEN='<ADMIN_TOKEN>' \
 node scripts/check-ops-alerts.mjs --dry-run
 ```
 
-With a webhook (set `OPS_ALERT_WEBHOOK_URL`; never commit it):
+The workflow's live non-dry-run path saves state and then runs
+`scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-live.json --label ops-alert`
+with `GITHUB_TOKEN`. A zero-alert run with no open issue does nothing; a
+zero-alert run with an open `ops-alert` issue comments `Recovered` and closes it.
 
-```bash
-OPS_BASE_URL=https://ilm-api.fly.dev \
-OPS_ADMIN_TOKEN='<ADMIN_TOKEN>' \
-OPS_ALERT_WEBHOOK_URL='https://hooks.slack.com/services/...' \
-node scripts/check-ops-alerts.mjs
-```
-
-Synthetic threshold and state-dedupe test without production credentials:
+Synthetic threshold, state-dedupe, and issue-behavior test without production
+credentials:
 
 ```bash
 gh workflow run ops-alerts.yml \
@@ -258,8 +270,10 @@ gh workflow run ops-alerts.yml \
 
 That dispatch builds a fixture at 85% of the $1 Savant cap, runs the checker
 twice with one state file, asserts `savant-spend-50` and `savant-spend-80` on the
-first run, and asserts an empty alert list on the second. It does not call
-production.
+first run, and asserts an empty alert list on the second. It then exercises the
+issue helper with label `ops-alert-synthetic-test`: create on the first fixture,
+comment on a new Jev fixture, recover/close on the empty fixture, and clean up
+any leftovers. It does not call production or use the `ops-alert` label.
 
 Rules implemented:
 
@@ -302,22 +316,43 @@ Environment variables used or documented:
   use `OPS_BASE_URL`.
 - `OPS_ADMIN_TOKEN` — `x-admin-token` value for `/api/admin/ops`. The checker
   requires it unless `--ops-file` is supplied.
-- `OPS_ALERT_WEBHOOK_URL` — Slack incoming webhook URL.
+- `OPS_ALERT_LABEL` — optional Issue label override for manual helper use; the
+  workflow uses `ops-alert` and the synthetic test uses
+  `ops-alert-synthetic-test`.
 - `OPS_STATE_FILE` — state path (default `.ops-alerts-state.json`).
 - `OPS_METRICS_EDGE_SECRET` — not used by the checker. Only use it for separate
   `/metrics` monitoring; if set, it is the API `EDGE_AUTH_SECRET` sent as
   `X-Ilm-Edge`.
+- `GITHUB_TOKEN` / `GITHUB_REPOSITORY` / `GITHUB_RUN_ID` / `GITHUB_SERVER_URL` —
+  provided by the workflow for issue delivery. There is no
+  `OPS_ALERT_WEBHOOK_URL`; webhook delivery was removed.
 - Optional: `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` are
   documented for the optional cache/traffic and machine cards. They are not
   required to run `/ops`; when absent those cards say **not connected**.
 
-Alert JSON payload (when webhooks are used):
+Alert JSON input to the issue helper (the workflow passes this from the
+checker's `--json` output):
 
 ```json
 {
-  "text": "Ilm alert: <title> — <message> (<severity>)"
+  "alerts": [
+    {
+      "id": "savant-spend-80",
+      "severity": "critical",
+      "title": "Approaching Savant daily cap.",
+      "message": "$0.81 of $1.00 used today."
+    }
+  ],
+  "counters": {
+    "jev": { "providerErrors": 0, "budgetExhausted": 0, "busyRejections": 0, "calls": 1 },
+    "savant": { "today": { "costUsd": 0.81, "budget": { "capUsd": 1 } } }
+  }
 }
 ```
+
+The helper turns this into an issue body with the generation timestamp, run
+link, alert list, counters, and a collapsed latest-payload block. It never
+includes tokens or webhook URLs.
 
 ## 5. Manual steps the owner must do
 
@@ -339,29 +374,34 @@ Alert JSON payload (when webhooks are used):
    unauthenticated direct `/metrics` is 403, `/api/admin/ops` is 200 with the
    admin token, and `yadailm.org/api/texts` is 200 after any change. Otherwise
    use a Fly-internal scheduler with only `OPS_ADMIN_TOKEN`.
-3. **Alert channel and schedule**: create a Slack incoming webhook, then set
-   repository secrets `OPS_ADMIN_TOKEN` (API `ADMIN_TOKEN`) and
-   `OPS_ALERT_WEBHOOK_URL`; optionally set `OPS_BASE_URL` (default
-   `https://ilm-api.fly.dev`). Read `OPS_ADMIN_TOKEN` from the API process
-   (`/proc/<api pid>/environ` for `apps/api/dist/index.js`), not the Fly VM
-   shell: the VM token was 12 chars and returned 401, while the API process
-   token is 64 chars. Do **not** set `OPS_METRICS_EDGE_SECRET` for the checker.
-   After the secrets are set, set repository variable
+3. **Alert channel and schedule**: there is no Slack/Discord webhook. Set
+   repository secret `OPS_ADMIN_TOKEN` (API `ADMIN_TOKEN`) and optionally
+   `OPS_BASE_URL` (default `https://ilm-api.fly.dev`). The workflow supplies
+   `GITHUB_TOKEN` and has `issues: write`; it creates/updates one issue labeled
+   `ops-alert` and auto-creates that label if needed. Read `OPS_ADMIN_TOKEN`
+   from the API process (`/proc/<api pid>/environ` for `apps/api/dist/index.js`),
+   not the Fly VM shell: the VM token was 12 chars and returned 401, while the
+   API process token is 64 chars. Do **not** set `OPS_METRICS_EDGE_SECRET` for
+   the checker. After the secret is set, set repository variable
    `OPS_ALERTS_ENABLED=true` to enable the 5-minute schedule. Run
    `gh workflow run ops-alerts.yml -f synthetic_savant_percent=85` first; it
    should pass with `savant-spend-50`/`savant-spend-80` on the first run and an
-   empty alert list on the second. Then dispatch a live dry run
-   (`-f dry_run=true`, synthetic 0) against production; it should fetch
+   empty alert list on the second, and its synthetic issue step should show
+   create/comment/recover on `ops-alert-synthetic-test`. Then dispatch a live
+   dry run (`-f dry_run=true`, synthetic 0) against production; it should fetch
    `/api/admin/ops` successfully (no 403) and return `alerts: []` at the current
-   1.4% Savant spend.
+   1.4% Savant spend. A later live non-dry run with alerts should open/comment
+   the `ops-alert` issue, and a zero-alert run should recover/close it.
 4. **Optional tokens** (only if you want the Fly/Cloudflare cards populated):
    set `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` on the
    web host. These are optional; the dashboard must degrade to **not connected**.
 5. **Rollback**: remove `/ops` from the Cloudflare Access application, delete the
    `ADMIN_TOKEN`/session secret or rotate it, revert the `/metrics` gate (or stop
    calling it), disable `OPS_ALERTS_ENABLED` or delete the workflow, and remove
-   the edge secret if it was only for the checker. No production config in this
-   pass was changed.
+   the `ops-alert`/`ops-alert-synthetic-test` labels and any open issues if you
+   are retiring the alert path. No webhook secret needs removal; there is no
+   `OPS_ALERT_WEBHOOK_URL`. Remove the edge secret if it was only for the
+   checker. No production config in this pass was changed.
 
 ## 6. Validation
 

@@ -28,7 +28,7 @@
     "typecheck": "npm run typecheck -w @ilm/shared && npm run typecheck -w @ilm/api && npm run typecheck -w @ilm/web",
     "lint": "npm run lint -w @ilm/api && npm run lint -w @ilm/web",
     "test": "npm run test --workspaces --if-present && npm run test:ops-alerts",
-  "test:ops-alerts": "node --test scripts/check-ops-alerts.test.mjs",
+  "test:ops-alerts": "node --test scripts/check-ops-alerts.test.mjs scripts/ops-alert-issue.test.mjs",
     "db:deploy": "npm run db:deploy -w @ilm/api",
     "review-dating": "npm run review-dating -w @ilm/api"
   },

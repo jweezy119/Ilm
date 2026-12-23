@@ -10,18 +10,17 @@ name: Ops alerts
 # roll-up, so the workflow does not use /metrics and does not need
 # OPS_METRICS_EDGE_SECRET / X-Ilm-Edge.
 #
+# Alerts are delivered as a GitHub Issue, not a webhook. The workflow uses
+# GITHUB_TOKEN with issues: write and opens one issue labeled ops-alert; a new
+# alert comments on the oldest open issue, and zero alerts comments "Recovered"
+# and closes the open issue. Synthetic dispatch also exercises create, comment,
+# and recover with the separate label ops-alert-synthetic-test.
+#
 # Required repository secrets:
 #   OPS_ADMIN_TOKEN          API ADMIN_TOKEN read from the API process env
-#   OPS_ALERT_WEBHOOK_URL    Slack incoming webhook URL
 #   OPS_BASE_URL             optional; default https://ilm-api.fly.dev
 #
-# Read OPS_ADMIN_TOKEN from the API process (/proc/<api pid>/environ), not the
-# Fly VM shell: the VM env can hold a different, shorter value and yields 401.
-# A 64-char API-process token is expected.
-#
-# GitHub Actions cannot reach the Fly .internal network, so OPS_BASE_URL is the
-# public Fly hostname. Direct /api/admin/ops with the admin token is expected
-# to return 200; direct /metrics remains closed with 403 and is unused here.
+# There is no OPS_ALERT_WEBHOOK_URL requirement.
 
 on:
   schedule:
@@ -29,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run: no webhook and no state write'
+        description: 'Dry run: no state write and no issue creation'
         type: boolean
         default: false
       synthetic_savant_percent:
@@ -40,6 +39,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: ops-alerts
@@ -53,8 +53,8 @@ jobs:
     env:
       OPS_BASE_URL: ${{ secrets.OPS_BASE_URL || 'https://ilm-api.fly.dev' }}
       OPS_ADMIN_TOKEN: ${{ secrets.OPS_ADMIN_TOKEN }}
-      OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
       OPS_STATE_FILE: .ops-alerts-state.json
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
@@ -75,8 +75,6 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
         env:
           SYNTHETIC_PERCENT: ${{ inputs.synthetic_savant_percent }}
-          # Keep the synthetic run from posting to a real webhook.
-          OPS_ALERT_WEBHOOK_URL: ''
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
@@ -140,6 +138,40 @@ jobs:
           echo 'first run:'; jq '{alerts: [.alerts[].id], counters, savant}' /tmp/ilm-synthetic-first.json
           echo 'second run:'; jq '{alerts: [.alerts[].id], savant}' /tmp/ilm-synthetic-second.json
 
+      - name: Synthetic issue create/comment/recover
+        if: github.event_name == 'workflow_dispatch' && inputs.synthetic_savant_percent != 0
+        run: |
+          set -euo pipefail
+          cat > /tmp/ilm-issue-new.json <<'JSON'
+          {"alerts":[{"id":"jev-provider-errors","severity":"critical","title":"Jev provider errors","message":"1 provider error observed."}],"counters":{"jev":{"providerErrors":1}}}
+          JSON
+
+          # Start from a clean test label, then create, comment, and recover.
+          node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
+            --label ops-alert-synthetic-test > /tmp/issue-cleanup.log
+          node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-first.json \
+            --label ops-alert-synthetic-test > /tmp/issue-create.log
+          node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-issue-new.json \
+            --label ops-alert-synthetic-test > /tmp/issue-comment.log
+          node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-synthetic-second.json \
+            --label ops-alert-synthetic-test > /tmp/issue-recover.log
+
+          grep -q '^ops-alert: created' /tmp/issue-create.log
+          grep -q '^ops-alert: commented' /tmp/issue-comment.log
+          grep -q '^ops-alert: recovered' /tmp/issue-recover.log
+          echo 'issue create:'; cat /tmp/issue-create.log
+          echo 'issue comment:'; cat /tmp/issue-comment.log
+          echo 'issue recover:'; cat /tmp/issue-recover.log
+
+      - name: Clean up synthetic issue test
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue list --label ops-alert-synthetic-test --state open --limit 100 \
+            --json number --jq '.[].number' | xargs -r -n1 gh issue close
+
       - name: Check required secrets
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
         run: |
@@ -155,6 +187,10 @@ jobs:
           else
             node scripts/check-ops-alerts.mjs --json | tee /tmp/ilm-live.json
           fi
+
+      - name: Create/update ops alert issue
+        if: github.event_name != 'workflow_dispatch' || (inputs.synthetic_savant_percent == 0 && inputs.dry_run != true)
+        run: node scripts/ops-alert-issue.mjs --alerts-file /tmp/ilm-live.json --label ops-alert
 
       - name: Save alert state
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true && inputs.synthetic_savant_percent == 0)

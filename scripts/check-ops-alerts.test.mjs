@@ -131,7 +131,7 @@ test('evaluateAlerts emits Savant 50/80 spend alerts and dedupes per day', () =>
   assert.ok(!second.alerts.some((alert) => alert.id === 'savant-spend-80'));
 });
 
-test('dry-run never posts to the webhook', async () => {
+test('sendAlerts does not use a webhook', async () => {
   const originalFetch = global.fetch;
   let calls = 0;
   global.fetch = async () => {
@@ -140,11 +140,7 @@ test('dry-run never posts to the webhook', async () => {
   };
 
   try {
-    await sendAlerts(
-      [{ id: 'test', severity: 'warning', title: 'Test', message: 'test' }],
-      'https://hooks.example.com/test',
-      true,
-    );
+    await sendAlerts([{ id: 'test', severity: 'warning', title: 'Test', message: 'test' }], false);
   } finally {
     global.fetch = originalFetch;
   }

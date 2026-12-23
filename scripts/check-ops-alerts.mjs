@@ -4,14 +4,14 @@
  * thresholds.
  *
  * It reads only the admin-gated /api/admin/ops JSON (or a fixture with
- * --ops-file), computes deltas since the previous run, and sends one
- * Slack-compatible webhook message when a rule fires. No new dependencies.
- * /api/admin/ops already carries the Jev counters and the SQL-backed Savant
- * daily roll-up, so the checker does not need /metrics or an edge secret.
+ * --ops-file), computes deltas since the previous run, and logs alerts to
+ * stderr. The workflow opens or updates a GitHub Issue with GITHUB_TOKEN; this
+ * script has no webhook dependency. No new dependencies.
+ * /api/admin/ops already carries the Jev counters and the SQL daily roll-up, so
+ * the checker does not need /metrics or an edge secret.
  * Secrets are environment-only:
  *
  *   OPS_ADMIN_TOKEN           x-admin-token value for /api/admin/ops
- *   OPS_ALERT_WEBHOOK_URL     Slack incoming webhook URL
  *
  * Dry run:
  *   node scripts/check-ops-alerts.mjs --dry-run \
@@ -174,28 +174,15 @@ function updateState({ counters, providerStreak, spendAlerted, savantSpendAlerte
   };
 }
 
-export async function sendAlerts(alerts, webhookUrl, dryRun = false) {
+export async function sendAlerts(alerts, dryRun = false) {
   if (alerts.length === 0) return;
   if (dryRun) {
     for (const alert of alerts)
       console.error(`OPS_ALERT_DRY_RUN ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
     return;
   }
-  const body = {
-    text: alerts.map((alert) => `*${alert.severity.toUpperCase()}* — ${alert.title}\n${alert.message}`).join('\n\n'),
-  };
-  if (!webhookUrl) {
-    for (const alert of alerts)
-      console.error(`OPS_ALERT ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
-    return;
-  }
-  const response = await fetch(webhookUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok) throw new Error(`Alert webhook returned HTTP ${response.status}`);
+  for (const alert of alerts)
+    console.error(`OPS_ALERT ${alert.severity} ${alert.id}: ${alert.title} — ${alert.message}`);
 }
 
 function argValue(args, name) {
@@ -212,7 +199,6 @@ async function main() {
   const metricsFile = argValue(args, '--metrics-file');
   const opsFile = argValue(args, '--ops-file');
   const stateFile = argValue(args, '--state-file') ?? process.env.OPS_STATE_FILE ?? DEFAULT_STATE;
-  const webhookUrl = process.env.OPS_ALERT_WEBHOOK_URL;
 
   if (args.includes('--help') || args.includes('-h')) {
     console.log(`Usage: node scripts/check-ops-alerts.mjs [--dry-run] [--json] [--ops-file F] [--state-file F]
@@ -221,7 +207,6 @@ Environment:
   OPS_ADMIN_TOKEN           x-admin-token value for /api/admin/ops
   OPS_BASE_URL              API base URL (default https://ilm-api.fly.dev)
   OPS_API_BASE_URL          legacy alias for OPS_BASE_URL
-  OPS_ALERT_WEBHOOK_URL     Slack incoming webhook URL
   OPS_STATE_FILE            previous-counter state path (default ${DEFAULT_STATE})
 `);
     return 0;
@@ -272,7 +257,7 @@ Environment:
     await writeFile(stateFile, `${JSON.stringify(nextState, null, 2)}\n`);
   }
 
-  await sendAlerts(evaluated.alerts, webhookUrl, dryRun);
+  await sendAlerts(evaluated.alerts, dryRun);
 
   if (json) {
     console.log(JSON.stringify({ counters, alerts: evaluated.alerts, state: nextState }, null, 2));
