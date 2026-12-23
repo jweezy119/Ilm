@@ -202,6 +202,9 @@ Current auth audit (2026-12-23):
   **403** with a wrong `x-ilm-edge` header; the API fails closed.
 - Direct `https://ilm-api.fly.dev/api/admin/ops` with the admin token returns
   **200**; without it returns **401**. This is the path the checker uses.
+- The Fly VM shell's `ADMIN_TOKEN` can differ from the API process token (it was
+  12 chars here, while the API process env had 64); a short VM token returns
+  401. Set the repo secret from `/proc/<api pid>/environ`, not the VM shell.
 - `https://yadailm.org/api/texts` returns **200** through the Next internal
   rewrite; `https://yadailm.org/metrics` returns **307** to `/en/metrics`, not
   Prometheus text.
@@ -327,8 +330,11 @@ Alert JSON payload (when webhooks are used):
 3. **Alert channel and schedule**: create a Slack incoming webhook, then set
    repository secrets `OPS_ADMIN_TOKEN` (API `ADMIN_TOKEN`) and
    `OPS_ALERT_WEBHOOK_URL`; optionally set `OPS_BASE_URL` (default
-   `https://ilm-api.fly.dev`). Do **not** set `OPS_METRICS_EDGE_SECRET` for the
-   checker. After the secrets are set, set repository variable
+   `https://ilm-api.fly.dev`). Read `OPS_ADMIN_TOKEN` from the API process
+   (`/proc/<api pid>/environ` for `apps/api/dist/index.js`), not the Fly VM
+   shell: the VM token was 12 chars and returned 401, while the API process
+   token is 64 chars. Do **not** set `OPS_METRICS_EDGE_SECRET` for the checker.
+   After the secrets are set, set repository variable
    `OPS_ALERTS_ENABLED=true` to enable the 5-minute schedule. Run
    `gh workflow run ops-alerts.yml -f synthetic_savant_percent=85` first; it
    should pass with `savant-spend-50`/`savant-spend-80` on the first run and an

@@ -11,9 +11,13 @@ name: Ops alerts
 # OPS_METRICS_EDGE_SECRET / X-Ilm-Edge.
 #
 # Required repository secrets:
-#   OPS_ADMIN_TOKEN          API ADMIN_TOKEN
+#   OPS_ADMIN_TOKEN          API ADMIN_TOKEN read from the API process env
 #   OPS_ALERT_WEBHOOK_URL    Slack incoming webhook URL
 #   OPS_BASE_URL             optional; default https://ilm-api.fly.dev
+#
+# Read OPS_ADMIN_TOKEN from the API process (/proc/<api pid>/environ), not the
+# Fly VM shell: the VM env can hold a different, shorter value and yields 401.
+# A 64-char API-process token is expected.
 #
 # GitHub Actions cannot reach the Fly .internal network, so OPS_BASE_URL is the
 # public Fly hostname. Direct /api/admin/ops with the admin token is expected
@@ -141,22 +145,6 @@ jobs:
         run: |
           set -euo pipefail
           : "${OPS_ADMIN_TOKEN:?Set repository secret OPS_ADMIN_TOKEN}"
-
-      - name: Debug secret lengths
-        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
-        run: |
-          printf 'admin_len=%s base_len=%s\n' "${#OPS_ADMIN_TOKEN}" "${#OPS_BASE_URL}"
-
-      - name: Compare admin token secrets
-        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
-        env:
-          OPS_ADMIN_TOKEN_FLY: ${{ secrets.OPS_ADMIN_TOKEN_FLY }}
-        run: |
-          if [ "$OPS_ADMIN_TOKEN" = "$OPS_ADMIN_TOKEN_FLY" ]; then
-            echo 'admin token matches fly token'
-          else
-            echo 'admin token MISMATCHES fly token'
-          fi
 
       - name: Live checker
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
