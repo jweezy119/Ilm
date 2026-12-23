@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           for number in $(gh issue list --label "$SYNTHETIC_LABEL" --state open --limit 100 --json number --jq '.[].number'); do
-            gh issue close "$number"
+            gh issue close "$number" >/dev/null 2>&1 || true
           done
 
       - name: Check required secrets
