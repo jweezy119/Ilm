@@ -147,6 +147,17 @@ jobs:
         run: |
           printf 'admin_len=%s base_len=%s\n' "${#OPS_ADMIN_TOKEN}" "${#OPS_BASE_URL}"
 
+      - name: Compare admin token secrets
+        if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
+        env:
+          OPS_ADMIN_TOKEN_FLY: ${{ secrets.OPS_ADMIN_TOKEN_FLY }}
+        run: |
+          if [ "$OPS_ADMIN_TOKEN" = "$OPS_ADMIN_TOKEN_FLY" ]; then
+            echo 'admin token matches fly token'
+          else
+            echo 'admin token MISMATCHES fly token'
+          fi
+
       - name: Live checker
         if: github.event_name != 'workflow_dispatch' || inputs.synthetic_savant_percent == 0
         run: |
