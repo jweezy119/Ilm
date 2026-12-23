@@ -95,15 +95,23 @@ async function listOpenIssues(repo, token, apiBase, label) {
   const matches = [];
   // List open issues without the label filter and filter client-side: the
   // label-filtered list can lag briefly behind a just-created issue, which
-  // would cause a duplicate instead of a comment. The newest issues are first.
-  const url = `${apiBase}/repos/${repo}/issues?state=open&per_page=100`;
-  const response = await api(url, token);
-  if (!response.ok) throw new Error(`List open issues failed: HTTP ${response.status}`);
-  return (response.data ?? []).filter(
-    (issue) =>
-      !issue.pull_request &&
-      (issue.labels ?? []).some((item) => (typeof item === 'string' ? item : item.name) === label),
-  );
+  // would cause a duplicate instead of a comment. Page through the open list
+  // so an older alert issue is still found; the newest page is first.
+  for (let page = 1; page <= 10; page += 1) {
+    const url = `${apiBase}/repos/${repo}/issues?state=open&per_page=100&page=${page}`;
+    const response = await api(url, token);
+    if (!response.ok) throw new Error(`List open issues failed: HTTP ${response.status}`);
+    const issues = response.data ?? [];
+    matches.push(
+      ...issues.filter(
+        (issue) =>
+          !issue.pull_request &&
+          (issue.labels ?? []).some((item) => (typeof item === 'string' ? item : item.name) === label),
+      ),
+    );
+    if (issues.length < 100) break;
+  }
+  return matches;
 }
 
 function sleep(ms) {
