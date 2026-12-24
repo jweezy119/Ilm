@@ -15,7 +15,7 @@ import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getJevEvents, getJevMetrics } from '../services/jev-metrics';
 import { getSavantClient } from '../services/savant';
 import { getSavantDailyUsage, getSavantDailyByScope, getSavantRecentEvents } from '../services/savant-ledger';
-import { getLayaStatus } from '../services/typesafe-client';
+import { getLayaStatus, type LayaStatus } from '../services/typesafe-client';
 import { getLayaMetrics } from '../services/laya-metrics';
 import { getJevFeatureUsage, getProductUsage, getLayaDailyUsage } from '../services/usage-ledger';
 
@@ -46,6 +46,16 @@ async function safe<T>(label: string, run: () => T | Promise<T>): Promise<Safe<T
 function percent(spentCents: number, limitCents: number): number {
   if (!Number.isFinite(spentCents) || !Number.isFinite(limitCents) || limitCents <= 0) return 0;
   return Math.min(100, Math.round((spentCents / limitCents) * 10000) / 100);
+}
+
+/**
+ * The disabled reason should be null whenever Laya is actually enabled. Fall
+ * back to the production guard message only for a disabled status that carries
+ * no specific reason, so /ops never shows a stale "disabled" banner.
+ */
+export function layaDisabledReason(status: LayaStatus): string | null {
+  if (status.disabledReason) return status.disabledReason;
+  return status.enabled ? null : 'Laya is disabled in production by ALLOW_LAYA guard';
 }
 
 type JevFeatureUsageRow = {
@@ -490,8 +500,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           inFlight: layaStatus.value.inFlight,
           cache: layaStatus.value.cache,
           reason: layaStatus.value.reason,
-          disabledReason:
-            layaStatus.value.disabledReason ?? 'Laya is disabled in production by ALLOW_LAYA guard',
+          disabledReason: layaDisabledReason(layaStatus.value),
           guardFlags: layaStatus.value.guardFlags,
           sidecarConfigured: layaStatus.value.sidecarConfigured,
           costPerCallConfigured: layaStatus.value.costPerCallConfigured,
