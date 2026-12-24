@@ -551,7 +551,8 @@ Verify (final observed state, 2026-12-24):
   circuit opens, one Laya call fails in 12 ms, and `/api/weigh` still returns
   HTTP 200 with `derived` in 308 ms — no 500 or event-loop stall. Restore the
   URL, restart the API, and wait out the 60 s cooldown: the circuit closes and
-  the next weigh returns 200 with 3 Laya successes / 1 large-batch error.
+  the next weigh returns 200 with 3 Laya calls / 2 success / 1 large-batch
+  error (cumulative 4 calls / 3 success / 1 error).
   Stopping the sidecar produces the same open-circuit/fallback path.
 - Confirm `ilm-api` RSS stays ~300–500 MB (491 MB observed) and does not load
   local ONNX (`LOCAL_JUDGE_ENABLED=0`, mode `sidecar`), and that the Laya, Jev,
@@ -602,8 +603,8 @@ scaled to zero.
   works.
 - Fail-safe: bad `LAYA_BASE_URL` -> circuit open, 1 call / 0 success / 1 error
   / 12 ms, endpoint HTTP 200 / fallback derived / 308 ms, no 500/stall.
-  Restore + restart + 60 s cooldown -> circuit closed, 3 success / 1 error,
-  endpoint 200.
+  Restore + restart + 60 s cooldown -> circuit closed, 3 calls / 2 success / 1
+  error (cumulative 4 / 3 / 1), endpoint 200.
 - Tests: API 729 passed / 8 skipped, web 448 passed, ops-alerts 16 passed;
   typecheck, lint, build, and budget green. CI for the API ops fix (`db4db4b`)
   and the final config/docs commit is green (run ID in the deploy report).
