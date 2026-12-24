@@ -149,8 +149,8 @@ export async function notify({
     token,
     apiBase,
     label,
-    retryEmpty ? (alerts.length > 0 ? 8 : 4) : 1,
-    400,
+    retryEmpty ? (alerts.length > 0 ? 20 : 10) : 1,
+    750,
   );
   const age = (issue) => (issue.createdAt ? new Date(issue.createdAt).getTime() : Number.POSITIVE_INFINITY);
   const oldest = open.slice().sort((a, b) => age(a) - age(b) || a.number - b.number)[0];

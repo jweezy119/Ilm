@@ -399,7 +399,11 @@ includes tokens or webhook URLs.
    should pass with `savant-spend-50`/`savant-spend-80` on the first run and an
    empty alert list on the second, and its synthetic issue step should show
    create/comment/recover on the run-specific
-   `ops-alert-synthetic-test-<run_id>` label. Then dispatch a live
+   `ops-alert-synthetic-test-<run_id>` label. A separate real-label check
+   creates the `ops-alert` issue, comments on the next run, and recovers/closes
+   it on the zero-alert run; the helper retries empty issue lists for
+   20×750ms when alerts exist and 10×750ms on recovery so GitHub indexing lag
+   does not produce a duplicate. Then dispatch a live
    dry run (`-f dry_run=true`, synthetic 0) against production; it should fetch
    `/api/admin/ops` successfully (no 403) and return `alerts: []` at the current
    1.4% Savant spend. A later live non-dry run with alerts should open/comment
@@ -429,10 +433,78 @@ npm run budget
 npm run test:integration
 ```
 
-Expected: `/ops` at 27 KB gzipped route / 158 KB total; `/metrics` unauth 403 and
+Expected: `/ops` at 30.8 KB gzipped route / 161.9 KB total; `/metrics` unauth 403 and
 internal/edge/API-key 200; `/api/ops/overview` 401 unauth and 200 with an admin
 session; direct `/api/admin/ops` with `OPS_ADMIN_TOKEN` returns 200 without an
 edge secret; alert checker dry-run emits the expected Jev fixture alerts and the
 Savant 85% fixture emits `savant-spend-50`/`savant-spend-80` once per day, with
 the second run in the workflow returning an empty alert list; `/ops` HTML contains
 no secret values or raw IPs/query text.
+
+## 7. Known pre-existing Prisma drift (outside migration 29)
+
+Migration 29 was verified against the schema with `prisma migrate deploy` on a
+fresh shadow database and `prisma migrate diff`: the four 29 tables
+(`jev_daily_feature_usage`, `product_usage_daily`, `laya_daily_usage`, and
+`savant_daily_by_scope`) have zero diff. The full diff still reports drift on
+older tables. This does not block the current additive deploy, but it makes
+future `db:deploy`/schema reconciliation less predictable, so record it here
+rather than auto-applying a generated cleanup migration.
+
+Generate the exact drift with a temporary `migration_lock.toml` (the repository
+does not ship one):
+
+```bash
+tmp=$(mktemp -d)
+cp -r apps/api/prisma/migrations "$tmp/migrations"
+printf 'provider = "postgresql"\n' > "$tmp/migrations/migration_lock.toml"
+npx prisma migrate diff \
+  --from-migrations "$tmp/migrations" \
+  --to-schema-datamodel apps/api/prisma/schema.prisma \
+  --shadow-database-url "$SHADOW_DATABASE_URL" \
+  --script
+rm -rf "$tmp"
+```
+
+Drifted tables observed on 2026-12-24:
+
+| Table | Drift |
+|---|---|
+| `journey_nodes` | Missing FK `journey_nodes_journey_id_fkey`; `position` default missing (schema wants `0`). |
+| `saved_passages` | Missing FK `saved_passages_collection_id_fkey`; indexes `saved_passages_user_created` → `saved_passages_user_id_created_at_idx` and `saved_passages_user_passage_key` → `saved_passages_user_id_passage_key_key`. |
+| `passages` | Schema expects `search_vector` and `search_vector_original`; migration history does not contain them. Also `passages_search_vector_idx` and `passages_trgm_idx` are absent from the migration state. |
+| `savant_daily_usage` | `updated_at` default/type drift (migration lacks the schema's `timestamp(3)` default behavior). |
+| `savant_usage_events` | `created_at` type drift; `savant_usage_events_created_at_idx` absent from migration state. |
+| `xlingual_terms` | `id` default, `specificity` double precision, and `created_at` type drift. |
+| `free_key_counter` | `updated_at` default drift. |
+| `journeys` | `updated_at` default drift. |
+| `api_quota_daily` | Index renames: `api_quota_daily_license_day_idx` → `api_quota_daily_license_id_day_idx`, and `api_quota_daily_license_day_key` → `api_quota_daily_license_id_day_key`. |
+| `collections` | `collections_user_name` → `collections_user_id_name_key`. |
+| `journey_events` | Index renames to `user_id`-prefixed names for `user_day_kind`, `user_dedupe_key`, `user_idempotency_key`, `user_journey_kind`, and `user_passage_key`. |
+
+Recommended handling: open a separate schema-baseline/maintenance task, take a
+backup, reconcile the older migrations or introduce a baseline only after
+`migrate diff` is understood, and re-run `prisma migrate deploy` on a shadow DB
+before touching production. Do not fold this into the additive 29 deploy.
+
+## 8. Alert delivery status and open scheduler check (2026-12-24)
+
+The workflow is GitHub-Issues only and has no `OPS_ALERT_WEBHOOK_URL`
+requirement. A scheduled run at `2026-12-23T23:28:48Z` on `5501afb` succeeded
+after the `OPS_ADMIN_TOKEN` rotation: the live checker returned `alerts: []`,
+and the issue helper printed `ops-alert: none` (no duplicate created).
+
+The synthetic 85% dispatch passed: the first checker emitted
+`savant-spend-50` and `savant-spend-80`, the second emitted an empty alert list,
+and the synthetic issue step created/commented/recovered `#34` on its
+run-specific test label, then cleaned it up. A separate real-label check created
+`#39`, the second run commented on `#39`, and the zero-alert run recovered/closed
+`#39`; no open `ops-alert` issue remained.
+
+Open item: as of `2026-12-24T01:50Z`, GitHub shows only the one schedule run
+above and no new schedule runs after re-enabling the workflow, even though the
+workflow is `active`, `OPS_ALERTS_ENABLED=true`, and manual `workflow_dispatch`
+runs pass. This looks like a GitHub scheduler/enablement gap rather than the
+YAML. Check the Actions tab's scheduled-workflow enablement; if it stays silent,
+use manual dispatch or fix the scheduler. The workflow itself is ready to run
+once scheduling resumes.

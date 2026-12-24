@@ -169,6 +169,38 @@ test('notify retries an empty issue list when retryEmpty is set', async (t) => {
   assert.equal(listCalls, 2);
 });
 
+test('notify retries a transiently empty issue list before creating a duplicate', async (t) => {
+  let listCalls = 0;
+  const mock = mockFetch((entry) => {
+    if (entry.url.endsWith('/labels/ops-alert')) return json(200, { name: 'ops-alert' });
+    if (entry.url.includes('/issues?')) {
+      listCalls += 1;
+      return listCalls <= 5 ? json(200, []) : json(200, [{ number: 21, title: 'Ops alert: old', labels: ['ops-alert'] }]);
+    }
+    if (entry.url.includes('/comments')) return json(201, { id: 1 });
+    return json(404, { message: 'unexpected' });
+  });
+  t.after(() => mock.restore());
+
+  const result = await notify({
+    alerts,
+    counters: {},
+    generatedAt: '2026-12-23T12:00:00Z',
+    repo: 'owner/repo',
+    token: 'dummy',
+    apiBase: 'https://api.test',
+    label: 'ops-alert',
+    retryEmpty: true,
+  });
+
+  assert.deepEqual(result, { action: 'commented', issueNumber: 21 });
+  assert.equal(listCalls, 6);
+  assert.equal(
+    mock.calls.filter((entry) => entry.options.method === 'POST' && entry.url.endsWith('/issues')).length,
+    0,
+  );
+});
+
 test('notify comments and closes every open issue when alerts clear', async (t) => {
   const mock = mockFetch((entry) => {
     if (entry.url.endsWith('/labels/ops-alert')) return json(200, { name: 'ops-alert' });
