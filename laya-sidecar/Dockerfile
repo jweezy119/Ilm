@@ -2,8 +2,12 @@ FROM python:3.12-slim
 
 # The deployed release is laya-serve 0.6.0, which implements the Jev
 # /v1/systemone wire protocol that apps/api/src/services/laya-judge.ts calls.
-RUN pip install --no-cache-dir "laya[serve]"
+# Pinned so the image and the proxy entrypoint are reproducible.
+RUN pip install --no-cache-dir "laya[serve]==0.6.0"
 
+# The model binds IPv4 0.0.0.0:8000 for Fly's IPv4 health check. entrypoint.sh
+# also starts an IPv6-only proxy on [::]:8000 (IPV6_V6ONLY) that forwards to
+# 127.0.0.1:8000, so the API can use the .internal IPv6 address on the same port.
 ENV LAYA_HOST=0.0.0.0
 ENV LAYA_PORT=8000
 # Answer /health before weights load; the first inference warms the model.
@@ -19,4 +23,7 @@ ENV LAYA_MAX_LOADED=1
 ENV LAYA_IDLE_UNLOAD_SECONDS=0
 
 EXPOSE 8000
-CMD ["laya-serve"]
+
+COPY entrypoint.sh laya-proxy.py /
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]

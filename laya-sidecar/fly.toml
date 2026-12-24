@@ -8,6 +8,10 @@ primary_region = 'iad'
   dockerfile = 'Dockerfile'
 
 [env]
+  # Fly private networking hands out IPv6 (fdaa:...). The model binds IPv4
+  # 0.0.0.0:8000 for the IPv4 health check; entrypoint.sh runs an IPv6-only
+  # proxy on [::]:8000 that forwards to 127.0.0.1:8000, so the API can use the
+  # .internal IPv6 address on the same port.
   LAYA_HOST = '0.0.0.0'
   LAYA_PORT = '8000'
   LAYA_DEVICE = 'cpu'
