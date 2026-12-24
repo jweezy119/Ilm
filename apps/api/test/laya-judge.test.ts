@@ -30,6 +30,46 @@ describe('LayaJudge', () => {
     expect(answers.q_score.value).toBeCloseTo(2.4 / 3);
   });
 
+  it('posts to the laya-serve /v1/systemone Jev endpoint and maps its answers', async () => {
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            model: 'multilingual',
+            answers: { r_0: { noul: 0.91 } },
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const judge = new LayaJudge({
+        enabled: true,
+        url: 'http://yadailm-laya.internal:8000',
+        timeoutMs: 1000,
+        cacheEnabled: false,
+      });
+      const verdict = await judge.ask({ search: 'mercy' }, [
+        { kind: 'noul', id: 'r_0', instructions: 'relevant?' },
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('http://yadailm-laya.internal:8000/v1/systemone');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({
+        state: { search: 'mercy' },
+        questions: { r_0: { type: 'noul', instructions: 'relevant?' } },
+        model: 'multilingual',
+      });
+      expect(verdict.answers.r_0.value).toBeCloseTo(0.91);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('detects uncertain borderline answers for escalation', () => {
     const noulQ: JevQuestion = { kind: 'noul', id: 'n1', instructions: 'relevant?' };
     expect(isUncertainAnswer(noulQ, { value: 0.92, probabilities: {}, confidence: 0.84 })).toBe(false);

@@ -65,6 +65,8 @@ export interface LayaJudgeOptions {
   totalMemoryBytes?: number;
   /** Disable LRU caching (e.g. in specific unit tests). */
   cacheEnabled?: boolean;
+  /** Model sent to an HTTP sidecar. Defaults to LAYA_SIDECAR_MODEL or multilingual. */
+  sidecarModel?: string;
   runner?: LayaRunner;
 }
 
@@ -289,16 +291,22 @@ async function runLayaHttp(
   state: unknown,
   questions: Record<string, LayaQuestionPayload>,
   timeoutMs: number,
-  token?: string
+  token?: string,
+  model?: string,
 ): Promise<LayaRunnerResult> {
   const endpoint = url.replace(/\/+$/, '');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
+  const body: Record<string, unknown> = { state, questions };
+  // Pin the sidecar to the configured checkpoint. Without this the server's
+  // language router may swap in its English encoder and reload a second model,
+  // which contradicts LAYA_MAX_LOADED=1 and causes a cold reload per language.
+  if (model) body.model = model;
 
-  const res = await fetch(`${endpoint}/system-one`, {
+  const res = await fetch(`${endpoint}/v1/systemone`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ state, questions }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
@@ -326,6 +334,7 @@ export class LayaJudge implements JevJudge {
   private readonly cooldownMs: number;
   private readonly cacheEnabled: boolean;
   private readonly costPerCall: number;
+  private readonly sidecarModel: string;
   private readonly runner?: LayaRunner;
 
   private consecutiveFailures = 0;
@@ -343,6 +352,8 @@ export class LayaJudge implements JevJudge {
     this.cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
     this.cacheEnabled = options.cacheEnabled ?? true;
     this.costPerCall = Math.max(0, Number(process.env.LAYA_COST_PER_CALL_USD ?? 0));
+    this.sidecarModel =
+      options.sidecarModel ?? process.env.LAYA_SIDECAR_MODEL?.trim() ?? 'multilingual';
     this.runner = options.runner;
 
     const envEnabled =
@@ -424,7 +435,14 @@ export class LayaJudge implements JevJudge {
       if (this.runner) {
         rawResult = await this.runner(state, layaQuestions);
       } else if (this.url) {
-        rawResult = await runLayaHttp(this.url, state, layaQuestions, this.timeoutMs, this.token);
+        rawResult = await runLayaHttp(
+          this.url,
+          state,
+          layaQuestions,
+          this.timeoutMs,
+          this.token,
+          this.sidecarModel,
+        );
       } else {
         const instance = await loadInProcessLaya({ modelDir: this.modelDir, repo: this.repo });
         rawResult = await Promise.race([

@@ -14,7 +14,7 @@
  *   - Constant-time Bearer token auth (`LAYA_TOKEN`)
  *   - Bounded concurrency queue (`LAYA_MAX_CONCURRENT`, default 2)
  *   - 256 KB body size limit to prevent abuse / OOM
- *   - GET /health and POST /system-one matching `LayaJudge`
+ *   - GET /health and POST /v1/systemone matching `LayaJudge` and the
  */
 
 import http from 'node:http';
@@ -103,7 +103,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/system-one') {
+  if (req.method === 'POST' && url.pathname === '/v1/systemone') {
     if (!isAuthorized(req)) {
       sendJson(res, 401, { error: 'Unauthorized' });
       return;

@@ -1,6 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getJevJudge, getLayaStatus, resetJevJudge } from '../src/services/typesafe-client';
 import { clearLayaCache } from '../src/services/laya-judge';
+import { resetLayaMetricsForTests } from '../src/services/laya-metrics';
+
+const question = { id: 'q1', kind: 'score' as const, instructions: 'score', criteria: ['low', 'high'] };
+
+beforeEach(() => {
+  clearLayaCache();
+  resetLayaMetricsForTests();
+  resetJevJudge();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  resetLayaMetricsForTests();
+  resetJevJudge();
+});
 
 describe('Laya production guard', () => {
   beforeEach(() => {
@@ -93,5 +109,52 @@ describe('Laya production guard', () => {
     expect(failed.circuit).toBe('open');
     expect(failed.consecutiveFailures).toBe(2);
     expect(failed.inFlight).toBe(0);
+  });
+
+  it('opens the circuit when the sidecar exceeds the client timeout', async () => {
+    vi.stubEnv('ALLOW_LAYA', '1');
+    vi.stubEnv('LAYA_BASE_URL', 'https://laya.example.com');
+    vi.stubEnv('LAYA_TIMEOUT_MS', '50');
+    vi.stubEnv('JUDGE_MODE', 'laya-only');
+    // Never settles on its own: reject only when the client's AbortSignal fires.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: string | URL, init?: RequestInit) =>
+          new Promise<never>((_resolve, reject) => {
+            const signal = init?.signal;
+            if (!signal) return;
+            if (signal.aborted) reject(signal.reason);
+            else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      ),
+    );
+
+    const judge = getJevJudge();
+    await expect(judge.ask('state', [question])).rejects.toThrow();
+    await expect(judge.ask('state', [question])).rejects.toThrow();
+
+    const status = getLayaStatus();
+    expect(status.errors).toBe(2);
+    expect(status.circuit).toBe('open');
+  });
+
+  it('reports $0 cost for a local sidecar without a per-call price', async () => {
+    vi.stubEnv('ALLOW_LAYA', '1');
+    vi.stubEnv('LAYA_BASE_URL', 'https://laya.example.com');
+    vi.stubEnv('LAYA_COST_PER_CALL_USD', '0');
+    vi.stubEnv('JUDGE_MODE', 'laya-only');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ answers: { q1: { score: 0.5, confidence: 0.9 } } }), { status: 200 }),
+      ),
+    );
+
+    const judge = getJevJudge();
+    await judge.ask('state', [question]);
+
+    expect(getLayaStatus().costUsd).toBe(0);
   });
 });

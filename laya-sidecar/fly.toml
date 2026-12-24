@@ -1,0 +1,48 @@
+app = 'yadailm-laya'
+primary_region = 'iad'
+
+# Private sidecar: intentionally no [http_service]. ilm-api reaches this app at
+# http://yadailm-laya.internal:8000; there is no public fly.dev hostname route.
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  LAYA_HOST = '0.0.0.0'
+  LAYA_PORT = '8000'
+  LAYA_DEVICE = 'cpu'
+  # Lazy load: /health answers immediately, then the first inference warms weights.
+  LAYA_PRELOAD = '0'
+  # Single multilingual checkpoint (Arabic/Hebrew/English).
+  LAYA_MODELS = 'multilingual'
+  LAYA_DEFAULT_MODEL = 'multilingual'
+  # One resident checkpoint max; reloads are the only way to switch models.
+  LAYA_MAX_LOADED = '1'
+  # The API also caps Laya concurrency at 2; match it so a direct caller cannot
+  # stack inferences and push a 4 GB VM past its peak.
+  LAYA_MAX_CONCURRENT = '2'
+  # Keep the warmed model resident. A cold reload costs several seconds and
+  # would exceed LayaJudge's 2.5 s timeout / trip its circuit breaker.
+  LAYA_IDLE_UNLOAD_SECONDS = '0'
+
+[mounts]
+  # Persist Hugging Face weights across machine replacements/restarts.
+  source = 'laya_hf_cache'
+  destination = '/root/.cache/huggingface'
+
+[checks]
+  [checks.health]
+    port = 8000
+    type = 'http'
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '5m'
+    path = '/health'
+
+[[vm]]
+  # shared-cpu-1x caps at 2048 MiB on this Fly plan, and the multilingual
+  # checkpoint peaked at ~1.9 GB RSS before the old 2 GB machine was OOM-killed.
+  # performance-2x is the smallest size that actually provides 4 GB.
+  size = 'performance-2x'
+  memory = '4gb'
+  cpus = 2
