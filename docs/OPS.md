@@ -494,17 +494,19 @@ requirement. A scheduled run at `2026-12-23T23:28:48Z` on `5501afb` succeeded
 after the `OPS_ADMIN_TOKEN` rotation: the live checker returned `alerts: []`,
 and the issue helper printed `ops-alert: none` (no duplicate created).
 
-The synthetic 85% dispatch passed: the first checker emitted
+The synthetic 85% dispatch passed on `fad27f6`: the first checker emitted
 `savant-spend-50` and `savant-spend-80`, the second emitted an empty alert list,
-and the synthetic issue step created/commented/recovered `#34` on its
+and the synthetic issue step created/commented/recovered `#40` on its
 run-specific test label, then cleaned it up. A separate real-label check created
 `#39`, the second run commented on `#39`, and the zero-alert run recovered/closed
-`#39`; no open `ops-alert` issue remained.
+`#39`; no open `ops-alert` issue remained. A live non-dry dispatch on `fad27f6`
+returned `alerts: []` and `ops-alert: none` with no 401/403.
 
-Open item: as of `2026-12-24T01:50Z`, GitHub shows only the one schedule run
+Open item: as of `2026-12-24T01:58Z`, GitHub shows only the one schedule run
 above and no new schedule runs after re-enabling the workflow, even though the
 workflow is `active`, `OPS_ALERTS_ENABLED=true`, and manual `workflow_dispatch`
 runs pass. This looks like a GitHub scheduler/enablement gap rather than the
 YAML. Check the Actions tab's scheduled-workflow enablement; if it stays silent,
 use manual dispatch or fix the scheduler. The workflow itself is ready to run
-once scheduling resumes.
+once scheduling resumes. The full suite remains green after the
+dedupe change: API 726 passed / 8 skipped, web 448 passed, ops-alerts 16 passed.
