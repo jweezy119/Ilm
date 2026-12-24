@@ -21,6 +21,7 @@ import { recordJevProviderError } from './jev-metrics';
 import { JevBusyError } from './jev-gate';
 import { getJevJudge, JevBudgetExhaustedError, JevProviderError } from './typesafe-client';
 import type { EntryType, JevQuestion } from './typesafe-client';
+import { recordJevFeatureUsage, type JevFeature, type JevOutcome } from './usage-ledger';
 
 // ============================================================================
 // Shared scoring dimensions
@@ -263,27 +264,56 @@ const MIN_JEV_SCORE = 0.1;
  * engine that answered is reported as itself. Returning null means no engine could
  * answer, and every caller has a deterministic path for that.
  */
-export async function askJev(state: EntryType, questions: JevQuestion[]): Promise<{ answers: Record<string, { value: number; probabilities: Record<string, number>; confidence: number; choice?: string }>; source: ScoreSource } | null> {
+export async function askJev(
+  state: EntryType,
+  questions: JevQuestion[],
+  feature: JevFeature = 'other'
+): Promise<{ answers: Record<string, { value: number; probabilities: Record<string, number>; confidence: number; choice?: string }>; source: ScoreSource } | null> {
   const judge = getJevJudge();
-  if (!judge.available) return null;
+  if (!judge.available) {
+    await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+    return null;
+  }
 
   try {
     const verdict = await judge.ask(state, questions);
+    if (Object.keys(verdict.answers).length === 0) {
+      await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+      return null;
+    }
+    const usage = verdict.usage ?? { inputTokens: 0, outputTokens: 0, costCents: 0, latencyMs: 0 };
+    const outcome: JevOutcome = verdict.source === 'jev' ? 'success' : 'derived_fallback';
+    await recordJevFeatureUsage({
+      feature,
+      outcome,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      costCents: usage.costCents,
+      latencyMs: usage.latencyMs,
+    });
     if (Object.keys(verdict.answers).length === 0) return null;
     return { answers: verdict.answers, source: verdict.source };
   } catch (error) {
     // A full semaphore is an admission decision, not a provider failure. Let the
     // route turn it into 429 with Retry-After instead of silently substituting
     // derived scoring after the caller already waited for a slot.
-    if (error instanceof JevBusyError) throw error;
+    if (error instanceof JevBusyError) {
+      await recordJevFeatureUsage({ feature, outcome: 'busy' });
+      throw error;
+    }
     // Budget exhaustion and provider failures are reader-visible fallbacks,
     // not admission failures. Return null so the route's local path runs; do
     // not turn either into 429.
-    if (error instanceof JevBudgetExhaustedError) return null;
+    if (error instanceof JevBudgetExhaustedError) {
+      await recordJevFeatureUsage({ feature, outcome: 'budget' });
+      return null;
+    }
     if (error instanceof JevProviderError) {
+      await recordJevFeatureUsage({ feature, outcome: 'provider_error' });
       recordJevProviderError();
       return null;
     }
+    await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
     console.error('[judge] every engine failed, falling back to local scoring:', (error as Error).message);
     return null;
   }
@@ -306,7 +336,7 @@ export async function scoreAffinity(
   }));
 
   const state: EntryType = { source: passageView(a), candidate: passageView(b) };
-  const result = await askJev(state, questions);
+  const result = await askJev(state, questions, 'weigh');
 
   let scores: AffinityScores;
   let source: ScoreSource;
@@ -343,7 +373,8 @@ const JEV_CHUNK_SIZE = Math.max(1, Number(process.env.RECOMMEND_JEV_CHUNK ?? 4))
 export async function scoreCandidates(
   source: Passage,
   candidates: Passage[],
-  weights: Record<AffinityDimension, number>
+  weights: Record<AffinityDimension, number>,
+  feature: JevFeature = 'recommendations'
 ): Promise<{ candidate: Passage; scores: AffinityScores; source: ScoreSource; confidence: number }[]> {
   if (candidates.length === 0) return [];
 
@@ -409,7 +440,7 @@ export async function scoreCandidates(
       };
       let result: Awaited<ReturnType<typeof askJev>> = null;
       try {
-        result = await askJev(state, questions);
+        result = await askJev(state, questions, feature);
       } catch (error) {
         // A full semaphore is an admission decision (429), not a chunk-specific
         // model failure. Falling back to local scores here would turn saturation
@@ -517,7 +548,7 @@ const DENSITY_RUBRIC = [
 export async function scoreSemanticDensity(passage: Passage): Promise<number> {
   const result = await askJev({ passage: passageView(passage) }, [
     { kind: 'score', id: 'density', instructions: 'How semantically dense and conceptually rich is this passage?', criteria: DENSITY_RUBRIC },
-  ]);
+  ], 'other');
   return result?.answers.density?.value ?? 0.5;
 }
 
@@ -598,7 +629,7 @@ export async function classifyThemesAndDensity(
       instructions: 'How semantically dense and conceptually rich is this passage?',
       criteria: DENSITY_RUBRIC,
     },
-  ]);
+  ], 'weigh');
 
   const density =
     typeof result?.answers.density?.value === 'number'
@@ -629,7 +660,7 @@ export async function classifyThemesAndDensity(
       instructions: { question: `How strongly does this passage embody the theme "${theme.replace(/_/g, ' ')}"?`, passage: view },
       criteria: THEME_STRENGTH_RUBRIC,
     })),
-  ]);
+  ], 'weigh');
 
   const themes: ThemeScoreEntry[] = ranked.map(([theme, probability], i) => ({
     theme,
@@ -681,7 +712,7 @@ export async function classifyThemes(
       },
       criteria: buildThemeCriteria() as never,
     },
-  ]);
+  ], 'weigh');
 
   const answer = result?.answers.themes;
   if (!answer?.probabilities) return fallBack();
@@ -701,7 +732,7 @@ export async function classifyThemes(
       instructions: { question: `How strongly does this passage embody the theme "${theme.replace(/_/g, ' ')}"?`, passage: passageView(passage) },
       criteria: THEME_STRENGTH_RUBRIC,
     })),
-  ]);
+  ], 'weigh');
 
   return ranked.map(([theme, probability], i) => ({
     theme,
@@ -961,7 +992,7 @@ export async function detectCrossReferences(source: Passage, candidates: Passage
         false: 'The two are unrelated, or share only generic religious vocabulary',
       },
     })),
-  ]);
+  ], 'cross_examine');
 
   if (!gate) return localCrossReferences(source, candidates, maxRefs);
 
@@ -1001,7 +1032,7 @@ export async function detectCrossReferences(source: Passage, candidates: Passage
         'Definitive, a foundational connection',
       ],
     })),
-  ]);
+  ], 'cross_examine');
 
   if (!typed) return localCrossReferences(source, candidates, maxRefs);
 
@@ -1166,7 +1197,7 @@ export async function computeAlignments(pairs: Array<[Passage, Passage]>): Promi
       ];
     });
 
-    const result = await askJev({ passages: docs }, questions);
+    const result = await askJev({ passages: docs }, questions, 'cross_examine');
     if (!result) continue;
 
     chunk.forEach(([a, b], i) => {
@@ -1346,7 +1377,7 @@ export async function rerankForQuery(query: string, candidates: PassageViewInput
     },
   ];
 
-  const result = await askJev({ search: query, candidates: docs }, questions);
+  const result = await askJev({ search: query, candidates: docs }, questions, 'search');
   if (!result) return null;
 
   const relevance: Record<string, number> = {};
@@ -1438,7 +1469,8 @@ async function expandQueryThemeUncached(query: string): Promise<QueryExpansion> 
           none: 'The search names a specific passage, or is not about any theme in the taxonomy',
         },
       },
-    ]
+    ],
+    'search'
   );
 
   const answer = result?.answers.theme;
@@ -1534,7 +1566,7 @@ async function classifySearchIntentUncached(query: string): Promise<IntentResult
       instructions: "What is the user trying to do with this search for sacred texts?",
       criteria: Object.fromEntries(SEARCH_INTENT_OPTIONS.map((o) => [o.id, o.description])),
     },
-  ]);
+  ], 'intent');
 
   const answer = result?.answers.intent;
   if (!answer?.choice || answer.choice === 'unknown') return localIntent(query);

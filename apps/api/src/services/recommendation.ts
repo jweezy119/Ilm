@@ -207,7 +207,7 @@ export async function rankCandidates(
   let fresh: Awaited<ReturnType<typeof scoreCandidates>> | null = null;
   if (misses.length > 0) {
     try {
-      const run = scoreCandidates(source, misses, weights as Record<AffinityDimension, number>);
+      const run = scoreCandidates(source, misses, weights as Record<AffinityDimension, number>, 'recommendations');
       fresh = await Promise.race([
         run,
         new Promise<null>((resolve) => {

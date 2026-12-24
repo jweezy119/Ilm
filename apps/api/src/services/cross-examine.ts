@@ -212,7 +212,7 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
   let source: CrossExaminationResponse['source'] = 'derived';
   if (questions.length > 0) {
     // Send empty state since candidate state is passed in each instruction
-    const result = await askJev({ search: query }, questions);
+    const result = await askJev({ search: query }, questions, 'cross_examine');
     if (result) {
       source = result.source;
       

@@ -333,7 +333,7 @@ export class LayaJudge implements JevJudge {
   private inFlight = 0;
 
   constructor(options: LayaJudgeOptions = {}) {
-    this.url = options.url ?? process.env.LAYA_URL?.trim();
+    this.url = options.url ?? process.env.LAYA_URL?.trim() ?? process.env.LAYA_BASE_URL?.trim();
     this.token = options.token ?? process.env.LAYA_TOKEN?.trim();
     this.modelDir = options.modelDir ?? process.env.LAYA_MODEL_DIR?.trim();
     this.repo = options.repo ?? process.env.LAYA_MODEL?.trim();
@@ -353,9 +353,14 @@ export class LayaJudge implements JevJudge {
     const requested = options.enabled ?? (Boolean(this.runner) || Boolean(this.url) || envEnabled);
     const totalMem = options.totalMemoryBytes ?? os.totalmem();
 
-    // RAM safety guard: refuse in-process ONNX on < 3.5 GiB machines so a 1 GB
-    // Fly.io API container can never accidentally OOM-kill itself.
-    if (requested && !this.runner && !this.url && !forceInProcess && totalMem < MIN_INPROCESS_RAM_BYTES) {
+    // Production never loads local ONNX in the API process. A stray ALLOW_LAYA=1
+    // without LAYA_URL/LAYA_BASE_URL must fail closed to disabled, not try to
+    // allocate a multi-GB model on the 3 GB API machine.
+    if (process.env.NODE_ENV === 'production' && !this.runner && !this.url) {
+      this.available = false;
+      this.label = 'Laya (ONNX)';
+      this.reason = 'in-process Laya/ONNX disabled in production; use a sidecar with LAYA_URL or LAYA_BASE_URL';
+    } else if (requested && !this.runner && !this.url && !forceInProcess && totalMem < MIN_INPROCESS_RAM_BYTES) {
       this.available = false;
       this.label = 'Laya (ONNX)';
       this.reason = `insufficient RAM for in-process ONNX (${(totalMem / 1024 ** 3).toFixed(1)} GiB < 3.5 GiB; set LAYA_URL for a sidecar)`;
@@ -393,12 +398,13 @@ export class LayaJudge implements JevJudge {
     if (!this.available) throw new Error(`LayaJudge unavailable: ${this.reason}`);
     if (questions.length === 0) return { answers: {}, source: this.id };
 
+    const startedAt = Date.now();
     const layaQuestions = toLayaQuestions(questions);
     const cacheKey = this.cacheEnabled ? hashPayload(state, layaQuestions) : null;
     if (cacheKey) {
       const hit = verdictCache.get(cacheKey);
       if (hit) {
-        recordLayaCall('cache_hit');
+        recordLayaCall('cache_hit', 0, Date.now() - startedAt);
         return hit;
       }
     }
@@ -440,10 +446,10 @@ export class LayaJudge implements JevJudge {
       if (cacheKey && Object.keys(verdict.answers).length > 0) {
         verdictCache.set(cacheKey, verdict);
       }
-      recordLayaCall('success', this.costPerCall);
+      recordLayaCall('success', this.costPerCall, Date.now() - startedAt);
       return verdict;
     } catch (error) {
-      recordLayaCall('error');
+      recordLayaCall('error', 0, Date.now() - startedAt);
       this.consecutiveFailures += 1;
       if (this.consecutiveFailures >= this.failureThreshold) {
         this.circuitOpenUntil = Date.now() + this.cooldownMs;

@@ -86,12 +86,24 @@ describe('ops display helpers', () => {
       inFlight: 0,
       cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
       reason: 'ALLOW_LAYA is not set',
+      disabledReason: 'Disabled in production by ALLOW_LAYA guard',
+      guardFlags: { ALLOW_LAYA: null, LOCAL_JUDGE_ENABLED: null },
+      sidecarConfigured: false,
+      costPerCallConfigured: false,
+      calls: 0,
+      success: 0,
+      errors: 0,
+      cacheHits: 0,
+      latencyMsSum: 0,
+      daily: null,
       callsByOutcome: { success: 0, error: 0, cache_hit: 0 },
       costUsd: 0,
       available: true,
+      error: null,
     };
 
-    expect(layaStatusLabel(base)).toBe('Disabled in production by guard');
+    expect(layaStatusLabel(base)).toContain('Disabled');
+    expect(layaStatusLabel(base)).toContain('ALLOW_LAYA');
     expect(
       layaStatusLabel({
         ...base,

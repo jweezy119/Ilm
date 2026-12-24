@@ -851,3 +851,74 @@ model SavantDailyUsage {
   @@index([provider])
   @@map("savant_daily_usage")
 }
+
+// Per-feature Jev usage and spend. One row per UTC day, feature, and outcome so
+// the daily roll-up can be summed without storing prompt text or user data.
+model JevDailyFeatureUsage {
+  id            String   @id @default(cuid())
+  day           String
+  feature       String
+  outcome       String
+  calls         Int      @default(0)
+  inputTokens   Int      @default(0) @map("input_tokens")
+  outputTokens  Int      @default(0) @map("output_tokens")
+  costCents     Int      @default(0) @map("cost_cents")
+  latencyMsSum  Int      @default(0) @map("latency_ms_sum")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, feature, outcome])
+  @@index([day, feature])
+  @@map("jev_daily_feature_usage")
+}
+
+// Privacy-safe product usage counters. Counts only; key is a textId,
+// traditionId, scope, or closed-set outcome label. No queries, IPs, or users.
+model ProductUsageDaily {
+  id        String   @id @default(cuid())
+  day       String
+  surface   String
+  category  String
+  key       String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, surface, category, key])
+  @@index([day, surface])
+  @@map("product_usage_daily")
+}
+
+// Laya daily roll-up, kept separate from Jev and Savant caps.
+model LayaDailyUsage {
+  day           String   @id
+  mode          String
+  calls         Int      @default(0)
+  success       Int      @default(0)
+  error         Int      @default(0)
+  cacheHit      Int      @default(0) @map("cache_hit")
+  costUsd       Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
+  latencyMsSum  Int      @default(0) @map("latency_ms_sum")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("laya_daily_usage")
+}
+
+// Savant per-scope daily roll-up, shared by every API instance.
+model SavantDailyByScope {
+  day               String
+  scope             String
+  savantCalls       Int      @default(0) @map("savant_calls")
+  derivedCalls      Int      @default(0) @map("derived_calls")
+  cachedCalls       Int      @default(0) @map("cached_calls")
+  inputTokens       Int      @default(0) @map("input_tokens")
+  cachedInputTokens Int      @default(0) @map("cached_input_tokens")
+  outputTokens      Int      @default(0) @map("output_tokens")
+  passagesRead      Int      @default(0) @map("passages_read")
+  findingsCount     Int      @default(0) @map("findings_count")
+  costUsd           Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
+  latencyMsSum      Int      @default(0) @map("latency_ms_sum")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, scope])
+  @@index([day])
+  @@map("savant_daily_by_scope")
+}

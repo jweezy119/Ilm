@@ -12,14 +12,14 @@
 import { TypeSafeClient, choice, noul, score } from '@typesafe-ai/sdk';
 import type { ChoiceCriteria, EntryType, Questions, ScoreCriteria } from '@typesafe-ai/sdk';
 import type { ScoreSource } from '@ilm/shared';
-import { judgeBudget, reserveJevCall, confirmJevUsage, releaseJevCall } from './judge-budget';
+import { judgeBudget, reserveJevCall, confirmJevUsage, releaseJevCall, centsForTokens } from './jev-ledger';
 import { getJevPriority } from '../lib/jev-context';
 import { acquireJev, releaseJev, JevBusyError } from './jev-gate';
 import { recordJevBudgetExhausted, recordJevCall, recordJevBusy } from './jev-metrics';
 import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
 import { LayaJudge, isUncertainAnswer, layaHealth } from './laya-judge';
-import { setLayaEnabled } from './laya-metrics';
+import { getLayaMetrics, setLayaEnabled } from './laya-metrics';
 
 export type { ChoiceCriteria, EntryType, Questions, ScoreCriteria };
 export { judgeBudget, judgeLatency, layaHealth };
@@ -34,6 +34,14 @@ export interface JevAnswer {
   choice?: string;
 }
 
+export interface JevUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** Estimated cost in cents using the same input-token price as the shared ledger. */
+  costCents: number;
+  latencyMs: number;
+}
+
 /** One engine's reply, tagged with which engine produced it. */
 export interface JevVerdict {
   answers: Record<string, JevAnswer>;
@@ -42,6 +50,8 @@ export interface JevVerdict {
    * so a fallback that fires mid-request is still labelled honestly.
    */
   source: ScoreSource;
+  /** Provider usage when the engine reports it; zeros for local/fallback engines. */
+  usage?: JevUsage;
 }
 
 /** A question in the shape the rest of the app uses. */
@@ -223,8 +233,9 @@ export class SdkJudge implements JevJudge {
 
     let reservation: Awaited<ReturnType<typeof reserveJevCall>> = null;
     let answers: Record<string, unknown> | undefined;
-    let usage: { input_tokens?: number } | undefined;
+    let usage: { input_tokens?: number; output_tokens?: number } | undefined;
     let providerStarted = false;
+    let startedAt = 0;
     try {
       reservation = await reserveJevCall(estimatedInputTokens);
       if (!reservation) {
@@ -247,7 +258,9 @@ export class SdkJudge implements JevJudge {
         recordJudgeLatency(Date.now() - startedAt);
       }
       answers = response.answers as Record<string, unknown>;
-      usage = response.usage as { input_tokens?: number } | undefined;
+      usage = response.usage as
+        | { input_tokens?: number; output_tokens?: number }
+        | undefined;
 
       if (usage && reservation) {
         try {
@@ -294,7 +307,16 @@ export class SdkJudge implements JevJudge {
       };
     }
 
-    return { answers: out, source: this.id };
+    return {
+      answers: out,
+      source: this.id,
+      usage: {
+        inputTokens: usage?.input_tokens ?? 0,
+        outputTokens: usage?.output_tokens ?? 0,
+        costCents: centsForTokens(usage?.input_tokens ?? 0),
+        latencyMs: Date.now() - startedAt,
+      },
+    };
   }
 
   async verify(): Promise<{ model: string }> {
@@ -485,6 +507,32 @@ export interface LayaStatus {
   inFlight: number;
   cache: { size: number; hits: number; misses: number; hitRate: number };
   reason: string;
+  disabledReason: string | null;
+  guardFlags: { ALLOW_LAYA: string | null; LOCAL_JUDGE_ENABLED: string | null };
+  sidecarConfigured: boolean;
+  costPerCallConfigured: boolean;
+  calls: number;
+  success: number;
+  errors: number;
+  cacheHits: number;
+  latencyMsSum: number;
+  costUsd: number;
+}
+
+function layaMetricsFields(): Pick<LayaStatus, 'calls' | 'success' | 'errors' | 'cacheHits' | 'latencyMsSum' | 'costUsd'> {
+  const metrics = getLayaMetrics();
+  const calls =
+    metrics.callsByOutcome.success +
+    metrics.callsByOutcome.error +
+    metrics.callsByOutcome.cache_hit;
+  return {
+    calls,
+    success: metrics.callsByOutcome.success,
+    errors: metrics.callsByOutcome.error,
+    cacheHits: metrics.callsByOutcome.cache_hit,
+    latencyMsSum: metrics.latencyMsSum,
+    costUsd: metrics.costUsd,
+  };
 }
 
 /**
@@ -496,6 +544,15 @@ export interface LayaStatus {
 export function getLayaStatus(): LayaStatus {
   const allowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LAYA === '1';
   const judge = activeLayaJudge;
+  const guardFlags = {
+    ALLOW_LAYA: process.env.ALLOW_LAYA ?? null,
+    LOCAL_JUDGE_ENABLED: process.env.LOCAL_JUDGE_ENABLED ?? null,
+  };
+  const sidecarConfigured = Boolean(
+    (process.env.LAYA_URL?.trim() || process.env.LAYA_BASE_URL?.trim()) && !process.env.LAYA_FORCE_INPROCESS
+  );
+  const costPerCallConfigured = Number(process.env.LAYA_COST_PER_CALL_USD ?? 0) > 0;
+  const metrics = layaMetricsFields();
 
   if (!allowed) {
     setLayaEnabled(0);
@@ -509,11 +566,20 @@ export function getLayaStatus(): LayaStatus {
       inFlight: 0,
       cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
       reason: 'Disabled in production by ALLOW_LAYA guard',
+      disabledReason: 'Disabled in production by ALLOW_LAYA guard',
+      guardFlags,
+      sidecarConfigured,
+      costPerCallConfigured,
+      ...metrics,
     };
   }
 
   if (!judge) {
     setLayaEnabled(0);
+    const noSidecar = Boolean(process.env.ALLOW_LAYA === '1' && !sidecarConfigured);
+    const reason = noSidecar
+      ? 'Laya is not in the active judge chain; ALLOW_LAYA=1 requires LAYA_URL/LAYA_BASE_URL or a runner'
+      : 'Laya is not in the active judge chain';
     return {
       enabled: false,
       allowed: true,
@@ -523,7 +589,12 @@ export function getLayaStatus(): LayaStatus {
       consecutiveFailures: 0,
       inFlight: 0,
       cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
-      reason: 'Laya is not in the active judge chain',
+      reason,
+      disabledReason: reason,
+      guardFlags,
+      sidecarConfigured,
+      costPerCallConfigured,
+      ...metrics,
     };
   }
 
@@ -538,6 +609,11 @@ export function getLayaStatus(): LayaStatus {
     inFlight: health.inFlight,
     cache: health.cache,
     reason: judge.reason,
+    disabledReason: health.configured ? null : judge.reason,
+    guardFlags,
+    sidecarConfigured,
+    costPerCallConfigured,
+    ...metrics,
   };
   setLayaEnabled(status.enabled ? 1 : 0);
   return status;

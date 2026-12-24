@@ -13,22 +13,15 @@
  * if SUBQ_API_KEY is unset, the dollar budget is reached, or Savant fails.
  */
 
-import {
-  SavantEvidenceRoleSchema,
-  type SavantDeepReadResult,
-  type SavantDistributionBucket,
-  type SavantEvidenceRole,
-  type SavantFinding,
-  type SavantScopeId,
-  type SavantScopeInfo,
-  type TextId,
-} from '@ilm/shared';
+import { SavantEvidenceRoleSchema, type SavantDeepReadResult, type SavantDistributionBucket, type SavantEvidenceRole, type SavantFinding, type SavantScopeId, type SavantScopeInfo, type TextId } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 import { prisma } from '../lib/db';
 import { LruCache } from '../lib/corpus-cache';
 import { passageWebUrl } from './mcp/tools';
 import { estimateSavantCostUsd, getSavantClient, type SavantClient } from './savant';
 import { consumeSavantQuota, getSavantQuota, SavantQuotaError, type SavantSubject } from './savant-quota';
 import { recordSavantUsageEvent, type SavantUsageEventInput } from './savant-ledger';
+import { recordProductUsage } from './usage-ledger';
 import { recordSavantOutcome, type SavantOutcome } from './observability';
 import { searchPassages } from './search';
 
@@ -304,6 +297,28 @@ export function computeFindingDistribution(findings: SavantFinding[]): SavantDis
   return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 10);
 }
 
+function recordSavantProductUsage(
+  event: SavantUsageEventInput,
+  findings: SavantFinding[] = [],
+): void {
+  void recordProductUsage({ surface: 'savant', category: 'total', key: 'deep_read' });
+  void recordProductUsage({ surface: 'savant', category: 'scope', key: event.scope });
+  void recordProductUsage({ surface: 'savant', category: 'source', key: event.source });
+  void recordProductUsage({
+    surface: 'savant',
+    category: 'prefix_cache',
+    key: event.cached ? 'hit' : 'miss',
+  });
+  for (const finding of findings.slice(0, 10)) {
+    void recordProductUsage({ surface: 'savant', category: 'text', key: finding.textId });
+    void recordProductUsage({
+      surface: 'savant',
+      category: 'tradition',
+      key: TEXT_TRADITION_ID[finding.textId] ?? 'unknown',
+    });
+  }
+}
+
 export interface SavantDeepReadDeps {
   savantClient?: SavantClient;
   loadCanon?: (scope: SavantScopeId) => Promise<LoadedCanon>;
@@ -329,12 +344,17 @@ export async function runSavantDeepRead(
   const fallbackSearch = deps.fallbackSearch ?? searchPassages;
   const persistUsage = deps.persistUsage ?? recordSavantUsageEvent;
 
-  const persist = async (event: SavantUsageEventInput): Promise<void> => {
+  const persist = async (
+    event: SavantUsageEventInput,
+    findings: SavantFinding[] = [],
+  ): Promise<void> => {
     try {
       await persistUsage(event);
     } catch (error) {
       console.error('[savant-ledger] could not persist deep-read usage', error);
     }
+    recordSavantProductUsage(event, findings);
+    return;
   };
 
   const buildFallback = async (
@@ -400,9 +420,10 @@ export async function runSavantDeepRead(
         outputTokens: 0,
         latencyMs: Math.max(1, Date.now() - startedAt),
         findingsCount: findings.length,
-      });
-    }
-
+      },
+      findings,
+    );
+}
     return {
       scope: scope.id,
       scopeLabel: scope.label,
@@ -461,8 +482,10 @@ export async function runSavantDeepRead(
       outputTokens: 0,
       latencyMs: 1,
       findingsCount: cachedHit.findings.length,
-    });
-    recordSavantOutcome('success', scope.id, 'cache hit');
+    },
+    cachedHit.findings,
+  );
+  recordSavantOutcome('success', scope.id, 'cache hit');
     return {
       ...cachedHit,
       telemetry: { ...cachedHit.telemetry, cached: true, latencyMs: 1 },
@@ -534,8 +557,10 @@ export async function runSavantDeepRead(
           outputTokens: telemetry.outputTokens,
           latencyMs: telemetry.latencyMs,
           findingsCount: findings.length,
-        });
-        if (quotaError) {
+                  },
+                  findings,
+                );
+                if (quotaError) {
           console.error('[savant-ledger] post-call quota write failed; persisted actual spend', {
             scope: scope.id,
             estimatedCostUsd: telemetry.estimatedCostUsd,
@@ -587,8 +612,10 @@ export async function runSavantDeepRead(
       outputTokens: res.usage.outputTokens,
       latencyMs: report.telemetry.latencyMs,
       findingsCount: findings.length,
-    });
-    recordSavantOutcome('success', scope.id, null);
+    },
+    findings,
+  );
+  recordSavantOutcome('success', scope.id, null);
     return report;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Savant unavailable';

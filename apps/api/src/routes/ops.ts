@@ -14,9 +14,13 @@ import { getObservabilitySnapshot, getSavantOutcomeMetrics } from '../services/o
 import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getJevEvents, getJevMetrics } from '../services/jev-metrics';
 import { getSavantClient } from '../services/savant';
-import { getSavantDailyUsage, getSavantRecentEvents } from '../services/savant-ledger';
+import { getSavantDailyUsage, getSavantDailyByScope, getSavantRecentEvents } from '../services/savant-ledger';
 import { getLayaStatus } from '../services/typesafe-client';
 import { getLayaMetrics } from '../services/laya-metrics';
+import { getJevFeatureUsage, getProductUsage, getLayaDailyUsage } from '../services/usage-ledger';
+
+type SavantDailyUsage = Awaited<ReturnType<typeof getSavantDailyUsage>>;
+type JevBudgetSnapshot = Awaited<ReturnType<typeof getJevBudgetSnapshot>>;
 
 type Safe<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -42,6 +46,244 @@ async function safe<T>(label: string, run: () => T | Promise<T>): Promise<Safe<T
 function percent(spentCents: number, limitCents: number): number {
   if (!Number.isFinite(spentCents) || !Number.isFinite(limitCents) || limitCents <= 0) return 0;
   return Math.min(100, Math.round((spentCents / limitCents) * 10000) / 100);
+}
+
+type JevFeatureUsageRow = {
+  day: string;
+  feature: string;
+  outcome: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costCents: number;
+  latencyMsSum: number;
+};
+
+type ProductUsageRow = {
+  day: string;
+  surface: string;
+  category: string;
+  key: string;
+  count: number;
+};
+
+type SavantScopeRow = Awaited<ReturnType<typeof getSavantDailyByScope>>[number];
+
+const JEV_FEATURES = [
+  'search',
+  'weigh',
+  'cross_examine',
+  'recommendations',
+  'intent',
+  'other',
+] as const;
+const PRODUCT_SURFACES = [
+  'reading',
+  'search',
+  'weigh',
+  'cross_examine',
+  'recommendations',
+  'savant',
+  'journeys',
+  'shares',
+] as const;
+
+type FeatureStats = {
+  feature: string;
+  callsToday: number;
+  calls7d: number;
+  costTodayUsd: number;
+  cost7dUsd: number;
+  tokens: number;
+  savantReads: number;
+  savantCostUsd: number;
+  layaCalls: number;
+  layaCostUsd: number;
+  topTexts: Array<{ textId: string; count: number }>;
+  topTraditions: Array<{ tradition: string; count: number }>;
+  topScopes: Array<{ scope: string; count: number }>;
+  literalVsSemantic: Record<string, number>;
+  jevVsDerived: { jev: number; derived: number };
+  cacheHitPct: number;
+  derivedShare: number;
+  jevPctOfCap: number;
+};
+
+export function featureStats(
+  jevRows: JevFeatureUsageRow[],
+  productRows: ProductUsageRow[],
+  savantToday: SavantDailyUsage | null,
+  savantByScope: SavantScopeRow[],
+  layaMetrics: ReturnType<typeof getLayaMetrics>,
+  todayStart: string,
+  layaDaily: Awaited<ReturnType<typeof getLayaDailyUsage>>,
+): FeatureStats[] {
+  const byFeature = new Map<string, FeatureStats>();
+  const ensure = (feature: string): FeatureStats => {
+    const existing = byFeature.get(feature);
+    if (existing) return existing;
+    const created: FeatureStats = {
+      feature,
+      callsToday: 0,
+      calls7d: 0,
+      costTodayUsd: 0,
+      cost7dUsd: 0,
+      tokens: 0,
+      savantReads: 0,
+      savantCostUsd: 0,
+      layaCalls: 0,
+      layaCostUsd: 0,
+      topTexts: [],
+      topTraditions: [],
+      topScopes: [],
+      literalVsSemantic: {},
+      jevVsDerived: { jev: 0, derived: 0 },
+      cacheHitPct: 0,
+      derivedShare: 0,
+      jevPctOfCap: 0,
+    };
+    byFeature.set(feature, created);
+    return created;
+  };
+
+  for (const row of jevRows) {
+    const feature = JEV_FEATURES.includes(row.feature as (typeof JEV_FEATURES)[number]) ? row.feature : 'other';
+    const stats = ensure(feature);
+    stats.callsToday += row.day === todayStart ? row.calls : 0;
+    stats.calls7d += row.calls;
+    stats.costTodayUsd += row.day === todayStart ? row.costCents / 100 : 0;
+    stats.cost7dUsd += row.costCents / 100;
+    stats.tokens += row.inputTokens + row.outputTokens;
+    if (row.outcome === 'derived_fallback') stats.jevVsDerived.derived += row.day === todayStart ? row.calls : 0;
+    else stats.jevVsDerived.jev += row.day === todayStart ? row.calls : 0;
+  }
+  for (const feature of PRODUCT_SURFACES) ensure(feature);
+  for (const row of productRows) {
+    const stats = ensure(row.surface);
+    stats.callsToday += row.day === todayStart ? row.count : 0;
+    stats.calls7d += row.count;
+    if (row.category === 'text') stats.topTexts.push({ textId: row.key, count: row.count });
+    else if (row.category === 'tradition') stats.topTraditions.push({ tradition: row.key, count: row.count });
+    else if (row.category === 'scope') stats.topScopes.push({ scope: row.key, count: row.count });
+    if (row.category === 'literalVsSemantic') stats.literalVsSemantic[row.key] = (stats.literalVsSemantic[row.key] ?? 0) + row.count;
+  }
+  for (const row of savantByScope) {
+    const stats = ensure('savant');
+    stats.topScopes.push({ scope: row.scope, count: row.savantCalls + row.derivedCalls });
+  }
+  if (savantToday) {
+    const stats = ensure('savant');
+    stats.callsToday += savantToday.calls;
+    stats.calls7d += savantToday.calls;
+    stats.savantReads += savantToday.calls;
+    stats.savantCostUsd += savantToday.costUsd;
+    stats.cacheHitPct =
+      savantToday.inputTokens > 0
+        ? ((savantToday.cachedInputTokens ?? 0) / savantToday.inputTokens) * 100
+        : 0;
+  }
+  const layaStats = ensure('laya');
+  if (layaDaily) {
+    layaStats.callsToday = layaDaily.calls;
+    layaStats.calls7d = layaDaily.calls;
+    layaStats.costTodayUsd = layaDaily.costUsd;
+    layaStats.cost7dUsd = layaDaily.costUsd;
+    layaStats.layaCalls = layaDaily.calls;
+    layaStats.layaCostUsd = layaDaily.costUsd;
+  } else {
+    layaStats.callsToday +=
+      layaMetrics.callsByOutcome.success +
+      layaMetrics.callsByOutcome.error +
+      layaMetrics.callsByOutcome.cache_hit;
+    layaStats.calls7d += layaStats.callsToday;
+    layaStats.layaCalls = layaStats.callsToday;
+    layaStats.layaCostUsd = layaMetrics.costUsd;
+  }
+
+  const rows = [...byFeature.values()];
+  for (const stats of rows) {
+    if (stats.callsToday + stats.calls7d === 0) continue;
+    const derived = stats.jevVsDerived.derived;
+    const jev = stats.jevVsDerived.jev;
+    if (jev + derived > 0) stats.derivedShare = (derived / (jev + derived)) * 100;
+    stats.topTexts = stats.topTexts.sort((a, b) => b.count - a.count).slice(0, 5);
+    stats.topTraditions = stats.topTraditions.sort((a, b) => b.count - a.count).slice(0, 5);
+    stats.topScopes = stats.topScopes.sort((a, b) => b.count - a.count).slice(0, 5);
+  }
+  return rows;
+}
+
+export function buildCostRows(
+  jevRows: JevFeatureUsageRow[],
+  savantToday: SavantDailyUsage | null,
+  layaMetrics: ReturnType<typeof getLayaMetrics>,
+  budget: JevBudgetSnapshot | null,
+  todayStart: string,
+  layaDaily: Awaited<ReturnType<typeof getLayaDailyUsage>>,
+): FeatureStats[] {
+  const features = new Map<string, FeatureStats>();
+  const ensure = (feature: string) => {
+    const existing = features.get(feature);
+    if (existing) return existing;
+    const created: FeatureStats = {
+      feature,
+      callsToday: 0,
+      calls7d: 0,
+      costTodayUsd: 0,
+      cost7dUsd: 0,
+      tokens: 0,
+      savantReads: 0,
+      savantCostUsd: 0,
+      layaCalls: 0,
+      layaCostUsd: 0,
+      topTexts: [],
+      topTraditions: [],
+      topScopes: [],
+      literalVsSemantic: {},
+      jevVsDerived: { jev: 0, derived: 0 },
+      cacheHitPct: 0,
+      jevPctOfCap: 0,
+      derivedShare: 0,
+    };
+    features.set(feature, created);
+    return created;
+  };
+  for (const row of jevRows) {
+    const feature = JEV_FEATURES.includes(row.feature as (typeof JEV_FEATURES)[number]) ? row.feature : 'other';
+    const stats = ensure(feature);
+    stats.callsToday += row.day === todayStart ? row.calls : 0;
+    stats.calls7d += row.calls;
+    stats.costTodayUsd += row.day === todayStart ? row.costCents / 100 : 0;
+    stats.cost7dUsd += row.costCents / 100;
+    stats.tokens += row.inputTokens + row.outputTokens;
+    if (row.outcome === 'derived_fallback') stats.derivedShare += row.calls;
+  }
+  for (const feature of PRODUCT_SURFACES) ensure(feature);
+  if (savantToday) {
+    const stats = ensure('savant');
+    stats.savantReads = savantToday.calls;
+    stats.savantCostUsd = savantToday.costUsd;
+  }
+  const layaStats = ensure('laya');
+  layaStats.layaCalls =
+    layaMetrics.callsByOutcome.success + layaMetrics.callsByOutcome.error + layaMetrics.callsByOutcome.cache_hit;
+  layaStats.layaCostUsd = layaMetrics.costUsd;
+  if (layaDaily) {
+    layaStats.callsToday = layaDaily.calls;
+    layaStats.calls7d = layaDaily.calls;
+    layaStats.costTodayUsd = layaDaily.costUsd;
+    layaStats.cost7dUsd = layaDaily.costUsd;
+    layaStats.layaCalls = layaDaily.calls;
+    layaStats.layaCostUsd = layaDaily.costUsd;
+  }
+  for (const stats of features.values()) {
+    stats.calls7d = Math.max(stats.calls7d, stats.callsToday);
+    stats.cost7dUsd = Math.max(stats.cost7dUsd, stats.costTodayUsd);
+    stats.jevPctOfCap = budget?.limitUsd ? (Number(stats.costTodayUsd) / budget.limitUsd) * 100 : 0;
+    const derivedCalls = Number(stats.derivedShare);
+    stats.derivedShare = derivedCalls > 0 ? (derivedCalls / Math.max(Number(stats.callsToday), 1)) * 100 : 0;
+  }
+  return [...features.values()].sort((a, b) => Number(b.costTodayUsd) - Number(a.costTodayUsd));
 }
 
 export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
@@ -82,6 +324,10 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       return rows[0] ?? { total: 0, active: 0, revoked: 0, free: 0 };
     });
     const savantDaily = await safe('savant-daily', () => getSavantDailyUsage(day));
+    const savantByScopeRows = await safe('savant-by-scope', () => getSavantDailyByScope(day));
+    const jevFeatureRows = await safe('jev-feature-usage', () => getJevFeatureUsage(7));
+    const productUsageRows = await safe('product-usage', () => getProductUsage(7));
+    const layaDaily = await safe('laya-daily', () => getLayaDailyUsage(day));
     const savantHealth = await safe('savant-health', () => getSavantClient().health());
     const savantOutcomes = await safe('savant-outcomes', () => getSavantOutcomeMetrics());
     const savantEvents = await safe('savant-events', () => getSavantRecentEvents(20));
@@ -136,6 +382,8 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             findingsCount: savantToday.findingsCount,
             costUsd: savantToday.costUsd,
             latencyMsSum: savantToday.latencyMsSum,
+            prefixCacheHits: savantToday.prefixCacheHits ?? savantToday.cachedCalls,
+            prefixCacheReads: savantToday.prefixCacheReads ?? savantToday.calls,
           }
         : null,
       outcomes: savantOutcomesValue?.outcomes ?? {
@@ -146,12 +394,91 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         error: 0,
       },
       events: savantEventList,
-      byScope: savantByScope,
+      byScope: savantByScopeRows.ok ? savantByScopeRows.value : savantByScope,
       available: savantDaily.ok || savantHealth.ok,
       error: savantDaily.ok || savantHealth.ok ? null : (savantDaily.error ?? savantHealth.error),
     };
 
     const layaMetricsValue = layaMetrics.ok ? layaMetrics.value : null;
+    const layaToday = layaDaily.ok ? layaDaily.value : null;
+    const emptyLayaMetrics: ReturnType<typeof getLayaMetrics> = {
+      enabled: 0,
+      circuit: 'closed',
+      consecutiveFailures: 0,
+      callsByOutcome: { success: 0, error: 0, cache_hit: 0 },
+      costUsd: 0,
+      latencyMsSum: 0,
+    };
+    const featureRows = featureStats(
+      jevFeatureRows.ok ? jevFeatureRows.value : [],
+      productUsageRows.ok ? productUsageRows.value : [],
+      savantToday,
+      savantByScopeRows.ok ? savantByScopeRows.value : [],
+      layaMetricsValue ?? emptyLayaMetrics,
+      day,
+      layaToday,
+    );
+    const costByFeature = buildCostRows(
+      jevFeatureRows.ok ? jevFeatureRows.value : [],
+      savantToday,
+      layaMetricsValue ?? emptyLayaMetrics,
+      budgetValue,
+      day,
+      layaToday,
+    );
+    const usageByFeature = featureRows.map((stats) => ({
+      feature: stats.feature,
+      countsToday: stats.callsToday,
+      counts7d: stats.calls7d,
+      costTodayUsd: stats.costTodayUsd,
+      cost7dUsd: stats.cost7dUsd,
+      tokens: stats.tokens,
+      savantReads: stats.savantReads,
+      savantCostUsd: stats.savantCostUsd,
+      layaCalls: stats.layaCalls,
+      layaCostUsd: stats.layaCostUsd,
+      topTexts: stats.topTexts,
+      topTraditions: stats.topTraditions,
+      topScopes: stats.topScopes,
+      literalVsSemantic: stats.literalVsSemantic,
+      jevVsDerived: stats.jevVsDerived,
+      cacheHitPct: stats.cacheHitPct,
+      derivedShare: stats.derivedShare,
+      jevPctOfCap: stats.jevPctOfCap,
+    }));
+    const savantPrefixCacheHitPct =
+      savantToday?.inputTokens && savantToday.inputTokens > 0
+        ? ((savantToday.cachedInputTokens ?? 0) / savantToday.inputTokens) * 100
+        : 0;
+    const savantCostPerReadUsd = savantToday?.calls ? savantToday.costUsd / savantToday.calls : 0;
+    const savantAvgLatencyMs = savantToday?.calls ? savantToday.latencyMsSum / savantToday.calls : 0;
+    const savantCapUsdForEfficiency = savantHealthValue?.budget.limitUsd ?? null;
+    const efficiency = {
+      jevSpendUsd: budgetValue?.spentUsd ?? 0,
+      jevCapUsd: budgetValue?.limitUsd ?? null,
+      jevPctOfCap: budgetValue?.limitUsd ? ((budgetValue.spentUsd / budgetValue.limitUsd) * 100) : 0,
+      savantSpendUsd: savantToday?.costUsd ?? savantHealthValue?.budget.spentUsd ?? 0,
+      savantCapUsd: savantCapUsdForEfficiency,
+      savantPctOfCap:
+        savantCapUsdForEfficiency && savantCapUsdForEfficiency > 0
+          ? ((savantToday?.costUsd ?? savantHealthValue?.budget.spentUsd ?? 0) / savantCapUsdForEfficiency) * 100
+          : 0,
+      combinedSpendUsd: (budgetValue?.spentUsd ?? 0) + (savantToday?.costUsd ?? savantHealthValue?.budget.spentUsd ?? 0),
+      savantPrefixCacheHitPct,
+      savantCostPerReadUsd,
+      savantAvgLatencyMs,
+      jevDerivedShare:
+        budgetValue && budgetValue.spentUsd > 0
+          ? (featureRows.reduce((sum, row) => sum + row.jevVsDerived.derived, 0) /
+              Math.max(1, featureRows.reduce((sum, row) => sum + row.jevVsDerived.jev + row.jevVsDerived.derived, 0))) *
+            100
+          : 0,
+      busy429ByRoute: snapshot.ok ? (snapshot.value.rateLimits?.byRoute ?? []) : [],
+      projectedDailySpendUsd: (budgetValue?.spentUsd ?? 0) + (savantToday?.costUsd ?? savantHealthValue?.budget.spentUsd ?? 0),
+      apiRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+      apiHeapUsedMb: Math.round(process.memoryUsage().heapUsed / (1024 * 1024)),
+      memoryLimitMb: process.env.MEMORY_LIMIT_MB ? Number(process.env.MEMORY_LIMIT_MB) : null,
+    };
     const layaPayload = layaStatus.ok
       ? {
           enabled: layaStatus.value.enabled,
@@ -163,12 +490,33 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           inFlight: layaStatus.value.inFlight,
           cache: layaStatus.value.cache,
           reason: layaStatus.value.reason,
+          disabledReason:
+            layaStatus.value.disabledReason ?? 'Laya is disabled in production by ALLOW_LAYA guard',
+          guardFlags: layaStatus.value.guardFlags,
+          sidecarConfigured: layaStatus.value.sidecarConfigured,
+          costPerCallConfigured: layaStatus.value.costPerCallConfigured,
           callsByOutcome: layaMetricsValue?.callsByOutcome ?? {
             success: 0,
             error: 0,
             cache_hit: 0,
           },
           costUsd: layaMetricsValue?.costUsd ?? 0,
+          calls: layaStatus.value.calls,
+          success: layaStatus.value.success,
+          errors: layaStatus.value.errors,
+          cacheHits: layaStatus.value.cacheHits,
+          latencyMsSum: layaStatus.value.latencyMsSum,
+          daily: layaToday
+            ? {
+                day: layaToday.day,
+                calls: layaToday.calls,
+                success: layaToday.success,
+                error: layaToday.error,
+                cacheHit: layaToday.cacheHit,
+                costUsd: layaToday.costUsd,
+                latencyMsSum: layaToday.latencyMs,
+              }
+            : null,
           available: true,
           error: null,
         }
@@ -182,6 +530,15 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           inFlight: 0,
           cache: { size: 0, hits: 0, misses: 0, hitRate: 0 },
           reason: 'Laya status unavailable',
+          disabledReason: 'Laya is disabled in production by ALLOW_LAYA guard',
+          guardFlags: {},
+          sidecarConfigured: false,
+          costPerCallConfigured: false,
+          calls: 0,
+          success: 0,
+          errors: 0,
+          cacheHits: 0,
+          latencyMsSum: 0,
           callsByOutcome: { success: 0, error: 0, cache_hit: 0 },
           costUsd: 0,
           available: false,
@@ -250,6 +607,9 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       },
       savant: savantPayload,
       savantError: savantDaily.ok || savantHealth.ok ? null : (savantDaily.error ?? savantHealth.error),
+      costByFeature,
+      usageByFeature,
+      efficiency,
       laya: layaPayload,
       layaError: layaStatus.ok ? null : layaStatus.error,
       events,

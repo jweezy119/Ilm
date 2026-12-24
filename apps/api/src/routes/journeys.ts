@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, identityOf } from './shared';
 import { assertJsonMutationRequest, boundedString, safeDecodeParam } from '../lib/security';
+import { recordProductUsage } from '../services/usage-ledger';
 import {
   listJourneys,
   createJourney,
@@ -95,7 +96,9 @@ app.post('/api/journeys', async (request: FastifyRequest<{ Body: { name?: string
     return fail(reply, 400, 'INVALID_INPUT', 'name is required');
   }
   try {
-    return ok({ journey: await createJourney(userId, { name, description: boundedString(body.description, 2000) || undefined }) });
+    const journey = await createJourney(userId, { name, description: boundedString(body.description, 2000) || undefined });
+    void recordProductUsage({ surface: 'journeys', category: 'created', key: 'journey' });
+    return ok({ journey });
   } catch (error) {
     return journeyFail(reply, error);
   }
@@ -193,6 +196,7 @@ app.delete('/api/journeys/:id/nodes/:passageKey', async (request: FastifyRequest
 app.put('/api/journeys/:id/nodes/:passageKey/note', async (request: FastifyRequest<{ Params: { id: string; passageKey: string }; Body: { note?: string | null; idempotencyKey?: string } }>, reply: FastifyReply) => {
   const userId = identityOf(request, reply);
   try {
+    void recordProductUsage({ surface: 'journeys', category: 'notesSaved', key: 'note' });
     return ok(await setJourneyNodeNote(
       userId,
       request.params.id,
@@ -237,7 +241,9 @@ app.post('/api/journeys/:id/stops', {
   const idempotencyKey = boundedString(request.body?.idempotencyKey, 200);
   if (!passageKey || !idempotencyKey) return fail(reply, 400, 'INVALID_INPUT', 'passageKey and idempotencyKey are required');
   try {
-    return ok(await recordJourneyStop(userId, request.params.id, passageKey, idempotencyKey));
+    const result = await recordJourneyStop(userId, request.params.id, passageKey, idempotencyKey);
+    void recordProductUsage({ surface: 'journeys', category: 'stops', key: 'stop' });
+    return ok(result);
   } catch (error) {
     if (error instanceof GamificationError) return fail(reply, error.status, 'GAMIFICATION_ERROR', error.message);
     return journeyFail(reply, error);
@@ -265,13 +271,15 @@ app.post('/api/journeys/:id/checks', {
     return fail(reply, 400, 'INVALID_INPUT', 'passageKey, answer, and idempotencyKey are required');
   }
   try {
-    return ok(await submitDiscoveryCheck({
+    const result = await submitDiscoveryCheck({
       userId,
       journeyId: request.params.id,
       passageKey,
       answer,
       idempotencyKey,
-    }));
+    });
+    void recordProductUsage({ surface: 'journeys', category: 'checks', key: 'check' });
+    return ok(result);
   } catch (error) {
     if (error instanceof GamificationError) return fail(reply, error.status, 'GAMIFICATION_ERROR', error.message);
     return journeyFail(reply, error);
@@ -283,7 +291,9 @@ app.post('/api/journeys/:id/share', {
 }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
   const userId = identityOf(request, reply);
   try {
-    return ok(await createJourneyShare(userId, request.params.id));
+    const share = await createJourneyShare(userId, request.params.id);
+    void recordProductUsage({ surface: 'shares', category: 'shareType', key: 'journey' });
+    return ok({ share });
   } catch (error) {
     return journeyFail(reply, error);
   }

@@ -165,6 +165,187 @@ function EventList({ events }: { events: OpsEvent[] }) {
   );
 }
 
+function formatTop(items: Array<Record<string, number>>): string {
+  if (!items.length) return '—';
+  return items
+    .map((item) => {
+      const entry = Object.entries(item)[0];
+      return entry ? `${entry[0]} (${formatNumber(entry[1])})` : '—';
+    })
+    .join(' · ');
+}
+
+function FeatureCostTable({ rows }: { rows: OpsSnapshot['costByFeature'] }) {
+  if (!rows.length) return <p className="text-sm text-fg-muted">No feature cost rows yet.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[40rem] text-xs">
+        <thead className="text-fg-muted">
+          <tr>
+            <th className="pb-1 text-start font-normal">Feature</th>
+            <th className="pb-1 text-end font-normal">Calls 7d</th>
+            <th className="pb-1 text-end font-normal">Cost today</th>
+            <th className="pb-1 text-end font-normal">Cost 7d</th>
+            <th className="pb-1 text-end font-normal">% cap</th>
+            <th className="pb-1 text-end font-normal">Derived share</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.feature} className="border-t border-line-soft">
+              <td className="py-1 font-mono text-fg-muted">{row.feature}</td>
+              <td className="py-1 text-end font-mono tabular-nums">{formatNumber(row.calls7d)}</td>
+              <td className="py-1 text-end font-mono tabular-nums">{formatUsd(row.costTodayUsd)}</td>
+              <td className="py-1 text-end font-mono tabular-nums">{formatUsd(row.cost7dUsd)}</td>
+              <td className="py-1 text-end font-mono tabular-nums">{Math.round(row.jevPctOfCap)}%</td>
+              <td className="py-1 text-end font-mono tabular-nums">{Math.round(row.derivedShare)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FeatureUsageTable({ rows }: { rows: OpsSnapshot['usageByFeature'] }) {
+  if (!rows.length) return <p className="text-sm text-fg-muted">No reader usage rows yet.</p>;
+  return (
+    <div className="space-y-2">
+      {rows.map((row) => (
+        <div key={row.feature} className="rounded-xl border border-line bg-bg/30 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-fg">{row.feature}</span>
+            <span className="text-fg-muted">
+              {formatNumber(row.countsToday)} today · {formatNumber(row.counts7d)} 7d
+            </span>
+          </div>
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-fg-muted sm:grid-cols-4">
+            <div>
+              <dt>Top texts</dt>
+              <dd className="text-fg">{formatTop(row.topTexts)}</dd>
+            </div>
+            <div>
+              <dt>Top traditions</dt>
+              <dd className="text-fg">{formatTop(row.topTraditions)}</dd>
+            </div>
+            <div>
+              <dt>Top scopes</dt>
+              <dd className="text-fg">{formatTop(row.topScopes)}</dd>
+            </div>
+            <div>
+              <dt>Literal / semantic</dt>
+              <dd className="text-fg">
+                {Object.entries(row.literalVsSemantic)
+                  .map(([key, value]) => `${key} ${formatNumber(value)}`)
+                  .join(' · ') || '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Jev / derived</dt>
+              <dd className="text-fg">
+                {formatNumber(row.jevVsDerived.jev)} / {formatNumber(row.jevVsDerived.derived)}
+              </dd>
+            </div>
+            <div>
+              <dt>Derived share</dt>
+              <dd className="text-fg">{Math.round(row.derivedShare)}%</dd>
+            </div>
+            <div>
+              <dt>Savant reads / cost</dt>
+              <dd className="text-fg">
+                {formatNumber(row.savantReads)} · {formatUsd(row.savantCostUsd)}
+              </dd>
+            </div>
+            <div>
+              <dt>Laya calls / cost</dt>
+              <dd className="text-fg">
+                {formatNumber(row.layaCalls)} · {formatUsd(row.layaCostUsd)}
+              </dd>
+            </div>
+            <div>
+              <dt>Prefix cache hit</dt>
+              <dd className="text-fg">{Math.round(row.cacheHitPct)}%</dd>
+            </div>
+            <div>
+              <dt>Tokens</dt>
+              <dd className="text-fg">{formatNumber(row.tokens)}</dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EfficiencyPanel({
+  efficiency,
+  savant,
+}: {
+  efficiency: OpsSnapshot['efficiency'];
+  savant: OpsSnapshot['savant'];
+}) {
+  if (!efficiency) return <p className="text-sm text-fg-muted">Efficiency data unavailable.</p>;
+  const zeroCacheWarning =
+    savant?.today?.calls != null &&
+    savant.today.calls > 0 &&
+    (savant.today.cachedInputTokens ?? 0) === 0;
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+        <HealthStat
+          label="Jev spend / cap"
+          value={`${formatUsd(efficiency.jevSpendUsd)} / ${formatUsd(efficiency.jevCapUsd)}`}
+        />
+        <HealthStat label="Jev % cap" value={`${Math.round(efficiency.jevPctOfCap)}%`} />
+        <HealthStat
+          label="Savant spend / cap"
+          value={`${formatUsd(efficiency.savantSpendUsd)} / ${formatUsd(efficiency.savantCapUsd)}`}
+        />
+        <HealthStat label="Savant % cap" value={`${Math.round(efficiency.savantPctOfCap)}%`} />
+        <HealthStat label="Combined spend" value={formatUsd(efficiency.combinedSpendUsd)} />
+        <HealthStat label="Savant prefix cache" value={`${Math.round(efficiency.savantPrefixCacheHitPct)}%`} />
+        <HealthStat label="Savant cost / read" value={formatUsd(efficiency.savantCostPerReadUsd)} />
+        <HealthStat label="Savant avg latency" value={`${Math.round(efficiency.savantAvgLatencyMs)} ms`} />
+        <HealthStat label="Jev derived share" value={`${Math.round(efficiency.jevDerivedShare)}%`} />
+        <HealthStat
+          label="Busy 429 routes"
+          value={
+            efficiency.busy429ByRoute.length
+              ? efficiency.busy429ByRoute
+                  .slice(0, 3)
+                  .map((hit) => `${hit.route} (${formatNumber(hit.hits)})`)
+                  .join(' · ')
+              : '—'
+          }
+        />
+        <HealthStat label="Projected daily" value={formatUsd(efficiency.projectedDailySpendUsd)} />
+        <HealthStat
+          label="API RSS / heap"
+          value={`${efficiency.apiRssMb} MB / ${efficiency.apiHeapUsedMb} MB`}
+        />
+        <HealthStat
+          label="Memory limit"
+          value={efficiency.memoryLimitMb != null ? `${efficiency.memoryLimitMb} MB` : 'optional (Fly)'}
+        />
+      </dl>
+      {zeroCacheWarning ? (
+        <p className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-[11px] text-fg">
+          Savant prefix cache hit is 0% on today’s calls. Check cachedInputTokens/inputTokens and whether Savant requests
+          carry a stable prefix before treating savings as expected.
+        </p>
+      ) : null}
+      <p className="mt-2 text-[11px] text-fg-faint">
+        Savant prefix cache hit uses cachedInputTokens / inputTokens. Cached calls are also counted separately in the Savant
+        row above.
+      </p>
+      <p className="text-[11px] text-fg-faint">
+        Caps are separate: Jev and Savant never share a budget. Projected daily spend is the current Jev plus Savant
+        spend; it is not a forecast.
+      </p>
+    </>
+  );
+}
+
 export function OpsClient() {
   const [view, setView] = useState<View>('loading');
   const [snapshot, setSnapshot] = useState<OpsSnapshot | null>(null);
@@ -566,6 +747,27 @@ export function OpsClient() {
         </Card>
 
         <Card
+          title="AI cost by feature"
+          aside={<StatusPill tone="muted">Aggregated</StatusPill>}
+        >
+          <FeatureCostTable rows={snapshot.costByFeature} />
+          <p className="text-[11px] text-fg-faint">
+            Costs and call counts are daily/7d SQL roll-ups. Laya appears as its own row even at $0.
+          </p>
+        </Card>
+
+        <Card title="Reader usage by feature" aside={<StatusPill tone="muted">Counts only</StatusPill>}>
+          <FeatureUsageTable rows={snapshot.usageByFeature} />
+          <p className="text-[11px] text-fg-faint">
+            No raw query text, passages, IPs, emails, or user IDs are included.
+          </p>
+        </Card>
+
+        <Card title="Efficiency & caps" aside={<StatusPill tone="muted">Separate budgets</StatusPill>}>
+          <EfficiencyPanel efficiency={snapshot.efficiency} savant={snapshot.savant} />
+        </Card>
+
+        <Card
           title="Savant deep reads"
           aside={
             <StatusPill tone="muted">
@@ -618,25 +820,74 @@ export function OpsClient() {
             </StatusPill>
           }
         >
-          {laya ? (
+          {laya?.enabled ? (
             <>
               <p>{layaStatusLabel(laya)}</p>
               <p className="text-xs text-fg-muted">{laya.reason}</p>
               <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                <HealthStat label="Success" value={formatNumber(laya.callsByOutcome.success)} />
-                <HealthStat label="Errors" value={formatNumber(laya.callsByOutcome.error)} />
-                <HealthStat label="Cache hits" value={formatNumber(laya.callsByOutcome.cache_hit)} />
+                <HealthStat label="Calls" value={formatNumber(laya.calls)} />
+                <HealthStat label="Success" value={formatNumber(laya.success)} />
+                <HealthStat label="Errors" value={formatNumber(laya.errors)} />
+                <HealthStat label="Cache hits" value={formatNumber(laya.cacheHits)} />
                 <HealthStat label="Cost" value={formatUsd(laya.costUsd)} />
-              </dl>
-              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat
+                  label="Avg latency"
+                  value={`${Math.round(laya.latencyMsSum / Math.max(1, laya.calls))} ms`}
+                />
                 <HealthStat label="Circuit" value={laya.circuit} />
                 <HealthStat label="In flight" value={formatNumber(laya.inFlight)} />
-                <HealthStat label="Consecutive failures" value={formatNumber(laya.consecutiveFailures)} />
-                <HealthStat label="Mode" value={laya.mode} />
+                <HealthStat
+                  label="Consecutive failures"
+                  value={formatNumber(laya.consecutiveFailures)}
+                />
+                <HealthStat label="Sidecar configured" value={laya.sidecarConfigured ? 'Yes' : 'No'} />
+                <HealthStat
+                  label="Cost-per-call configured"
+                  value={laya.costPerCallConfigured ? 'Yes' : 'No'}
+                />
+                <HealthStat
+                  label="Daily rollup"
+                  value={
+                    laya.daily
+                      ? `${formatNumber(laya.daily.calls)} calls · ${formatUsd(laya.daily.costUsd)}`
+                      : '—'
+                  }
+                />
               </dl>
               <p className="text-[11px] text-fg-faint">
-                Counts are since this API process started. Local ONNX is $0 unless LAYA_COST_PER_CALL_USD is configured
-                for a billed sidecar.
+                Counts are since this API process started unless the daily rollup row is shown. Local ONNX is $0
+                unless LAYA_COST_PER_CALL_USD is configured for a billed sidecar.
+              </p>
+            </>
+          ) : laya ? (
+            <>
+              <p>Disabled in production by ALLOW_LAYA guard</p>
+              <p className="text-xs text-fg-muted">{laya.disabledReason ?? laya.reason}</p>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="ALLOW_LAYA" value={laya.guardFlags.ALLOW_LAYA ?? 'unset'} />
+                <HealthStat
+                  label="LOCAL_JUDGE_ENABLED"
+                  value={laya.guardFlags.LOCAL_JUDGE_ENABLED ?? 'unset'}
+                />
+                <HealthStat label="Sidecar configured" value={laya.sidecarConfigured ? 'Yes' : 'No'} />
+                <HealthStat
+                  label="Cost-per-call configured"
+                  value={laya.costPerCallConfigured ? 'Yes' : 'No'}
+                />
+                <HealthStat label="Calls" value={formatNumber(laya.calls)} />
+                <HealthStat label="Success" value={formatNumber(laya.success)} />
+                <HealthStat label="Errors" value={formatNumber(laya.errors)} />
+                <HealthStat label="Cache hits" value={formatNumber(laya.cacheHits)} />
+                <HealthStat label="Cost" value={formatUsd(laya.costUsd)} />
+                <HealthStat label="Circuit" value={laya.circuit} />
+                <HealthStat label="In flight" value={formatNumber(laya.inFlight)} />
+                <HealthStat
+                  label="Consecutive failures"
+                  value={formatNumber(laya.consecutiveFailures)}
+                />
+              </dl>
+              <p className="text-[11px] text-fg-faint">
+                Laya is separate from Jev and Savant; it shares no cap and its spend is $0 while disabled.
               </p>
             </>
           ) : (

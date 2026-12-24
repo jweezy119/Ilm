@@ -171,7 +171,7 @@ async function classifyInput(input: string): Promise<{ kind: WeighInputKind; sou
       instructions: 'What kind of input is this?',
       criteria: KIND_CRITERIA,
     },
-  ]);
+  ], 'weigh');
 
   const choice = result?.answers.kind?.choice;
   if (choice === 'statement' || choice === 'yes_no_question' || choice === 'open_question') {
@@ -598,7 +598,7 @@ export async function weighInput(input: {
 
   const traditions: WeighTradition[] = [];
   let judged: Awaited<ReturnType<typeof askJev>> = null;
-  if (questions.length > 0) judged = await askJev({ input: statement }, questions);
+  if (questions.length > 0) judged = await askJev({ input: statement }, questions, 'weigh');
 
   for (const textId of texts) {
     const candidates = candidatesByText[textId] ?? [];

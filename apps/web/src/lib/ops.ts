@@ -112,10 +112,28 @@ export interface OpsLaya {
   inFlight: number;
   cache: { size: number; hits: number; misses: number; hitRate: number };
   reason: string;
+  disabledReason: string | null;
+  guardFlags: { ALLOW_LAYA: string | null; LOCAL_JUDGE_ENABLED: string | null };
+  sidecarConfigured: boolean;
+  costPerCallConfigured: boolean;
   callsByOutcome: Record<'success' | 'error' | 'cache_hit', number>;
   costUsd: number;
+  calls: number;
+  success: number;
+  errors: number;
+  cacheHits: number;
+  latencyMsSum: number;
+  daily: {
+    day: string;
+    calls: number;
+    success: number;
+    error: number;
+    cacheHit: number;
+    costUsd: number;
+    latencyMsSum: number;
+  } | null;
   available: boolean;
-  error?: string | null;
+  error: string | null;
 }
 
 export interface OpsEvent {
@@ -123,6 +141,61 @@ export interface OpsEvent {
   provider: 'jev' | 'savant';
   kind: string;
   detail: string | null;
+}
+
+export interface OpsCostByFeature {
+  feature: string;
+  callsToday: number;
+  calls7d: number;
+  costTodayUsd: number;
+  cost7dUsd: number;
+  tokens: number;
+  savantReads: number;
+  savantCostUsd: number;
+  layaCalls: number;
+  layaCostUsd: number;
+  jevPctOfCap: number;
+  derivedShare: number;
+}
+
+export interface OpsUsageByFeature {
+  feature: string;
+  countsToday: number;
+  counts7d: number;
+  costTodayUsd: number;
+  cost7dUsd: number;
+  tokens: number;
+  savantReads: number;
+  savantCostUsd: number;
+  layaCalls: number;
+  layaCostUsd: number;
+  topTexts: Array<Record<string, number>>;
+  topTraditions: Array<Record<string, number>>;
+  topScopes: Array<Record<string, number>>;
+  literalVsSemantic: Record<string, number>;
+  jevVsDerived: { jev: number; derived: number };
+  cacheHitPct: number;
+  derivedShare: number;
+  jevPctOfCap: number;
+}
+
+export interface OpsEfficiency {
+  jevSpendUsd: number;
+  jevCapUsd: number | null;
+  jevPctOfCap: number;
+  savantSpendUsd: number;
+  savantCapUsd: number | null;
+  savantPctOfCap: number;
+  combinedSpendUsd: number;
+  savantPrefixCacheHitPct: number;
+  savantCostPerReadUsd: number;
+  savantAvgLatencyMs: number;
+  jevDerivedShare: number;
+  busy429ByRoute: Array<{ route: string; hits: number }>;
+  projectedDailySpendUsd: number;
+  apiRssMb: number;
+  apiHeapUsedMb: number;
+  memoryLimitMb: number | null;
 }
 
 export interface OpsSnapshot {
@@ -135,6 +208,9 @@ export interface OpsSnapshot {
   jevError: string | null;
   savant: OpsSavant | null;
   savantError: string | null;
+  costByFeature: OpsCostByFeature[];
+  usageByFeature: OpsUsageByFeature[];
+  efficiency: OpsEfficiency | null;
   laya: OpsLaya | null;
   layaError: string | null;
   events: OpsEvent[];
@@ -227,7 +303,7 @@ function normalizeManifest(value: unknown): {
 } | null {
   if (!value || typeof value !== 'object') return null;
   const record = value as Record<string, unknown>;
-  if (!('version' in record) && !('generatedAt' in record) && !('stale' in record) && !('partial' in record)) {
+  if (!('version' in record) && !('generatedAt' in record) && !('fingerprint' in record) && !('stale' in record) && !('partial' in record)) {
     return null;
   }
 
@@ -289,7 +365,11 @@ export function memoryLimitLabel(memoryLimitMb: number | null | undefined): stri
 
 export function layaStatusLabel(laya: OpsLaya | null): string {
   if (!laya) return 'Laya status unavailable';
-  if (!laya.enabled) return 'Disabled in production by guard';
+  if (!laya.enabled) {
+    const reason = laya.disabledReason ?? 'Disabled by guard';
+    const flags = `ALLOW_LAYA=${laya.guardFlags.ALLOW_LAYA ?? 'unset'} · LOCAL_JUDGE_ENABLED=${laya.guardFlags.LOCAL_JUDGE_ENABLED ?? 'unset'}`;
+    return `Disabled — ${reason} (${flags})`;
+  }
   const calls = laya.callsByOutcome.success + laya.callsByOutcome.error + laya.callsByOutcome.cache_hit;
   return `Enabled — ${formatNumber(calls)} calls since process start`;
 }

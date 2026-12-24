@@ -9,6 +9,8 @@
 import { createHash } from 'node:crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TextId, TextIdSchema, parseCitation, ComparisonRequestSchema } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
+import { recordProductUsage } from '../services/usage-ledger';
 import { PassageKeySchema, RecommendationBodySchema, WeightsBodySchema } from './schemas';
 import { ok, fail, parse, identityOf } from './shared';
 import { boundedString, clampInt, isSafeTtsLang, safeDecodeParam } from '../lib/security';
@@ -373,6 +375,13 @@ app.get('/ready', async (_request, reply) => {
 app.get('/api/passages/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
   const passage = await getPassageById(boundedString(safeDecodeParam(request.params.id), 200));
   if (!passage) return fail(reply, 404, 'NOT_FOUND', `No passage with id ${request.params.id}`);
+  void recordProductUsage({ surface: 'reading', category: 'total', key: 'passage' });
+  void recordProductUsage({ surface: 'reading', category: 'text', key: passage.textId });
+  void recordProductUsage({
+    surface: 'reading',
+    category: 'tradition',
+    key: TEXT_TRADITION_ID[passage.textId] ?? 'unknown',
+  });
   return ok(passage);
 });
 
@@ -762,7 +771,9 @@ app.post('/api/recommendations', {
   if (!sourceRef) throw new HttpError(400, 'MISSING_PASSAGE', 'passageId or passageKey is required');
   const source = await resolvePassage(sourceRef);
   if (!source) throw new NotFoundError(`Passage not found: ${sourceRef}`);
-  return ok(await generateRecommendations({ ...rest, passageId: source.id, weights: normalizeWeights(weights) }));
+  const recommendations = await generateRecommendations({ ...rest, passageId: source.id, weights: normalizeWeights(weights) });
+  void recordProductUsage({ surface: 'recommendations', category: 'total', key: 'recommendations' });
+  return ok(recommendations);
 });
 
 app.get(

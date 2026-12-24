@@ -43,6 +43,8 @@ export interface SavantDailyUsageRow {
   findingsCount: number;
   costUsd: number;
   latencyMsSum: number;
+  prefixCacheHits?: number;
+  prefixCacheReads?: number;
 }
 
 export type SavantRecentOutcome = 'success' | 'derived' | 'budget' | 'rate_limit' | 'error';
@@ -121,10 +123,41 @@ export async function recordSavantUsageEvent(event: SavantUsageEventInput): Prom
         latencyMsSum: { increment: boundedInt(event.latencyMs) },
       },
     }),
+    prisma.savantDailyByScope.upsert({
+      where: { day_scope: { day, scope: event.scope } },
+      create: {
+        day,
+        scope: event.scope,
+        savantCalls: source === 'savant' ? 1 : 0,
+        derivedCalls: source === 'derived' ? 1 : 0,
+        cachedCalls: cached ? 1 : 0,
+        inputTokens: boundedInt(event.inputTokens),
+        cachedInputTokens: boundedInt(event.cachedInputTokens),
+        outputTokens: boundedInt(event.outputTokens),
+        passagesRead: boundedInt(event.passagesRead),
+        findingsCount: boundedInt(event.findingsCount),
+        costUsd: new Prisma.Decimal(cost.toFixed(8)),
+        latencyMsSum: boundedInt(event.latencyMs),
+      },
+      update: {
+        savantCalls: { increment: source === 'savant' ? 1 : 0 },
+        derivedCalls: { increment: source === 'derived' ? 1 : 0 },
+        cachedCalls: { increment: cached ? 1 : 0 },
+        inputTokens: { increment: boundedInt(event.inputTokens) },
+        cachedInputTokens: { increment: boundedInt(event.cachedInputTokens) },
+        outputTokens: { increment: boundedInt(event.outputTokens) },
+        passagesRead: { increment: boundedInt(event.passagesRead) },
+        findingsCount: { increment: boundedInt(event.findingsCount) },
+        costUsd: { increment: new Prisma.Decimal(cost.toFixed(8)) },
+        latencyMsSum: { increment: boundedInt(event.latencyMs) },
+      },
+    }),
   ]);
 }
 
 export async function getSavantDailyUsage(day = dayKey()): Promise<SavantDailyUsageRow | null> {
+  // Prefix-cache visibility is derived from the existing per-read cached_calls /
+  // input_tokens / cached_input_tokens columns; no extra Savant columns are needed.
   const rows = await prisma.$queryRaw<
     Array<{
       day: string;
@@ -165,8 +198,62 @@ export async function getSavantDailyUsage(day = dayKey()): Promise<SavantDailyUs
     findingsCount: Number(row.findings_count),
     costUsd: Number(row.cost_usd),
     latencyMsSum: Number(row.latency_ms_sum),
+    prefixCacheHits: Number(row.cached_calls),
+    prefixCacheReads: Number(row.calls),
   };
 }
+
+export async function getSavantDailyByScope(day = dayKey()): Promise<
+    Array<{
+      scope: string;
+      savantCalls: number;
+      derivedCalls: number;
+      cachedCalls: number;
+      inputTokens: number;
+      cachedInputTokens: number;
+      outputTokens: number;
+      passagesRead: number;
+      findingsCount: number;
+      costUsd: number;
+      latencyMsSum: number;
+    }>
+  > {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        scope: string;
+        savant_calls: number;
+        derived_calls: number;
+        cached_calls: number;
+        input_tokens: number;
+        cached_input_tokens: number;
+        output_tokens: number;
+        passages_read: number;
+        findings_count: number;
+        cost_usd: string | number;
+        latency_ms_sum: number;
+      }>
+    >`
+      SELECT scope, savant_calls, derived_calls, cached_calls, input_tokens,
+             cached_input_tokens, output_tokens, passages_read, findings_count,
+             cost_usd, latency_ms_sum
+      FROM savant_daily_by_scope
+      WHERE day = ${day}
+      ORDER BY scope ASC
+    `;
+    return rows.map((row) => ({
+      scope: row.scope,
+      savantCalls: Number(row.savant_calls),
+      derivedCalls: Number(row.derived_calls),
+      cachedCalls: Number(row.cached_calls),
+      inputTokens: Number(row.input_tokens),
+      cachedInputTokens: Number(row.cached_input_tokens),
+      outputTokens: Number(row.output_tokens),
+      passagesRead: Number(row.passages_read),
+      findingsCount: Number(row.findings_count),
+      costUsd: Number(row.cost_usd),
+      latencyMsSum: Number(row.latency_ms_sum),
+    }));
+  }
 
 export async function getSavantRecentEvents(limit = 20): Promise<SavantRecentEvent[]> {
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.round(limit))) : 20;

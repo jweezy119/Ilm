@@ -45,7 +45,7 @@ function dayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function centsForTokens(inputTokens: number): number {
+export function centsForTokens(inputTokens: number): number {
   if (!Number.isFinite(inputTokens) || inputTokens <= 0) return 0;
   // 4.2 cents per million input tokens; round up so a small call cannot be
   // recorded for free.

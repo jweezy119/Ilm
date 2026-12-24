@@ -115,6 +115,11 @@ export async function GET(request: NextRequest): Promise<Response> {
     systemError,
     savant: payload.savant ?? null,
     savantError: payload.savantError ?? null,
+    costByFeature: Array.isArray(payload.costByFeature) ? (payload.costByFeature as OpsSnapshot['costByFeature']) : [],
+    usageByFeature: Array.isArray(payload.usageByFeature)
+      ? (payload.usageByFeature as OpsSnapshot['usageByFeature'])
+      : [],
+    efficiency: (payload.efficiency as OpsSnapshot['efficiency'] | null) ?? null,
     laya: payload.laya ?? null,
     layaError: payload.layaError ?? null,
     events: Array.isArray(payload.events) ? payload.events : [],

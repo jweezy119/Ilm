@@ -7,6 +7,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TextId, TextIdSchema } from '@ilm/shared';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 import { SearchBodySchema } from './schemas';
 import { ok, fail, parse, headerValue } from './shared';
 import { boundedString, clampInt, cleanUserText, isSafeTtsLang, safeDecodeParam } from '../lib/security';
@@ -24,6 +25,7 @@ import { classifySearchIntent } from '../services/typesafe';
 import { getWordConcordance } from '../services/concordance';
 import { synthesise } from '../services/tts';
 import { LruCache } from '../lib/corpus-cache';
+import { recordProductUsage } from '../services/usage-ledger';
 
 /**
  * Autocomplete is cheap but not free: it runs the full retrieval path on every
@@ -62,6 +64,21 @@ app.post('/api/search', {
   }
   const result = await searchPassages(body);
 
+  void recordProductUsage({ surface: 'search', category: 'total', key: 'search' });
+  void recordProductUsage({
+    surface: 'search',
+    category: 'literalVsSemantic',
+    key: body.semantic ? 'semantic' : body.expand ? 'expanded' : 'literal',
+  });
+  for (const hit of result.results.slice(0, 50)) {
+    void recordProductUsage({ surface: 'search', category: 'text', key: hit.passage.textId });
+    void recordProductUsage({
+      surface: 'search',
+      category: 'tradition',
+      key: TEXT_TRADITION_ID[hit.passage.textId] ?? 'unknown',
+    });
+  }
+
   void logSearch({
     query: body.query,
     intent: result.intent,
@@ -96,6 +113,10 @@ app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q
   const result = await searchPassages({ query: q, limit, offset: 0, includeScores: false, semantic: false, expand: false });
   const suggestions = result.results.map((r) => `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`);
   const unique = [...new Set(suggestions)].slice(0, limit);
+  void recordProductUsage({ surface: 'search', category: 'suggest', key: 'suggest' });
+  for (const hit of result.results.slice(0, 10)) {
+    void recordProductUsage({ surface: 'search', category: 'text', key: hit.passage.textId });
+  }
   suggestCache.set(cacheKey, unique);
   return reply.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=300').send({
     success: true,
@@ -111,7 +132,10 @@ app.post('/api/search/intent', {
 }, async (request: FastifyRequest) => {
   const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
   if (query.length < 3) return ok({ intent: 'unknown', confidence: 0, source: 'derived' });
-  return ok(await classifySearchIntent(query));
+  const intent = await classifySearchIntent(query);
+  void recordProductUsage({ surface: 'search', category: 'total', key: 'intent' });
+  void recordProductUsage({ surface: 'search', category: 'intent', key: intent.intent });
+  return ok(intent);
 });
 
 app.post('/api/cross-examine', {
@@ -120,7 +144,9 @@ app.post('/api/cross-examine', {
 }, async (request: FastifyRequest) => {
   const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
-  return ok(await crossExamine(query));
+  const result = await crossExamine(query);
+  void recordProductUsage({ surface: 'cross_examine', category: 'total', key: 'cross_examine' });
+  return ok(result);
 });
 
 app.get('/api/cross-examine', {
@@ -128,7 +154,7 @@ app.get('/api/cross-examine', {
 }, async (request: FastifyRequest, reply: FastifyReply) => {
   const query = cleanUserText((request.query as { q?: string } | undefined)?.q, 500);
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
-  reply.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+  void recordProductUsage({ surface: 'cross_examine', category: 'total', key: 'cross_examine' });
   return ok(await crossExamine(query));
 });
 
@@ -154,7 +180,10 @@ app.post('/api/weigh', {
     : undefined;
   const limit = Math.min(5, Math.max(1, Number(body?.limit ?? 3) || 3));
 
-  return ok(await weighInput({ input, texts, limit }));
+  const weighed = await weighInput({ input, texts, limit });
+  void recordProductUsage({ surface: 'weigh', category: 'total', key: 'weigh' });
+  void recordProductUsage({ surface: 'weigh', category: 'claimStructure', key: weighed.inputKind });
+  return ok(weighed);
 });
 // ---------------------------------------------------------------- tts
 /*

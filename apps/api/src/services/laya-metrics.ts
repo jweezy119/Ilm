@@ -17,13 +17,15 @@ interface LayaCounters {
 
 const counters: LayaCounters = { success: 0, error: 0, cache_hit: 0 };
 let costUsd = 0;
+let latencyMsSum = 0;
 let enabled = 0;
 let circuit: 'closed' | 'open' = 'closed';
 let consecutiveFailures = 0;
 
-export function recordLayaCall(outcome: LayaOutcome, cost = 0): void {
+export function recordLayaCall(outcome: LayaOutcome, cost = 0, latencyMs = 0): void {
   counters[outcome] += 1;
   if (Number.isFinite(cost) && cost > 0) costUsd += cost;
+  if (Number.isFinite(latencyMs) && latencyMs > 0) latencyMsSum += Math.round(latencyMs);
 
   if (outcome === 'success') {
     consecutiveFailures = 0;
@@ -40,6 +42,7 @@ export function getLayaMetrics(): {
   consecutiveFailures: number;
   callsByOutcome: Record<LayaOutcome, number>;
   costUsd: number;
+  latencyMsSum: number;
 } {
   return {
     enabled,
@@ -47,6 +50,7 @@ export function getLayaMetrics(): {
     consecutiveFailures,
     callsByOutcome: { ...counters },
     costUsd,
+    latencyMsSum,
   };
 }
 
@@ -82,4 +86,5 @@ export function resetLayaMetricsForTests(): void {
   enabled = 0;
   circuit = 'closed';
   consecutiveFailures = 0;
+  latencyMsSum = 0;
 }
