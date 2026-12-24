@@ -420,7 +420,195 @@ includes tokens or webhook URLs.
    `OPS_ALERT_WEBHOOK_URL`. Remove the edge secret if it was only for the
    checker. No production config in this pass was changed.
 
-## 6. Validation
+## 6. Laya HTTP sidecar (yadailm-laya)
+
+Ilm's System-1 judge can run as a private Laya HTTP sidecar instead of in-process
+ONNX. Production keeps in-process ONNX disabled (`LOCAL_JUDGE_ENABLED=0`); the
+sidecar is a separate Fly app reachable only on the private `.internal` network.
+
+### Topology and constraints
+
+- App `yadailm-laya`, region `iad`, with **no** `[http_service]` and no public or
+  Flycast IP. `ilm-api` reaches it at
+  `http://yadailm-laya.internal:8000`.
+- The sidecar is private but unauthenticated while `LAYA_API_KEY` is unset. That
+  is acceptable only because it is not publicly routable. If it is ever exposed
+  publicly, set `LAYA_API_KEY` and send `Authorization: Bearer <token>` from the
+  API via `LAYA_TOKEN`.
+- Machine: `performance-2x` (2 vCPU, 4096 MB). `shared-cpu-1x` caps at 2048 MiB
+  on this Fly plan and OOM-killed the old 2 GB machine; the multilingual
+  checkpoint's first run peaked near 1.9 GB RSS. `performance-2x` is the smallest
+  size that provides 4 GB. If the 4 GB box is ever stressed, scale to
+  `performance-4x` (8 GB).
+- Volume `laya_hf_cache` (5 GB) mounted at `/root/.cache/huggingface` (`HF_HOME`),
+  so weights survive machine replacement. The first boot downloads; later boots
+  reuse the volume.
+- `LAYA_PRELOAD=0` so `/health` answers before weights load; the first inference
+  warms the model. `LAYA_IDLE_UNLOAD_SECONDS=0` keeps the single checkpoint
+  resident, because a cold reload exceeds the API's LayaJudge timeout (12 s for
+  the large batch, 2.5 s for small calls) and would open the circuit breaker.
+- `LAYA_MODELS=multilingual`, `LAYA_DEFAULT_MODEL=multilingual`,
+  `LAYA_MAX_LOADED=1`, `LAYA_MAX_CONCURRENT=4`.
+
+### Verified laya-serve configuration (laya 0.6.0)
+
+Inspected `/usr/local/lib/python3.12/site-packages/laya/serve.py` and the installed
+package:
+
+- `LAYA_PRELOAD` (default 1) — `0` builds lazily.
+- `LAYA_MODELS` (comma list to preload; default is the routing set) — `multilingual`.
+- `LAYA_DEFAULT_MODEL` (fallback when a state carries no language evidence;
+  default multilingual) — `multilingual`.
+- `LAYA_MAX_LOADED` (default 2) — `1`.
+- `LAYA_IDLE_UNLOAD_SECONDS` (default 0/off) — `0`.
+- `LAYA_MAX_CONCURRENT` (default 16) — `4`.
+- `LAYA_HOST`/`LAYA_PORT` — `0.0.0.0:8000`; `LAYA_DEVICE` — `cpu`.
+- There is no separate Laya cache env var; Hugging Face uses `HF_HOME`
+  (`/root/.cache/huggingface` in the container).
+- Wire protocol: the service exposes `POST /v1/systemone` and
+  `POST /v1/systemone/batch`, plus `GET /health`. It does **not** expose
+  `/system-one`.
+
+### Wire-protocol fix
+
+`apps/api/src/services/laya-judge.ts` was calling `/system-one`, which 404s
+against laya-serve 0.6.0. It now calls `/v1/systemone` (the Jev System One
+route) and sends `model: "multilingual"` so the server's language router cannot
+swap in its English encoder and reload a second checkpoint. The standalone
+adapter `apps/api/scripts/laya-server.ts` serves the same `/v1/systemone` path.
+Tests cover the URL/path, request body, timeout, circuit-open fallback, and $0
+local-sidecar cost.
+
+### Deploy and verify
+
+```bash
+cd laya-sidecar
+fly deploy -a yadailm-laya
+fly status -a yadailm-laya          # 1/1 passing, performance-2x:4096MB
+fly logs -a yadailm-laya            # Uvicorn on 0.0.0.0:8000, no OOM
+```
+
+`fly proxy 8000:8000 -a yadailm-laya` is convenient for curl, but restart it
+after any machine replacement. An equivalent check that does not depend on the
+proxy is `fly ssh console -a yadailm-laya` and calling `localhost:8000` from
+inside the machine.
+
+Warm-up request (the first call pays the model load; later calls should be ~100 ms):
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/v1/systemone \
+  -H 'Content-Type: application/json' \
+  -d '{"state":"The Quran teaches forgiveness of enemies.","model":"multilingual","questions":{"q1":{"type":"score","instructions":"Rate forgiveness support.","criteria":["low","medium","high"]}}}'
+```
+
+Expected: HTTP 200, `routing.model: "multilingual"`, a `score` answer, and
+`GET /health` showing `loaded: ["multilingual"]`. The verified v9 run warmed in
+18.3 s from the volume and served the second call in 151 ms; laya-serve RSS was
+2.10 GB with a 3.03 GB high-water mark on the 4 GB machine (no OOM).
+
+### API wiring
+
+Only after `/health` passes and a warm-up succeeds:
+
+```bash
+fly secrets set \
+  ALLOW_LAYA=1 \
+  LAYA_BASE_URL="http://yadailm-laya.internal:8000" \
+  LAYA_URL="http://yadailm-laya.internal:8000" \
+  LOCAL_JUDGE_ENABLED=0 \
+  -a ilm-api
+```
+
+Do **not** set `LAYA_COST_PER_CALL_USD`; the local sidecar is $0 and the API
+defaults to 0. The API's `LAYA_SIDECAR_MODEL` defaults to `multilingual`; set it
+only if the checkpoint changes. Do not enable in-process ONNX.
+
+Verify (final observed state, 2026-12-24):
+
+- `https://ilm-api.fly.dev/health` reports `laya.enabled: true`,
+  `laya.mode: "sidecar"`, `guardFlags.ALLOW_LAYA: "1"`,
+  `guardFlags.LOCAL_JUDGE_ENABLED: "0"`, `sidecarConfigured: true`,
+  `costUsd: 0`, and `disabledReason: null`.
+- `GET /api/admin/ops` with the API process's `ADMIN_TOKEN` shows the Laya card
+  with `enabled: true`, `allowed: true`, `configured: true`,
+  `mode: "sidecar"`, circuit closed, `consecutiveFailures: 1`, `calls: 4`,
+  `success: 3`, `errors: 1`, `costUsd: 0`, `disabledReason: null`,
+  `guardFlags` as above, `sidecarConfigured: true`, and
+  `callsByOutcome: {success: 3, error: 1, cache_hit: 0}`. API RSS is 491 MB
+  (heap 325 MB, limit 3072 MB); Jev is 0.56/2 USD (28%) and Savant 0/1 USD,
+  with the caps separate.
+- Trigger `POST /api/weigh` and `/api/recommendations`; Laya calls/success
+  increment and latency is recorded. The large `/api/weigh` batch produced
+  3 Laya calls / 2 success / 1 timeout/fallback (12.9 s total) and the final
+  source was `derived`; `/api/recommendations` returned 200/derived with 0 Laya
+  calls for that passage. Small direct sidecar calls are ~100–151 ms.
+  Residual: the API's 20-question large batch exceeds the 12 s judge timeout
+  for one call and falls back to derived for that component; the circuit is
+  closed by status with 1 consecutive failure, not 0. A batch cap/split in the
+  API would be needed for a fully clean 3/3 with a Laya source; the sidecar
+  itself is healthy.
+- Fail-safe: point the API at a bad `LAYA_BASE_URL` (`http://127.0.0.1:9`); the
+  circuit opens, one Laya call fails in 12 ms, and `/api/weigh` still returns
+  HTTP 200 with `derived` in 308 ms — no 500 or event-loop stall. Restore the
+  URL, restart the API, and wait out the 60 s cooldown: the circuit closes and
+  the next weigh returns 200 with 3 Laya successes / 1 large-batch error.
+  Stopping the sidecar produces the same open-circuit/fallback path.
+- Confirm `ilm-api` RSS stays ~300–500 MB (491 MB observed) and does not load
+  local ONNX (`LOCAL_JUDGE_ENABLED=0`, mode `sidecar`), and that the Laya, Jev,
+  and Savant caps remain separate (`JEV_DAILY_LIMIT_USD`, `SAVANT_BUDGET_USD`,
+  etc. unchanged).
+
+Rollback:
+
+```bash
+fly secrets set ALLOW_LAYA=0 -a ilm-api
+fly secrets unset LAYA_BASE_URL LAYA_URL -a ilm-api
+fly deploy -c apps/api/fly.toml   # or restart the API machines
+```
+
+If reverting the Laya concurrency/timeout overrides used for the large batch and
+parallel fan-out, also run `fly secrets unset LAYA_MAX_CONCURRENT
+LAYA_TIMEOUT_MS -a ilm-api` and redeploy/restart.
+
+That returns the judge chain to Jev/derived. The sidecar can stay deployed or be
+scaled to zero.
+
+### Verification record (2026-12-24)
+
+- Sidecar machine `8d97970a217268`, version 9, image
+  `yadailm-laya:deployment-01MAN0ET8P4H9F9K03B6CEKF4N`, 1/1 health checks
+  passing, no public/Flycast IP. Logs: `laya-serve` on 0.0.0.0:8000 and
+  `laya-proxy` on [::]:8000 -> 127.0.0.1:8000; no OOM. From `ilm-api`,
+  `http://yadailm-laya.internal:8000/health` returns 200 with
+  `loaded: ["multilingual"]`; the Fly IPv4 health check passes on 0.0.0.0:8000.
+  `LAYA_API_KEY` is unset (private `.internal` only), `LAYA_HOST=0.0.0.0`,
+  `LAYA_PRELOAD=0`, `LAYA_DEFAULT_MODEL=multilingual`,
+  `LAYA_MAX_LOADED=1`, `LAYA_MAX_CONCURRENT=4`.
+- Warm-up 18.3 s from the volume, second call 151 ms, `multilingual` loaded,
+  laya-serve RSS 2.10 GB / HWM 3.03 GB on the 4 GB machine.
+- API `/health` and `/api/admin/ops` Laya card: enabled true, allowed true,
+  configured true, mode `sidecar`, circuit closed, consecutiveFailures 1,
+  calls 4, success 3, errors 1, costUsd 0, disabledReason null,
+  guardFlags `{ALLOW_LAYA:"1", LOCAL_JUDGE_ENABLED:"0"}`,
+  sidecarConfigured true, callsByOutcome `{success:3, error:1, cache_hit:0}`;
+  API RSS 491 MB / heap 325 MB; Jev 0.56/2 USD (28%), Savant 0/1 USD.
+- `/api/weigh` (limit 3): HTTP 200, 3 Laya calls / 2 success / 1 error
+  (large 20-question batch exceeds the 12 s judge timeout), 12.9 s, final
+  source derived. `/api/recommendations`: HTTP 200/derived, 0 Laya calls for
+  that passage. Small direct sidecar calls ~100–151 ms. Residual: the large
+  batch times out at 12 s and falls back to derived; the circuit is closed by
+  status with 1 consecutive failure. A batch cap/split would be needed for a
+  fully clean 3/3 + Laya source; the sidecar is healthy and the fail-safe
+  works.
+- Fail-safe: bad `LAYA_BASE_URL` -> circuit open, 1 call / 0 success / 1 error
+  / 12 ms, endpoint HTTP 200 / fallback derived / 308 ms, no 500/stall.
+  Restore + restart + 60 s cooldown -> circuit closed, 3 success / 1 error,
+  endpoint 200.
+- Tests: API 729 passed / 8 skipped, web 448 passed, ops-alerts 16 passed;
+  typecheck, lint, build, and budget green. CI for the API ops fix (`db4db4b`)
+  and the final config/docs commit is green (run ID in the deploy report).
+
+## 7. Validation
 
 Run from the repository root:
 
@@ -441,7 +629,7 @@ Savant 85% fixture emits `savant-spend-50`/`savant-spend-80` once per day, with
 the second run in the workflow returning an empty alert list; `/ops` HTML contains
 no secret values or raw IPs/query text.
 
-## 7. Known pre-existing Prisma drift (outside migration 29)
+## 8. Known pre-existing Prisma drift (outside migration 29)
 
 Migration 29 was verified against the schema with `prisma migrate deploy` on a
 fresh shadow database and `prisma migrate diff`: the four 29 tables
@@ -487,7 +675,7 @@ backup, reconcile the older migrations or introduce a baseline only after
 `migrate diff` is understood, and re-run `prisma migrate deploy` on a shadow DB
 before touching production. Do not fold this into the additive 29 deploy.
 
-## 8. Alert delivery status and open scheduler check (2026-12-24)
+## 9. Alert delivery status and open scheduler check (2026-12-24)
 
 The workflow is GitHub-Issues only and has no `OPS_ALERT_WEBHOOK_URL`
 requirement. A scheduled run at `2026-12-23T23:28:48Z` on `5501afb` succeeded

@@ -22,9 +22,9 @@ primary_region = 'iad'
   LAYA_DEFAULT_MODEL = 'multilingual'
   # One resident checkpoint max; reloads are the only way to switch models.
   LAYA_MAX_LOADED = '1'
-  # The API also caps Laya concurrency at 2; match it so a direct caller cannot
-  # stack inferences and push a 4 GB VM past its peak.
-  LAYA_MAX_CONCURRENT = '2'
+  # The API also caps Laya concurrency; match it so the sidecar, not the API,
+  # is the global limiter when several judge instances fan out in parallel.
+  LAYA_MAX_CONCURRENT = '4'
   # Keep the warmed model resident. A cold reload costs several seconds and
   # would exceed LayaJudge's 2.5 s timeout / trip its circuit breaker.
   LAYA_IDLE_UNLOAD_SECONDS = '0'
