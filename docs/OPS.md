@@ -178,6 +178,13 @@ the clamp; the table columns remain `Int`. If the overflow is cumulative,
 schedule a BIGINT migration follow-up rather than treating the clamp as a
 permanent accounting model.
 
+The 22003 traced to cumulative `latency_ms_sum` overflow after `SdkJudge`
+started its latency timer outside the Jev gate/reservation, so it recorded
+epoch milliseconds instead of duration. That producer is fixed; the upsert
+also widens the existing and excluded values to bigint before `LEAST` so a row
+already at the cap cannot overflow on the next small update. The row remains
+capped at the Int32 max until a BIGINT migration and backfill are done.
+
 `highRigor` is keyed-only. The route verifies the caller's license and passes
 the flag to `weighInput` only for a valid active key; anonymous callers get the
 default path and the same quota/Turnstile/Jev admission limits. The flag never

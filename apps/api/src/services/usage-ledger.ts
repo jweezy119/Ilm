@@ -219,10 +219,10 @@ export async function recordJevFeatureUsage(input: JevFeatureUsageInput): Promis
       )
       ON CONFLICT (day, feature, outcome) DO UPDATE SET
         calls = jev_daily_feature_usage.calls + 1,
-        input_tokens = LEAST(2147483647, jev_daily_feature_usage.input_tokens + EXCLUDED.input_tokens),
-        output_tokens = LEAST(2147483647, jev_daily_feature_usage.output_tokens + EXCLUDED.output_tokens),
-        cost_cents = LEAST(2147483647, jev_daily_feature_usage.cost_cents + EXCLUDED.cost_cents),
-        latency_ms_sum = LEAST(2147483647, jev_daily_feature_usage.latency_ms_sum + EXCLUDED.latency_ms_sum),
+        input_tokens = (LEAST(2147483647::bigint, jev_daily_feature_usage.input_tokens::bigint + EXCLUDED.input_tokens))::integer,
+        output_tokens = (LEAST(2147483647::bigint, jev_daily_feature_usage.output_tokens::bigint + EXCLUDED.output_tokens))::integer,
+        cost_cents = (LEAST(2147483647::bigint, jev_daily_feature_usage.cost_cents::bigint + EXCLUDED.cost_cents))::integer,
+        latency_ms_sum = (LEAST(2147483647::bigint, jev_daily_feature_usage.latency_ms_sum::bigint + EXCLUDED.latency_ms_sum))::integer,
         updated_at = now()
     `;
   } catch (error) {
