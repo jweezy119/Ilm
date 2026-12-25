@@ -675,17 +675,16 @@ export class LayaFirstNoEscalateJudge implements JevJudge {
     this.stats.totalCalls += 1;
 
     if (!this.primary.available) {
-      this.stats.jevCalls += 1;
-      return this.escalator.ask(state, questions, options);
+      return this.askJevFallback(state, questions, options);
     }
 
     let layaVerdict: JevVerdict;
     try {
       layaVerdict = await this.primary.ask(state, questions, options);
     } catch {
-      // Laya is unavailable for this batch: spend Jev rather than return silence.
-      this.stats.jevCalls += 1;
-      return this.escalator.ask(state, questions, options);
+      // Laya failed for this batch: spend Jev on a pruned batch rather than
+      // returning silence or sending the whole batch to a second engine.
+      return this.askJevFallback(state, questions, options);
     }
 
     const highRigor = Boolean(options?.highRigor ?? this.defaultHighRigor);
@@ -728,6 +727,24 @@ export class LayaFirstNoEscalateJudge implements JevJudge {
       this.stats.questionsSaved += questions.length;
       return layaVerdict;
     }
+  }
+
+  /**
+   * Spend Jev for a Laya failure on a pruned interactive batch. The cap keeps a
+   * large Laya outage from turning into a full second model call; a busy Jev
+   * gate still surfaces as 429, and a Jev budget/provider error reaches askJev's
+   * derived fallback.
+   */
+  private askJevFallback(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
+    const pruned = pruneLayaQuestions(questions);
+    this.stats.questionsSaved += questions.length - pruned.questions.length;
+    this.stats.layaFallbacks += 1;
+    this.stats.jevCalls += 1;
+    return this.escalator.ask(state, pruned.questions, options);
   }
 
   async verify(): Promise<{ model: string }> {

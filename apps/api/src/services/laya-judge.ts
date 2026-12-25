@@ -523,6 +523,13 @@ export class LayaJudge implements JevJudge {
       recordLayaCall('success', this.costPerCall, Date.now() - startedAt);
       return verdict;
     } catch (error) {
+      console.error('[laya] call failed', {
+        message: error instanceof Error ? error.message : String(error),
+        questions: layaQuestions.length,
+        consecutiveFailures: this.consecutiveFailures + 1,
+        circuitOpen: Date.now() < this.circuitOpenUntil,
+        sidecarConfigured: Boolean(this.url || this.runner),
+      });
       recordLayaCall('error', 0, Date.now() - startedAt);
       this.consecutiveFailures += 1;
       if (this.consecutiveFailures >= this.failureThreshold) {

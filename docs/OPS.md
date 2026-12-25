@@ -157,6 +157,27 @@ intentional full Laya batch, not an interactive fallback. `/api/weigh` records
 candidate/question/pruned counts on the Judge routing card; Jev-first does not
 prune the primary Jev batch.
 
+In `laya_first`, a Laya error or timeout no longer falls straight to derived.
+The judge spends Jev on the same pruned 8-question batch (gates first, then
+stances trimmed to the cap), so a sidecar outage does not leave the request
+silent. A busy Jev gate still returns 429 with `Retry-After`; a Jev budget or
+provider error reaches derived. When Laya succeeds with answers above the
+escalation threshold, Jev is not called, so a successful Laya read does not pay
+twice. Laya failures are logged with the error message, question count, and
+circuit state; `/health` and `/ops` retain the outcome counters.
+
+The Jev daily feature ledger clamps each `Int` column (`input_tokens`,
+`output_tokens`, `cost_cents`, `latency_ms_sum`) to PostgreSQL's 32-bit max at
+the write boundary. Judge-flow writes go through a non-throwing helper, so a
+ledger exception cannot change the judge source, trigger derived, or return a
+500. A failed write increments a process-local failure counter, records the
+feature/outcome and both the requested and clamped values in the log, and
+surfaces `usageLedger` on `/api/ops/overview` (plus a recent event and an
+`/ops` card) instead of being dropped silently. No migration is required for
+the clamp; the table columns remain `Int`. If the overflow is cumulative,
+schedule a BIGINT migration follow-up rather than treating the clamp as a
+permanent accounting model.
+
 `highRigor` is keyed-only. The route verifies the caller's license and passes
 the flag to `weighInput` only for a valid active key; anonymous callers get the
 default path and the same quota/Turnstile/Jev admission limits. The flag never

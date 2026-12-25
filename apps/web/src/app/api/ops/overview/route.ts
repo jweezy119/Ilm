@@ -98,6 +98,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       exhausted: false,
       available: false,
     },
+    usageLedger: (payload.usageLedger as OpsSnapshot['usageLedger'] | null) ?? null,
     quotas: payload.quotas ?? {
       day: snapshotDay(),
       trackedKeys: 0,

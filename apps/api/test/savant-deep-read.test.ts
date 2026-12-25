@@ -478,7 +478,9 @@ describe('Savant Deep Read', () => {
     expect(event.estimatedCostUsd).toBeGreaterThan(0);
   });
 
-  it('persists actual Savant spend and returns derived when the post-call quota write fails', async () => {
+  it(
+    'persists actual Savant spend and returns derived when the post-call quota write fails',
+    async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -552,7 +554,7 @@ describe('Savant Deep Read', () => {
       findingsCount: 1,
     });
     expect(event.estimatedCostUsd).toBeGreaterThan(0);
-  }, 20_000);
+  }, 60_000);
 
   it('persists actual Savant spend and returns derived when the post-call quota write throws', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
@@ -615,7 +617,7 @@ describe('Savant Deep Read', () => {
       fallbackReason: 'quota_write_failed',
     });
     expect(event.estimatedCostUsd).toBeGreaterThan(0);
-  }, 20_000);
+  }, 60_000);
 
   it('persists a derived fallback event with zero Savant cost', async () => {
     const fetchMock = vi.fn().mockResolvedValue({

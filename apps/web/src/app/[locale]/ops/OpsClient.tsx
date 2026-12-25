@@ -599,6 +599,7 @@ export function OpsClient() {
   if (!system) return null;
 
   const ledger = snapshot.ledger;
+  const usageLedger = snapshot.usageLedger;
   const jev = snapshot.jev ?? null;
   const savant = snapshot.savant ?? null;
   const laya = snapshot.laya ?? null;
@@ -855,6 +856,41 @@ export function OpsClient() {
 
         <Card title="Judge routing" aside={<StatusPill tone="muted">Per process</StatusPill>}>
           <JudgeRoutingPanel routing={snapshot.judgeRouting} telemetry={snapshot.judgeTelemetry} />
+        </Card>
+
+        <Card
+          title="Jev ledger telemetry"
+          aside={
+            <StatusPill tone={usageLedger?.failures ? 'bad' : 'muted'}>
+              {usageLedger ? `${usageLedger.failures} failures` : 'Unavailable'}
+            </StatusPill>
+          }
+        >
+          {usageLedger?.lastError ? (
+            <>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Failures" value={formatNumber(usageLedger.failures)} />
+                <HealthStat label="Last code" value={usageLedger.lastError.code} />
+                <HealthStat label="Feature / outcome" value={`${usageLedger.lastError.feature} / ${usageLedger.lastError.outcome}`} />
+                <HealthStat label="Requested tokens" value={`${formatNumber(usageLedger.lastError.requestedInputTokens)} / ${formatNumber(usageLedger.lastError.requestedOutputTokens)}`} />
+              </dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <HealthStat label="Clamped tokens" value={`${formatNumber(usageLedger.lastError.inputTokens)} / ${formatNumber(usageLedger.lastError.outputTokens)}`} />
+                <HealthStat label="Requested cost / ms" value={`${formatNumber(usageLedger.lastError.requestedCostCents)} / ${formatNumber(usageLedger.lastError.requestedLatencyMsSum)}`} />
+                <HealthStat label="Clamped cost / ms" value={`${formatNumber(usageLedger.lastError.costCents)} / ${formatNumber(usageLedger.lastError.latencyMsSum)}`} />
+                <HealthStat label="At" value={new Date(usageLedger.lastError.at).toLocaleTimeString()} />
+              </dl>
+              <p className="text-[11px] text-fg-faint">
+                Requested values are the original ledger input; clamped values are the Int32-safe row.
+                Failures are counted in this process and surfaced in the event feed; they never alter the
+                judge result.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-fg-muted">
+              No Jev feature-ledger write failures since this process started.
+            </p>
+          )}
         </Card>
 
         <Card

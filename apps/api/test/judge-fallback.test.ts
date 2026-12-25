@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EntryType, JevAnswer, JevQuestion, JevVerdict, JevJudge } from '../src/services/typesafe-client';
 import {
   JevFirstJudge,
+  LayaFirstNoEscalateJudge,
   JevProviderError,
   JevBudgetExhaustedError,
   ChainedJudge,
@@ -23,6 +24,22 @@ function makeQuestions(count = 21): JevQuestion[] {
     }
   }
   return questions.slice(0, count);
+}
+
+function makeGateHeavyQuestions(): JevQuestion[] {
+  const questions: JevQuestion[] = [];
+  for (let text = 0; text < 11; text += 1) {
+    questions.push({ kind: 'noul', id: `gate_t${text}`, instructions: {} as never });
+    for (let i = 0; i < 6; i += 1) {
+      questions.push({
+        kind: 'choice',
+        id: `s_t${text}_${i}`,
+        instructions: {} as never,
+        criteria: ['supports', 'contradicts'] as never,
+      });
+    }
+  }
+  return questions;
 }
 
 function answers(questions: JevQuestion[]): Record<string, JevVerdict['answers'][string]> {
@@ -107,6 +124,68 @@ describe('Jev-first interactive fallback', () => {
     expect(result?.source).toBe('derived');
     expect(laya.calls).toHaveLength(1);
     expect(laya.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+  });
+
+  it('falls back to Jev on a Laya error with a pruned batch', async () => {
+    const laya = fakeJudge('laya', () => {
+      throw new Error('Laya sidecar timeout');
+    });
+    const jev = fakeJudge('jev', (questions) => answers(questions));
+    setJevJudge(new LayaFirstNoEscalateJudge(laya, jev));
+
+    const result = await askJev(state, makeGateHeavyQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('jev');
+    expect(laya.calls).toHaveLength(1);
+    expect(jev.calls).toHaveLength(1);
+    expect(jev.calls[0]!.questions).toHaveLength(8);
+    expect(jev.calls[0]!.questions.every((question) => question.id.startsWith('gate_'))).toBe(true);
+  });
+
+  it('preserves Jev busy 429 when Laya failed before escalation', async () => {
+    const laya = fakeJudge('laya', () => {
+      throw new Error('Laya sidecar timeout');
+    });
+    const jev = fakeJudge('jev', () => {
+      throw new JevBusyError();
+    });
+    setJevJudge(new LayaFirstNoEscalateJudge(laya, jev));
+
+    await expect(askJev(state, makeGateHeavyQuestions(), 'weigh', { publicSource: true })).rejects.toMatchObject({
+      statusCode: 429,
+      code: 'JEV_BUSY',
+      retryAfterSeconds: 1,
+    });
+    expect(jev.calls).toHaveLength(1);
+    expect(jev.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+  });
+
+  it('falls back to derived when Laya failed and Jev budget is exhausted', async () => {
+    const laya = fakeJudge('laya', () => {
+      throw new Error('Laya sidecar timeout');
+    });
+    const jev = fakeJudge('jev', () => {
+      throw new JevBudgetExhaustedError('Jev budget reached');
+    });
+    setJevJudge(new LayaFirstNoEscalateJudge(laya, jev));
+
+    const result = await askJev(state, makeGateHeavyQuestions(), 'weigh', { publicSource: true });
+
+    expect(result).toBeNull();
+    expect(jev.calls).toHaveLength(1);
+    expect(jev.calls[0]!.questions).toHaveLength(8);
+  });
+
+  it('does not call Jev when Laya succeeds with high-confidence answers', async () => {
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    const jev = fakeJudge('jev', (questions) => answers(questions));
+    setJevJudge(new LayaFirstNoEscalateJudge(laya, jev));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('laya');
+    expect(laya.calls).toHaveLength(1);
+    expect(jev.calls).toHaveLength(0);
   });
 
   it('labels Jev success as jev and does not call Laya', async () => {

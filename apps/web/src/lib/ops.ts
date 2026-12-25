@@ -253,6 +253,27 @@ export interface OpsJudgeRouting {
   recent: Array<{ feature: string; source: string; questions: number; latencyMs: number }>;
 }
 
+export interface OpsUsageLedgerError {
+  at: string;
+  code: string;
+  message: string;
+  feature: string;
+  outcome: string;
+  inputTokens: number;
+  outputTokens: number;
+  costCents: number;
+  latencyMsSum: number;
+  requestedInputTokens: number;
+  requestedOutputTokens: number;
+  requestedCostCents: number;
+  requestedLatencyMsSum: number;
+}
+
+export interface OpsUsageLedger {
+  failures: number;
+  lastError: OpsUsageLedgerError | null;
+}
+
 export interface OpsSnapshot {
   generatedAt: string;
   day: string;
@@ -280,6 +301,7 @@ export interface OpsSnapshot {
   } | null;
   budgetError: string | null;
   ledger: OpsLedger;
+  usageLedger: OpsUsageLedger | null;
   quotas: OpsQuotas;
   licenses: OpsLicenses;
   system: OpsSystem | null;
@@ -482,6 +504,7 @@ const OPS_ALLOWED_FIELDS = [
   'budget',
   'budgetError',
   'ledger',
+  'usageLedger',
   'quotas',
   'licenses',
   'system',

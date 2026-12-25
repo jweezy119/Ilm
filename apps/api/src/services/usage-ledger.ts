@@ -111,20 +111,66 @@ const featureRows = new Map<string, FeatureRow>();
 const productRows = new Map<string, ProductRow>();
 const layaRows = new Map<string, LayaDailyInput>();
 
+interface UsageLedgerError {
+  at: string;
+  code: string;
+  message: string;
+  feature: string;
+  outcome: string;
+  inputTokens: number;
+  outputTokens: number;
+  costCents: number;
+  latencyMsSum: number;
+  requestedInputTokens: number;
+  requestedOutputTokens: number;
+  requestedCostCents: number;
+  requestedLatencyMsSum: number;
+}
+
+let usageLedgerFailures = 0;
+let lastUsageLedgerError: UsageLedgerError | null = null;
+
 function dayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export function getUsageLedgerHealth(): {
+  failures: number;
+  lastError: UsageLedgerError | null;
+} {
+  return { failures: usageLedgerFailures, lastError: lastUsageLedgerError };
+}
+
+export function resetUsageLedgerForTests(): void {
+  featureRows.clear();
+  productRows.clear();
+  layaRows.clear();
+  usageLedgerFailures = 0;
+  lastUsageLedgerError = null;
+}
+
+export function getFeatureLedgerForTests(): FeatureRow[] {
+  return [...featureRows.values()];
+}
+
+const MAX_INT32 = 2_147_483_647;
+
 function boundedInt(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(MAX_INT32, Math.max(0, Math.round(value)));
 }
 
 function boundedCostCents(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(MAX_INT32, Math.max(0, Math.round(value)));
 }
 
 function boundedCostUsd(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function requestedValue(value: number | undefined): number {
+  return Number.isFinite(value) ? (value as number) : 0;
 }
 
 function featureKey(row: FeatureRow): string {
@@ -173,14 +219,42 @@ export async function recordJevFeatureUsage(input: JevFeatureUsageInput): Promis
       )
       ON CONFLICT (day, feature, outcome) DO UPDATE SET
         calls = jev_daily_feature_usage.calls + 1,
-        input_tokens = jev_daily_feature_usage.input_tokens + EXCLUDED.input_tokens,
-        output_tokens = jev_daily_feature_usage.output_tokens + EXCLUDED.output_tokens,
-        cost_cents = jev_daily_feature_usage.cost_cents + EXCLUDED.cost_cents,
-        latency_ms_sum = jev_daily_feature_usage.latency_ms_sum + EXCLUDED.latency_ms_sum,
+        input_tokens = LEAST(2147483647, jev_daily_feature_usage.input_tokens + EXCLUDED.input_tokens),
+        output_tokens = LEAST(2147483647, jev_daily_feature_usage.output_tokens + EXCLUDED.output_tokens),
+        cost_cents = LEAST(2147483647, jev_daily_feature_usage.cost_cents + EXCLUDED.cost_cents),
+        latency_ms_sum = LEAST(2147483647, jev_daily_feature_usage.latency_ms_sum + EXCLUDED.latency_ms_sum),
         updated_at = now()
     `;
   } catch (error) {
-    console.error('[usage] could not persist Jev feature usage', error);
+    const prismaMeta = (error as { meta?: { code?: string; message?: string } }).meta;
+    const code = prismaMeta?.code ?? (error as { code?: string }).code ?? 'P2010';
+    const message = prismaMeta?.message ?? (error as Error).message ?? String(error);
+    usageLedgerFailures += 1;
+    const requested = {
+      inputTokens: requestedValue(input.inputTokens),
+      outputTokens: requestedValue(input.outputTokens),
+      costCents: requestedValue(input.costCents),
+      latencyMs: requestedValue(input.latencyMs),
+    };
+    lastUsageLedgerError = {
+      at: new Date().toISOString(),
+      code,
+      message,
+      feature: row.feature,
+      outcome: row.outcome,
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      costCents: row.costCents,
+      latencyMsSum: row.latencyMsSum,
+      requestedInputTokens: requested.inputTokens,
+      requestedOutputTokens: requested.outputTokens,
+      requestedCostCents: requested.costCents,
+      requestedLatencyMsSum: requested.latencyMs,
+    };
+    console.error('[usage] could not persist Jev feature usage', lastUsageLedgerError, {
+      requested,
+      meta: prismaMeta ?? null,
+    });
   }
 }
 

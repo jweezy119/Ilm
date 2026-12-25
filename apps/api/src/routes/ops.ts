@@ -18,7 +18,12 @@ import { getSavantDailyUsage, getSavantDailyByScope, getSavantRecentEvents } fro
 import { getLayaStatus, getJudgeTelemetry, type LayaStatus } from '../services/typesafe-client';
 import { getLayaMetrics } from '../services/laya-metrics';
 import { getJudgeRoutingMetrics, type JudgeRoutingMetrics } from '../services/judge-routing';
-import { getJevFeatureUsage, getProductUsage, getLayaDailyUsage } from '../services/usage-ledger';
+import {
+  getJevFeatureUsage,
+  getProductUsage,
+  getLayaDailyUsage,
+  getUsageLedgerHealth,
+} from '../services/usage-ledger';
 
 type SavantDailyUsage = Awaited<ReturnType<typeof getSavantDailyUsage>>;
 type JevBudgetSnapshot = Awaited<ReturnType<typeof getJevBudgetSnapshot>>;
@@ -573,6 +578,8 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           error: layaStatus.error,
         };
 
+    const usageLedger = getUsageLedgerHealth();
+
     const events = [
       ...(jevEvents.ok
         ? jevEvents.value.map((event) => ({
@@ -581,6 +588,14 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             kind: event.kind,
             detail: null,
           }))
+        : []),
+      ...(usageLedger.lastError
+        ? [{
+            at: usageLedger.lastError.at,
+            provider: 'jev' as const,
+            kind: 'usage_ledger_error' as const,
+            detail: `${usageLedger.lastError.code}: ${usageLedger.lastError.message}`,
+          }]
         : []),
       ...savantEventList.map((event) => ({
         at: event.at,
@@ -637,6 +652,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       savantError: savantDaily.ok || savantHealth.ok ? null : (savantDaily.error ?? savantHealth.error),
       costByFeature,
       usageByFeature,
+      usageLedger,
       efficiency,
       laya: layaPayload,
       judgeRouting: judgeRouting.ok ? judgeRouting.value : null,

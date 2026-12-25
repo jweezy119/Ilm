@@ -79,6 +79,24 @@ describe('ops overview proxy', () => {
           exhausted: false,
           available: true,
         },
+        usageLedger: {
+          failures: 1,
+          lastError: {
+            at: '2026-12-21T18:00:00.000Z',
+            code: '22003',
+            message: 'ERROR: integer out of range',
+            feature: 'weigh',
+            outcome: 'success',
+            inputTokens: 2147483647,
+            outputTokens: 2147483647,
+            costCents: 2147483647,
+            latencyMsSum: 2147483647,
+            requestedInputTokens: 9007199254740991,
+            requestedOutputTokens: 9007199254740991,
+            requestedCostCents: 9007199254740991,
+            requestedLatencyMsSum: 9007199254740991,
+          },
+        },
         quotas: { day: '2026-12-21', trackedKeys: 3, usedTotal: 10, available: true },
         licenses: { total: 4, active: 3, revoked: 1, free: 1, available: true },
         system: {
@@ -214,6 +232,15 @@ describe('ops overview proxy', () => {
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.generatedAt).toBe('2026-12-21T18:00:00.000Z');
     expect(body.ledger).toMatchObject({ spentCents: 100, limitCents: 200, percent: 50 });
+    expect(body.usageLedger).toMatchObject({
+      failures: 1,
+      lastError: expect.objectContaining({
+        code: '22003',
+        feature: 'weigh',
+        inputTokens: 2147483647,
+        requestedInputTokens: 9007199254740991,
+      }),
+    });
     expect(body.costByFeature).toEqual([
       expect.objectContaining({ feature: 'recommendations', callsToday: 3 }),
     ]);

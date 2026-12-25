@@ -258,6 +258,21 @@ export function embeddingSimilarity(a: Passage, b: Passage, aNorm?: number): num
 
 const MIN_JEV_SCORE = 0.1;
 
+type JevFeatureUsageInput = Parameters<typeof recordJevFeatureUsage>[0];
+
+/**
+ * Ledger writes are telemetry, not part of the judgment. A database or Prisma
+ * error must not turn a valid judge result into derived (or 500), so every
+ * feature-usage write goes through this non-throwing wrapper.
+ */
+async function recordJevFeatureUsageSafe(input: JevFeatureUsageInput): Promise<void> {
+  try {
+    await recordJevFeatureUsage(input);
+  } catch (error) {
+    console.error('[usage] Jev feature ledger write failed (non-fatal)', error);
+  }
+}
+
 /**
  * Ask the judge chain one batch of questions.
  *
@@ -274,7 +289,7 @@ export async function askJev(
   const judge = getJevJudge();
   const startedAt = Date.now();
   if (!judge.available) {
-    await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+    await recordJevFeatureUsageSafe({ feature, outcome: 'derived_fallback' });
     recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt });
     return null;
   }
@@ -289,7 +304,7 @@ export async function askJev(
         latencyMs: Date.now() - startedAt,
         outcome: 'empty',
       });
-      await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+      await recordJevFeatureUsageSafe({ feature, outcome: 'derived_fallback' });
       return null;
     }
     const usage = verdict.usage ?? { inputTokens: 0, outputTokens: 0, costCents: 0, latencyMs: 0 };
@@ -297,7 +312,7 @@ export async function askJev(
       options?.publicSource && verdict.source === 'local' ? 'derived' : verdict.source;
     const outcome: JevOutcome =
       source === 'jev' ? 'success' : source === 'laya' ? 'laya' : 'derived_fallback';
-    await recordJevFeatureUsage({
+    await recordJevFeatureUsageSafe({
       feature,
       outcome,
       inputTokens: usage.inputTokens,
@@ -319,7 +334,7 @@ export async function askJev(
     // derived scoring after the caller already waited for a slot.
     if (error instanceof JevBusyError) {
       recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'busy' });
-      await recordJevFeatureUsage({ feature, outcome: 'busy' });
+      await recordJevFeatureUsageSafe({ feature, outcome: 'busy' });
       throw error;
     }
     // Budget exhaustion and provider failures are reader-visible fallbacks,
@@ -327,17 +342,17 @@ export async function askJev(
     // not turn either into 429.
     if (error instanceof JevBudgetExhaustedError) {
       recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'budget' });
-      await recordJevFeatureUsage({ feature, outcome: 'budget' });
+      await recordJevFeatureUsageSafe({ feature, outcome: 'budget' });
       return null;
     }
     if (error instanceof JevProviderError) {
       recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'provider_error' });
-      await recordJevFeatureUsage({ feature, outcome: 'provider_error' });
+      await recordJevFeatureUsageSafe({ feature, outcome: 'provider_error' });
       recordJevProviderError();
       return null;
     }
     recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt });
-    await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+    await recordJevFeatureUsageSafe({ feature, outcome: 'derived_fallback' });
     console.error('[judge] every engine failed, falling back to local scoring:', (error as Error).message);
     return null;
   }
