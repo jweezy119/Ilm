@@ -1055,6 +1055,8 @@ export type Recommendation = z.infer<typeof RecommendationSchema>;
 
 export const RecommendationRequestSchema = z.object({
   passageId: z.string(),
+  passageKey: z.string().optional(),
+  locale: z.string().min(2).max(16).optional(),
   weights: RecommendationWeightsSchema.optional(),
   limit: z.number().int().positive().max(20).default(10),
   excludeTexts: z.array(TextIdSchema).optional(),

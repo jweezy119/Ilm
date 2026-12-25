@@ -766,12 +766,18 @@ app.post('/api/recommendations', {
   bodyLimit: 32 * 1024,
 }, async (request: FastifyRequest) => {
   const body = parse(RecommendationBodySchema, request.body);
-  const { passageId, passageKey, weights, ...rest } = body;
+  const { passageId, passageKey, locale, weights, ...rest } = body;
   const sourceRef = passageId ?? passageKey;
   if (!sourceRef) throw new HttpError(400, 'MISSING_PASSAGE', 'passageId or passageKey is required');
   const source = await resolvePassage(sourceRef);
   if (!source) throw new NotFoundError(`Passage not found: ${sourceRef}`);
-  const recommendations = await generateRecommendations({ ...rest, passageId: source.id, weights: normalizeWeights(weights) });
+  const recommendations = await generateRecommendations({
+    ...rest,
+    passageId: source.id,
+    passageKey,
+    locale,
+    weights: normalizeWeights(weights),
+  });
   void recordProductUsage({ surface: 'recommendations', category: 'total', key: 'recommendations' });
   return ok(recommendations);
 });

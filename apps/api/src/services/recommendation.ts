@@ -413,15 +413,21 @@ function sharedTermSample(translation: string): string[] {
  * and filters; they are not personalized, so caching by that key is safe. The
  * TTL is short because a weight or corpus change should be visible quickly.
  */
-const recommendationCache = new LruCache<RecommendationResponse>({
+const recommendationCache = new LruCache<unknown>({
   ttlMs: 60_000,
   max: 500,
 });
 
-function recommendationCacheKey(request: RecommendationRequest): string {
+export function normalizeRecommendationLocale(locale?: string): string {
+  const normalized = locale?.trim().toLowerCase();
+  return normalized ? (normalized.split('-')[0] ?? 'en') : 'en';
+}
+
+export function recommendationCacheKey(request: RecommendationRequest): string {
   const weights = normalizeWeights(request.weights);
   return JSON.stringify({
-    passageId: request.passageId,
+    passageKey: request.passageKey ?? request.passageId,
+    locale: normalizeRecommendationLocale(request.locale),
     weights,
     limit: request.limit ?? 10,
     excludeTexts: [...(request.excludeTexts ?? [])].sort(),
@@ -430,14 +436,35 @@ function recommendationCacheKey(request: RecommendationRequest): string {
   });
 }
 
-export async function generateRecommendations(request: RecommendationRequest): Promise<RecommendationResponse> {
-  const key = recommendationCacheKey(request);
-  const cached = recommendationCache.get(key);
-  if (cached) return cached;
+/**
+ * Read-through wrapper for the short-TTL recommendation response cache.
+ * A hit never invokes `compute`, which is what keeps the second identical
+ * /api/recommendations request off Jev and the spend ledger. `null` is a valid
+ * computed value, but this endpoint's responses are objects; undefined is the
+ * miss sentinel.
+ */
+export async function cachedRecommendation<T>(key: string, compute: () => Promise<T>): Promise<T> {
+  const hit = recommendationCache.get(key);
+  if (hit !== undefined) return hit as T;
+  const value = await compute();
+  recommendationCache.set(key, value);
+  return value;
+}
 
-  const result = await generateRecommendationsUncached(request);
-  recommendationCache.set(key, result);
-  return result;
+export function clearRecommendationCacheForTests(): void {
+  recommendationCache.clear();
+}
+
+export type RecommendationCompute = (
+  request: RecommendationRequest
+) => Promise<RecommendationResponse>;
+
+export async function generateRecommendations(
+  request: RecommendationRequest,
+  compute: RecommendationCompute = generateRecommendationsUncached
+): Promise<RecommendationResponse> {
+  const key = recommendationCacheKey(request);
+  return cachedRecommendation(key, () => compute(request));
 }
 
 async function generateRecommendationsUncached(request: RecommendationRequest): Promise<RecommendationResponse> {

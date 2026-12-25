@@ -32,9 +32,10 @@ expand: z.boolean().default(true),
 export const PassageKeySchema = SharedPassageKeySchema;
 
 export const RecommendationBodySchema = z.object({
-passageId: z.string().min(1).optional(),
-passageKey: PassageKeySchema.optional(),
-weights: RecommendationWeightsInputSchema.optional(),
+  passageId: z.string().min(1).optional(),
+  passageKey: PassageKeySchema.optional(),
+  locale: z.string().min(2).max(16).optional(),
+  weights: RecommendationWeightsInputSchema.optional(),
 limit: z.number().int().positive().max(25).default(10),
 excludeTexts: z.array(TextIdSchema).optional(),
 excludeSameBook: z.boolean().default(false),
