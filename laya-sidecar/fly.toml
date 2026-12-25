@@ -44,9 +44,10 @@ primary_region = 'iad'
     path = '/health'
 
 [[vm]]
-  # shared-cpu-1x caps at 2048 MiB on this Fly plan, and the multilingual
-  # checkpoint peaked at ~1.9 GB RSS before the old 2 GB machine was OOM-killed.
-  # performance-2x is the smallest size that actually provides 4 GB.
-  size = 'performance-2x'
-  memory = '4gb'
-  cpus = 2
+  # The 20-question weigh is CPU-bound on the sidecar: performance-4x (4 vCPU,
+  # 8 GB) lets torch use 4 intra-op threads and roughly halves the large batch.
+  # performance-2x (2 vCPU, 4 GB) is the cost floor; the model peaked near
+  # 3 GB RSS, so 4 GB is the memory floor, not the speed choice.
+  size = 'performance-4x'
+  memory = '8gb'
+  cpus = 4
