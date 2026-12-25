@@ -445,8 +445,9 @@ sidecar is a separate Fly app reachable only on the private `.internal` network.
   reuse the volume.
 - `LAYA_PRELOAD=0` so `/health` answers before weights load; the first inference
   warms the model. `LAYA_IDLE_UNLOAD_SECONDS=0` keeps the single checkpoint
-  resident, because a cold reload exceeds the API's LayaJudge timeout (12 s for
-  the large batch, 2.5 s for small calls) and would open the circuit breaker.
+  resident, because a cold reload exceeds the API's 2.5 s small-batch budget
+  (and adds seconds to a large batch) and would open or limit the circuit
+  breaker.
 - `LAYA_MODELS=multilingual`, `LAYA_DEFAULT_MODEL=multilingual`,
   `LAYA_MAX_LOADED=1`, `LAYA_MAX_CONCURRENT=4`.
 
@@ -516,14 +517,18 @@ fly secrets set \
   LAYA_BASE_URL="http://yadailm-laya.internal:8000" \
   LAYA_URL="http://yadailm-laya.internal:8000" \
   LOCAL_JUDGE_ENABLED=0 \
+  LAYA_TIMEOUT_MS=2500 \
+  LAYA_LARGE_BATCH_TIMEOUT_MS=30000 \
   -a ilm-api
 ```
+The large-batch threshold is the code default (`LAYA_LARGE_BATCH_QUESTION_THRESHOLD=8`); set that secret only if you change it.
 
 Do **not** set `LAYA_COST_PER_CALL_USD`; the local sidecar is $0 and the API
 defaults to 0. The API's `LAYA_SIDECAR_MODEL` defaults to `multilingual`; set it
 only if the checkpoint changes. Do not enable in-process ONNX.
 
-Verify (final observed state, 2026-12-24):
+Verify (final observed state, 2026-12-25 UTC; pre-fix 2026-12-24 numbers are
+recorded in the verification record as historical):
 
 - `https://ilm-api.fly.dev/health` reports `laya.enabled: true`,
   `laya.mode: "sidecar"`, `guardFlags.ALLOW_LAYA: "1"`,
@@ -531,28 +536,28 @@ Verify (final observed state, 2026-12-24):
   `costUsd: 0`, and `disabledReason: null`.
 - `GET /api/admin/ops` with the API process's `ADMIN_TOKEN` shows the Laya card
   with `enabled: true`, `allowed: true`, `configured: true`,
-  `mode: "sidecar"`, circuit closed, `consecutiveFailures: 1`, `calls: 4`,
-  `success: 3`, `errors: 1`, `costUsd: 0`, `disabledReason: null`,
+  `mode: "sidecar"`, circuit closed, `consecutiveFailures: 0`, `calls: 4`,
+  `success: 4`, `errors: 0`, `costUsd: 0`, `disabledReason: null`,
   `guardFlags` as above, `sidecarConfigured: true`, and
-  `callsByOutcome: {success: 3, error: 1, cache_hit: 0}`. API RSS is 491 MB
-  (heap 325 MB, limit 3072 MB); Jev is 0.56/2 USD (28%) and Savant 0/1 USD,
+  `callsByOutcome: {success: 4, error: 0, cache_hit: 0}`. API RSS is 491 MB
+  (heap 325 MB, limit 3072 MB); Jev is 0.02/2 USD (1%) and Savant 0/1 USD,
   with the caps separate.
 - Trigger `POST /api/weigh` and `/api/recommendations`; Laya calls/success
-  increment and latency is recorded. The large `/api/weigh` batch produced
-  3 Laya calls / 2 success / 1 timeout/fallback (12.9 s total) and the final
-  source was `derived`; `/api/recommendations` returned 200/derived with 0 Laya
-  calls for that passage. Small direct sidecar calls are ~100–151 ms.
-  Residual: the API's 20-question large batch exceeds the 12 s judge timeout
-  for one call and falls back to derived for that component; the circuit is
-  closed by status with 1 consecutive failure, not 0. A batch cap/split in the
-  API would be needed for a fully clean 3/3 with a Laya source; the sidecar
-  itself is healthy.
+  increment and latency is recorded. The 20-question `/api/weigh` (limit 3)
+  now returns HTTP 200 with 3 Laya calls / 3 success / 0 errors, 29.4 s
+  (28.658 s Laya latency sum), final source `jev` (the hybrid escalated
+  borderline questions to Jev after Laya answered the full batch), and the
+  circuit closed with 0 consecutive failures. `/api/recommendations` returned
+  200/derived with 0 Laya calls for that passage (no Laya question batch on
+  that path; separate from the timeout). Small direct sidecar calls are
+  ~100–151 ms. The large batch no longer times out or falls back to derived;
+  the circuit is clean at 0.
 - Fail-safe: point the API at a bad `LAYA_BASE_URL` (`http://127.0.0.1:9`); the
   circuit opens, one Laya call fails in 12 ms, and `/api/weigh` still returns
   HTTP 200 with `derived` in 308 ms — no 500 or event-loop stall. Restore the
   URL, restart the API, and wait out the 60 s cooldown: the circuit closes and
-  the next weigh returns 200 with 3 Laya calls / 2 success / 1 large-batch
-  error (cumulative 4 calls / 3 success / 1 error).
+  the next weigh returns 200 with 3 Laya calls / 3 success / 0 errors
+  (cumulative 5 / 4 / 0).
   Stopping the sidecar produces the same open-circuit/fallback path.
 - Confirm `ilm-api` RSS stays ~300–500 MB (491 MB observed) and does not load
   local ONNX (`LOCAL_JUDGE_ENABLED=0`, mode `sidecar`), and that the Laya, Jev,
@@ -569,12 +574,13 @@ fly deploy -c apps/api/fly.toml   # or restart the API machines
 
 If reverting the Laya concurrency/timeout overrides used for the large batch and
 parallel fan-out, also run `fly secrets unset LAYA_MAX_CONCURRENT
-LAYA_TIMEOUT_MS -a ilm-api` and redeploy/restart.
+LAYA_TIMEOUT_MS LAYA_LARGE_BATCH_TIMEOUT_MS -a ilm-api` and redeploy/restart.
+To disable the large-batch budget fix itself, revert commit `86ddbfc`.
 
 That returns the judge chain to Jev/derived. The sidecar can stay deployed or be
 scaled to zero.
 
-### Verification record (2026-12-24)
+### Verification record (2026-12-25 UTC; pre-fix 2026-12-24 numbers historical)
 
 - Sidecar machine `8d97970a217268`, version 9, image
   `yadailm-laya:deployment-01MAN0ET8P4H9F9K03B6CEKF4N`, 1/1 health checks
@@ -588,26 +594,25 @@ scaled to zero.
 - Warm-up 18.3 s from the volume, second call 151 ms, `multilingual` loaded,
   laya-serve RSS 2.10 GB / HWM 3.03 GB on the 4 GB machine.
 - API `/health` and `/api/admin/ops` Laya card: enabled true, allowed true,
-  configured true, mode `sidecar`, circuit closed, consecutiveFailures 1,
-  calls 4, success 3, errors 1, costUsd 0, disabledReason null,
+  configured true, mode `sidecar`, circuit closed, consecutiveFailures 0,
+  calls 4, success 4, errors 0, costUsd 0, disabledReason null,
   guardFlags `{ALLOW_LAYA:"1", LOCAL_JUDGE_ENABLED:"0"}`,
-  sidecarConfigured true, callsByOutcome `{success:3, error:1, cache_hit:0}`;
-  API RSS 491 MB / heap 325 MB; Jev 0.56/2 USD (28%), Savant 0/1 USD.
-- `/api/weigh` (limit 3): HTTP 200, 3 Laya calls / 2 success / 1 error
-  (large 20-question batch exceeds the 12 s judge timeout), 12.9 s, final
-  source derived. `/api/recommendations`: HTTP 200/derived, 0 Laya calls for
-  that passage. Small direct sidecar calls ~100–151 ms. Residual: the large
-  batch times out at 12 s and falls back to derived; the circuit is closed by
-  status with 1 consecutive failure. A batch cap/split would be needed for a
-  fully clean 3/3 + Laya source; the sidecar is healthy and the fail-safe
-  works.
+  sidecarConfigured true, callsByOutcome `{success:4, error:0, cache_hit:0}`;
+  API RSS 491 MB / heap 325 MB; Jev 0.02/2 USD (1%), Savant 0/1 USD.
+- Large-batch fix (commit `86ddbfc`, CI run `51693729875` success): `/api/weigh`
+  (limit 3) HTTP 200, 3 Laya calls / 3 success / 0 errors, 29.4 s (28.658 s
+  Laya latency sum), final source `jev` (hybrid Jev escalation; Laya answered
+  the full 20-question batch), circuit closed 0, consecutiveFailures 0.
+  `/api/recommendations`: HTTP 200/derived, 0 Laya calls for that passage
+  (no Laya batch on that path; separate from the timeout). The earlier
+  3/2/1/12.9 s/derived residual is superseded.
 - Fail-safe: bad `LAYA_BASE_URL` -> circuit open, 1 call / 0 success / 1 error
   / 12 ms, endpoint HTTP 200 / fallback derived / 308 ms, no 500/stall.
-  Restore + restart + 60 s cooldown -> circuit closed, 3 calls / 2 success / 1
-  error (cumulative 4 / 3 / 1), endpoint 200.
-- Tests: API 729 passed / 8 skipped, web 448 passed, ops-alerts 16 passed;
-  typecheck, lint, build, and budget green. CI for the API ops fix (`db4db4b`)
-  and the final config/docs commit is green (run ID in the deploy report).
+  Restore + restart + 60 s cooldown -> circuit closed, 3 calls / 3 success /
+  0 errors (cumulative 5 / 4 / 0), endpoint 200.
+- Tests: API 735 passed / 8 skipped, web 448 passed, ops-alerts 16 passed;
+  typecheck, lint, build, and budget green. CI for `86ddbfc` (`51693729875`)
+  is green; the docs commit adds a run.
 
 ## 7. Validation
 
