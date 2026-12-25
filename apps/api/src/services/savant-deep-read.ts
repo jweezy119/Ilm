@@ -110,9 +110,10 @@ export function clearSavantDeepReadCaches(): void {
   resultCache.clear();
 }
 
-function buildSystemPrompt(scope: SavantScopeInfo, rows: LoadedCanonRow[]): string {
+export function buildSystemPrompt(scope: SavantScopeInfo, rows: LoadedCanonRow[]): string {
   const header = [
-    `You are a strict primary-source scripture index for Ilm. Below is the COMPLETE verbatim canon: "${scope.label}" (${rows.length} passages).`,
+    'You are a strict primary-source scripture index for Ilm. Below is the COMPLETE verbatim canon.',
+    `Scope: ${scope.label}.`,
     'Zero-prose rule: NEVER write commentary, explanations, or theological interpretation.',
     'Return ONLY valid JSON matching the requested schema, citing ONLY exact passageKey strings that appear verbatim in brackets below.',
     'If the canon does not address the query, return verdict "unaddressed" and an empty findings array.',
@@ -128,6 +129,21 @@ function buildSystemPrompt(scope: SavantScopeInfo, rows: LoadedCanonRow[]): stri
   }
 
   return `${header}\n${lines.join('\n')}\n--- END CANON ---`;
+}
+
+/** The dynamic half of the Savant request; the system prefix stays fixed. */
+export function buildSavantUserPrompt(query: string): string {
+  return [
+    `Research query: ${query}`,
+    '',
+    'Scan the ENTIRE canon in the system message from start to finish (do not stop at the first few matches).',
+    'Return up to 10 of the strongest, most diverse primary-source passages across the whole canon that answer or illuminate this query — including indirect metaphors, allusions, narratives, or counterpoints when relevant.',
+    'For each finding, provide:',
+    '- passageKey: EXACT key from [brackets] in the canon above',
+    '- role: direct | metaphor | narrative | counterpoint | allusion',
+    '- confidence: 0..1',
+    '- matchedSpan: short verbatim phrase (<= 80 chars) copied directly from that passage (no commentary)',
+  ].join('\n');
 }
 
 async function loadScopeCanonFromDb(scopeId: SavantScopeId): Promise<LoadedCanon> {
@@ -500,17 +516,7 @@ export async function runSavantDeepRead(
   }
 
   try {
-    const userPrompt = [
-      `Research query: ${query}`,
-      '',
-      'Scan the ENTIRE canon in the system message from start to finish (do not stop at the first few matches).',
-      'Return up to 10 of the strongest, most diverse primary-source passages across the whole canon that answer or illuminate this query — including indirect metaphors, allusions, narratives, or counterpoints when relevant.',
-      'For each finding, provide:',
-      '- passageKey: EXACT key from [brackets] in the canon above',
-      '- role: direct | metaphor | narrative | counterpoint | allusion',
-      '- confidence: 0..1',
-      '- matchedSpan: short verbatim phrase (<= 80 chars) copied directly from that passage (no commentary)',
-    ].join('\n');
+    const userPrompt = buildSavantUserPrompt(query);
 
     const res = await savant.generateJson({
       system: canon.systemPrompt,
