@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { proxyAdmin } from '@/lib/admin-proxy';
-import { textTotals, type OpsSnapshot, type OpsSystem } from '@/lib/ops';
+import { allowOpsFields, textTotals, type OpsSnapshot, type OpsSystem } from '@/lib/ops';
 
 function privateHeaders(): Headers {
   const headers = new Headers({
@@ -122,10 +122,15 @@ export async function GET(request: NextRequest): Promise<Response> {
     efficiency: (payload.efficiency as OpsSnapshot['efficiency'] | null) ?? null,
     laya: payload.laya ?? null,
     layaError: payload.layaError ?? null,
+    judgeRouting: (payload.judgeRouting as OpsSnapshot['judgeRouting'] | null) ?? null,
+    judgeTelemetry: Array.isArray(payload.judgeTelemetry)
+      ? (payload.judgeTelemetry as OpsSnapshot['judgeTelemetry'])
+      : null,
     events: Array.isArray(payload.events) ? payload.events : [],
   };
 
-  return NextResponse.json(snapshot, { status: 200, headers });
+  const safeSnapshot = allowOpsFields(snapshot as unknown as Record<string, unknown>) as unknown as OpsSnapshot;
+  return NextResponse.json(safeSnapshot, { status: 200, headers });
 }
 
 function snapshotDay(): string {

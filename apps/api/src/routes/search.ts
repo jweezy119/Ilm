@@ -18,7 +18,7 @@ import { turnstilePreHandler } from '../lib/turnstile';
 import { requestIdentity } from '../lib/edge-trust';
 import { searchPassages, logSearch, getIndexStats } from '../services/search';
 import { crossExamine } from '../services/cross-examine';
-import { weighInput } from '../services/weigh';
+import { highRigorRequested, weighInput } from '../services/weigh';
 import { getPassageByKey, resolvePassage, getPassagesByChapter } from '../services/passage';
 import { lookupWord } from '../services/lexicon';
 import { classifySearchIntent } from '../services/typesafe';
@@ -169,7 +169,7 @@ app.post('/api/weigh', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
   bodyLimit: 16 * 1024,
 }, async (request: FastifyRequest) => {
-  const body = request.body as { input?: string; texts?: string[]; limit?: number } | undefined;
+  const body = request.body as { input?: string; texts?: string[]; limit?: number; highRigor?: boolean } | undefined;
   const input = cleanUserText(body?.input, 1000);
   if (input.length < 2) {
     return ok({ input, inputKind: 'statement', overall: 'unknown', traditions: [], source: 'derived', tookMs: 0 });
@@ -180,7 +180,12 @@ app.post('/api/weigh', {
     : undefined;
   const limit = Math.min(5, Math.max(1, Number(body?.limit ?? 3) || 3));
 
-  const weighed = await weighInput({ input, texts, limit });
+  // highRigor is keyed-only. The route still runs the quota, Turnstile and
+  // Jev admission guards; the flag only selects escalation inside those limits.
+  const identity = await requestIdentity(request);
+  const highRigor = highRigorRequested(Boolean(body?.highRigor), identity);
+
+  const weighed = await weighInput({ input, texts, limit, highRigor });
   void recordProductUsage({ surface: 'weigh', category: 'total', key: 'weigh' });
   void recordProductUsage({ surface: 'weigh', category: 'claimStructure', key: weighed.inputKind });
   return ok(weighed);

@@ -18,6 +18,8 @@ interface LayaCounters {
 const counters: LayaCounters = { success: 0, error: 0, cache_hit: 0 };
 let costUsd = 0;
 let latencyMsSum = 0;
+const latencies: number[] = [];
+const MAX_LATENCIES = 512;
 let enabled = 0;
 let circuit: 'closed' | 'open' = 'closed';
 let consecutiveFailures = 0;
@@ -25,7 +27,12 @@ let consecutiveFailures = 0;
 export function recordLayaCall(outcome: LayaOutcome, cost = 0, latencyMs = 0): void {
   counters[outcome] += 1;
   if (Number.isFinite(cost) && cost > 0) costUsd += cost;
-  if (Number.isFinite(latencyMs) && latencyMs > 0) latencyMsSum += Math.round(latencyMs);
+  if (Number.isFinite(latencyMs) && latencyMs > 0) {
+    const rounded = Math.round(latencyMs);
+    latencyMsSum += rounded;
+    latencies.push(rounded);
+    if (latencies.length > MAX_LATENCIES) latencies.shift();
+  }
 
   if (outcome === 'success') {
     consecutiveFailures = 0;
@@ -36,6 +43,12 @@ export function recordLayaCall(outcome: LayaOutcome, cost = 0, latencyMs = 0): v
   if (consecutiveFailures >= 5) circuit = 'open';
 }
 
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+}
+
 export function getLayaMetrics(): {
   enabled: number;
   circuit: 'closed' | 'open';
@@ -43,7 +56,11 @@ export function getLayaMetrics(): {
   callsByOutcome: Record<LayaOutcome, number>;
   costUsd: number;
   latencyMsSum: number;
+  latencyP50Ms?: number;
+  latencyP95Ms?: number;
+  latencySamples?: number;
 } {
+  const sorted = [...latencies].sort((a, b) => a - b);
   return {
     enabled,
     circuit,
@@ -51,6 +68,9 @@ export function getLayaMetrics(): {
     callsByOutcome: { ...counters },
     costUsd,
     latencyMsSum,
+    latencyP50Ms: sorted.length > 0 ? percentile(sorted, 50) : undefined,
+    latencyP95Ms: sorted.length > 0 ? percentile(sorted, 95) : undefined,
+    latencySamples: sorted.length,
   };
 }
 
@@ -87,4 +107,5 @@ export function resetLayaMetricsForTests(): void {
   circuit = 'closed';
   consecutiveFailures = 0;
   latencyMsSum = 0;
+  latencies.length = 0;
 }

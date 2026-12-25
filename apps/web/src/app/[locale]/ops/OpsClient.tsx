@@ -286,9 +286,11 @@ function EfficiencyPanel({
 }) {
   if (!efficiency) return <p className="text-sm text-fg-muted">Efficiency data unavailable.</p>;
   const zeroCacheWarning =
-    savant?.today?.calls != null &&
-    savant.today.calls > 0 &&
-    (savant.today.cachedInputTokens ?? 0) === 0;
+    savant?.today?.prefixCacheWarning ??
+    (savant?.today != null &&
+      savant.today.calls > 0 &&
+      (savant.today.inputTokens ?? 0) > 0 &&
+      (savant.today.cachedInputTokens ?? 0) === 0);
   return (
     <>
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
@@ -341,6 +343,90 @@ function EfficiencyPanel({
       <p className="text-[11px] text-fg-faint">
         Caps are separate: Jev and Savant never share a budget. Projected daily spend is the current Jev plus Savant
         spend; it is not a forecast.
+      </p>
+    </>
+  );
+}
+
+function JudgeRoutingPanel({
+  routing,
+  telemetry,
+}: {
+  routing: OpsSnapshot['judgeRouting'];
+  telemetry: OpsSnapshot['judgeTelemetry'];
+}) {
+  if (!routing) return <p className="text-sm text-fg-muted">Judge routing data unavailable.</p>;
+
+  const rows = routing.byFeature.filter((row) => row.calls > 0 || row.escalations > 0);
+  let jevCallsAvoided = 0;
+  for (const entry of telemetry ?? []) {
+    const value = entry.telemetry;
+    if (value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { jevCallsAvoided?: unknown }).jevCallsAvoided === 'number') {
+      jevCallsAvoided += Number((value as { jevCallsAvoided: number }).jevCallsAvoided) || 0;
+    }
+  }
+
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+        <HealthStat label="Jev calls" value={formatNumber(routing.totals.jev)} />
+        <HealthStat label="Laya calls" value={formatNumber(routing.totals.laya)} />
+        <HealthStat label="Derived fallbacks" value={formatNumber(routing.totals.derived)} />
+        <HealthStat label="Busy / budget / provider" value={`${formatNumber(routing.totals.busy)} / ${formatNumber(routing.totals.budget)} / ${formatNumber(routing.totals.provider_error)}`} />
+        <HealthStat label="Escalation rate" value={`${routing.totals.escalationRate}%`} />
+        <HealthStat
+          label="Escalations (low / high-rigor)"
+          value={`${formatNumber(routing.totals.escalations)} (${formatNumber(routing.totals.escalationsLowConfidence)} / ${formatNumber(routing.totals.escalationsHighRigor)})`}
+        />
+        <HealthStat
+          label="Questions escalated / saved"
+          value={`${formatNumber(routing.totals.questionsEscalated)} / ${formatNumber(routing.totals.questionsSaved)}`}
+        />
+        <HealthStat label="Jev calls avoided (Laya-first)" value={formatNumber(jevCallsAvoided)} />
+      </dl>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[44rem] text-xs">
+          <thead className="text-fg-muted">
+            <tr>
+              <th className="pb-1 text-start font-normal">Route</th>
+              <th className="pb-1 text-end font-normal">Jev</th>
+              <th className="pb-1 text-end font-normal">Laya</th>
+              <th className="pb-1 text-end font-normal">Derived</th>
+              <th className="pb-1 text-end font-normal">Escal.</th>
+              <th className="pb-1 text-end font-normal">Q saved</th>
+              <th className="pb-1 text-end font-normal">Candidates</th>
+              <th className="pb-1 text-end font-normal">Questions</th>
+              <th className="pb-1 text-end font-normal">Pruned</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.feature} className="border-t border-border/60">
+                <td className="py-1">{row.feature}</td>
+                <td className="py-1 text-end">{formatNumber(row.jev)}</td>
+                <td className="py-1 text-end">{formatNumber(row.laya)}</td>
+                <td className="py-1 text-end">{formatNumber(row.derived)}</td>
+                <td className="py-1 text-end">{formatNumber(row.escalations)}</td>
+                <td className="py-1 text-end">{formatNumber(row.questionsSaved)}</td>
+                <td className="py-1 text-end">{row.candidateCount != null ? formatNumber(row.candidateCount) : '—'}</td>
+                <td className="py-1 text-end">{row.questionCount != null ? formatNumber(row.questionCount) : '—'}</td>
+                <td className="py-1 text-end">{row.prunedQuestions != null ? formatNumber(row.prunedQuestions) : '—'}</td>
+              </tr>
+            ))}
+            {rows.length === 0 ? (
+              <tr>
+                <td className="py-1 text-fg-muted" colSpan={9}>
+                  No judge calls recorded in this process yet.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] text-fg-faint">
+        Per-process counters since the API started; they reset on deploy. Laya-first escalation fires only when Laya
+        confidence is below the configured threshold or the request sets high-rigor mode. Jev busy remains a 429, not a
+        silent Laya fallback.
       </p>
     </>
   );
@@ -767,6 +853,10 @@ export function OpsClient() {
           <EfficiencyPanel efficiency={snapshot.efficiency} savant={snapshot.savant} />
         </Card>
 
+        <Card title="Judge routing" aside={<StatusPill tone="muted">Per process</StatusPill>}>
+          <JudgeRoutingPanel routing={snapshot.judgeRouting} telemetry={snapshot.judgeTelemetry} />
+        </Card>
+
         <Card
           title="Savant deep reads"
           aside={
@@ -833,6 +923,14 @@ export function OpsClient() {
                 <HealthStat
                   label="Avg latency"
                   value={`${Math.round(laya.latencyMsSum / Math.max(1, laya.calls))} ms`}
+                />
+                <HealthStat
+                  label="Latency p50 / p95"
+                  value={
+                    laya.latencyP50Ms != null && laya.latencyP95Ms != null
+                      ? `${laya.latencyP50Ms} / ${laya.latencyP95Ms} ms`
+                      : '—'
+                  }
                 />
                 <HealthStat label="Circuit" value={laya.circuit} />
                 <HealthStat label="In flight" value={formatNumber(laya.inFlight)} />

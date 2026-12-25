@@ -20,7 +20,8 @@ import { createBoundedMemo } from '../lib/memo';
 import { recordJevProviderError } from './jev-metrics';
 import { JevBusyError } from './jev-gate';
 import { getJevJudge, JevBudgetExhaustedError, JevProviderError } from './typesafe-client';
-import type { EntryType, JevQuestion } from './typesafe-client';
+import type { EntryType, JevQuestion, JudgeAskOptions } from './typesafe-client';
+import { recordJudgeRoutingCall } from './judge-routing';
 import { recordJevFeatureUsage, type JevFeature, type JevOutcome } from './usage-ledger';
 
 // ============================================================================
@@ -267,22 +268,35 @@ const MIN_JEV_SCORE = 0.1;
 export async function askJev(
   state: EntryType,
   questions: JevQuestion[],
-  feature: JevFeature = 'other'
+  feature: JevFeature = 'other',
+  options?: JudgeAskOptions
 ): Promise<{ answers: Record<string, { value: number; probabilities: Record<string, number>; confidence: number; choice?: string }>; source: ScoreSource } | null> {
   const judge = getJevJudge();
+  const startedAt = Date.now();
   if (!judge.available) {
     await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
+    recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt });
     return null;
   }
 
   try {
-    const verdict = await judge.ask(state, questions);
+    const verdict = await judge.ask(state, questions, { ...options, feature });
     if (Object.keys(verdict.answers).length === 0) {
+      recordJudgeRoutingCall({
+        feature,
+        source: verdict.source,
+        questions: questions.length,
+        latencyMs: Date.now() - startedAt,
+        outcome: 'empty',
+      });
       await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
       return null;
     }
     const usage = verdict.usage ?? { inputTokens: 0, outputTokens: 0, costCents: 0, latencyMs: 0 };
-    const outcome: JevOutcome = verdict.source === 'jev' ? 'success' : 'derived_fallback';
+    const source: ScoreSource =
+      options?.publicSource && verdict.source === 'local' ? 'derived' : verdict.source;
+    const outcome: JevOutcome =
+      source === 'jev' ? 'success' : source === 'laya' ? 'laya' : 'derived_fallback';
     await recordJevFeatureUsage({
       feature,
       outcome,
@@ -291,13 +305,20 @@ export async function askJev(
       costCents: usage.costCents,
       latencyMs: usage.latencyMs,
     });
+    recordJudgeRoutingCall({
+      feature,
+      source,
+      questions: questions.length,
+      latencyMs: Date.now() - startedAt,
+    });
     if (Object.keys(verdict.answers).length === 0) return null;
-    return { answers: verdict.answers, source: verdict.source };
+    return { answers: verdict.answers, source };
   } catch (error) {
     // A full semaphore is an admission decision, not a provider failure. Let the
     // route turn it into 429 with Retry-After instead of silently substituting
     // derived scoring after the caller already waited for a slot.
     if (error instanceof JevBusyError) {
+      recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'busy' });
       await recordJevFeatureUsage({ feature, outcome: 'busy' });
       throw error;
     }
@@ -305,14 +326,17 @@ export async function askJev(
     // not admission failures. Return null so the route's local path runs; do
     // not turn either into 429.
     if (error instanceof JevBudgetExhaustedError) {
+      recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'budget' });
       await recordJevFeatureUsage({ feature, outcome: 'budget' });
       return null;
     }
     if (error instanceof JevProviderError) {
+      recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt, outcome: 'provider_error' });
       await recordJevFeatureUsage({ feature, outcome: 'provider_error' });
       recordJevProviderError();
       return null;
     }
+    recordJudgeRoutingCall({ feature, source: 'derived', questions: questions.length, latencyMs: Date.now() - startedAt });
     await recordJevFeatureUsage({ feature, outcome: 'derived_fallback' });
     console.error('[judge] every engine failed, falling back to local scoring:', (error as Error).message);
     return null;

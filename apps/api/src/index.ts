@@ -15,9 +15,9 @@ import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyCookie from '@fastify/cookie';
 import fastifyRateLimit from '@fastify/rate-limit';
-import { ZodError } from 'zod';
 import { registerRoutes } from './routes/api';
 import { HttpError } from './lib/errors';
+import { httpErrorHandler } from './lib/http-error';
 import { initializeOramaIndex } from './search/engine';
 import { prisma } from './services/passage';
 import { getJevJudge } from './services/typesafe-client';
@@ -192,71 +192,7 @@ async function main(): Promise<void> {
 
   // Fastify 5 types the handler's error as `unknown`, so the shape Fastify errors
   // actually have is recovered here once rather than asserted at each use.
-  app.setErrorHandler((rawError: unknown, request, reply) => {
-    if (rawError instanceof HttpError) {
-      return reply.status(rawError.statusCode).send({
-        success: false,
-        error: { code: rawError.code, message: rawError.message, ...(rawError.details ? { details: rawError.details } : {}) },
-      });
-    }
-
-    if (rawError instanceof ZodError) {
-      return reply.status(400).send({
-        success: false,
-        error: { code: 'VALIDATION_ERROR', message: 'Request failed validation', details: rawError.flatten() },
-      });
-    }
-
-    const error = rawError as { validation?: unknown; statusCode?: number; code?: string; message?: string };
-
-    if (error.validation) {
-      return reply.status(400).send({
-        success: false,
-        error: { code: 'VALIDATION_ERROR', message: error.message, details: error.validation },
-      });
-    }
-
-    const output = error as {
-      statusCode?: number;
-      output?: { statusCode?: number; payload?: { error?: { code?: string } } };
-      code?: string;
-      message?: string;
-    };
-    // fastify-rate-limit raises a 429 error whose status is not consistently
-    // exposed on the error object. Detect the limiter by its stable code/message
-    // so it cannot fall through to a 500 and lose Retry-After.
-    const body = error as { success?: boolean; error?: { code?: string; details?: unknown }; message?: string };
-    const isRateLimited =
-      output.code === 'RATE_LIMITED' ||
-      output.code === 'FASTIFY_RATE_LIMIT' ||
-      output.output?.payload?.error?.code === 'RATE_LIMITED' ||
-      body.error?.code === 'RATE_LIMITED' ||
-      /too many requests/i.test(output.message ?? '');
-    const status = isRateLimited
-      ? 429
-      : typeof error.statusCode === 'number'
-        ? error.statusCode
-        : typeof output.output?.statusCode === 'number'
-          ? output.output.statusCode
-          : 500;
-    if (status === 429) {
-      reply.header('Retry-After', String(error instanceof JevBusyError ? error.retryAfterSeconds : 60));
-    }
-    if (status >= 500) request.log.error({ err: error }, 'request failed');
-
-    return reply.status(status).send({
-      success: false,
-      error: {
-        code: status === 429 ? 'RATE_LIMITED' : status >= 500 ? 'INTERNAL_ERROR' : (output.code ?? 'ERROR'),
-        message:
-          status === 429
-            ? 'Too many requests. Retry shortly.'
-            : status >= 500 && process.env.NODE_ENV === 'production'
-              ? 'Something went wrong'
-              : output.message ?? 'Request failed',
-      },
-    });
-  });
+  app.setErrorHandler(httpErrorHandler);
 
   app.setNotFoundHandler((request, reply) =>
     reply.status(404).send({

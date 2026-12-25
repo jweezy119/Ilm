@@ -47,7 +47,9 @@ import {
   verdictFromSilence,
 } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
+import { pruneLayaQuestions } from './typesafe-client';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
+import { recordWeighMetrics } from './judge-routing';
 
 const TEXT_IDS = TextIdSchema.options;
 const DEFAULT_TEXTS = 3;
@@ -472,10 +474,41 @@ function overallSource(traditions: WeighTradition[]): ScoreSource {
   return 'derived';
 }
 
+/**
+ * Cap Laya batches for /api/weigh. The default 3 texts x 6 traditions produce
+ * a gate plus one stance question per candidate (~20). Laya is a single CPU
+ * batch, so the question count is latency; keep the corpus gate for every text
+ * and the two highest-candidate stances per text, then cap the total at 8.
+ * Jev-first mode does not call this: Jev handles the full batch in one hosted
+ * round trip and is the interactive default.
+ */
+export function pruneWeighQuestions(questions: JevQuestion[], maxTotal = 8, maxPerText = 2): { questions: JevQuestion[]; pruned: number } {
+  return pruneLayaQuestions(questions, maxTotal, maxPerText);
+}
+
+function usesLayaJudgePolicy(): boolean {
+  const policy = (process.env.JUDGE_POLICY ?? process.env.JUDGE_MODE ?? '').trim().toLowerCase().replace(/-/g, '_');
+  return policy === 'laya_first' || policy === 'laya_only';
+}
+
+/**
+ * highRigor is an explicit request for the most expensive path. It must not
+ * bypass the API-key quota, Turnstile, Jev admission semaphore, or the weigh
+ * pruning cap. Only a licensed key may set it; anonymous callers get the
+ * default path (and their normal quotas) even if they send the flag.
+ */
+export function highRigorRequested(
+  requested: boolean,
+  identity: { kind: 'key' | 'anon' }
+): boolean {
+  return requested && identity.kind === 'key';
+}
+
 export async function weighInput(input: {
   input: string;
   texts?: TextId[];
   limit?: number;
+  highRigor?: boolean;
 }): Promise<WeighResponse> {
   const startedAt = Date.now();
   const statement = input.input.trim();
@@ -597,8 +630,20 @@ export async function weighInput(input: {
   }
 
   const traditions: WeighTradition[] = [];
+  const candidateCount = Object.values(candidatesByText).reduce((sum, rows) => sum + rows.length, 0);
+  const pruned = usesLayaJudgePolicy() ? pruneWeighQuestions(questions) : { questions, pruned: 0 };
+  recordWeighMetrics({
+    candidateCount,
+    questionCount: pruned.questions.length,
+    prunedQuestions: pruned.pruned,
+  });
   let judged: Awaited<ReturnType<typeof askJev>> = null;
-  if (questions.length > 0) judged = await askJev({ input: statement }, questions, 'weigh');
+  if (pruned.questions.length > 0) {
+    judged = await askJev({ input: statement }, pruned.questions, 'weigh', {
+      highRigor: input.highRigor,
+      publicSource: true,
+    });
+  }
 
   for (const textId of texts) {
     const candidates = candidatesByText[textId] ?? [];
@@ -688,14 +733,22 @@ export async function weighInput(input: {
     });
   }
 
-  const overall = overallOf(kind, traditions);
-  const source = overallSource(traditions);
-  const scoring = buildScoringBreakdown(kind, traditions, source);
+  const publicTraditions = traditions.map((tradition) => ({
+    ...tradition,
+    evidence: tradition.evidence.map((evidence) => ({
+      ...evidence,
+      source: evidence.source === 'local' ? 'derived' : evidence.source,
+    })),
+  }));
+
+  const overall = overallOf(kind, publicTraditions);
+  const source = overallSource(publicTraditions);
+  const scoring = buildScoringBreakdown(kind, publicTraditions, source);
   const figureBreakdown = await figurePromise;
   const reasoning = buildWeighReasoning({
     input: statement,
     requestedTexts: texts,
-    traditions,
+    traditions: publicTraditions,
     hasFigure: Boolean(detectedFigure),
     counterSearchTerms,
     counterSilentTraditions: retrieved.counterSilentTraditions,
@@ -704,13 +757,13 @@ export async function weighInput(input: {
   // Remember only passages and calibrated numbers, plus the stance label, so a
   // repeat of the same input can be answered without another model request.
   const corpusVerdicts: Partial<Record<TextId, CorpusVerdict>> = {};
-  for (const tradition of traditions) corpusVerdicts[tradition.textId] = tradition.verdict;
+  for (const tradition of publicTraditions) corpusVerdicts[tradition.textId] = tradition.verdict;
   await rememberQueryJudgments({
     query: memoryKey,
-    verdict: traditions.some((t) => t.verdict === 'addressed') ? 'addressed' : traditions[0]?.verdict ?? 'unknown',
+    verdict: publicTraditions.some((t) => t.verdict === 'addressed') ? 'addressed' : publicTraditions[0]?.verdict ?? 'unknown',
     corpusVerdicts,
     source,
-    passages: traditions.flatMap((t) =>
+    passages: publicTraditions.flatMap((t) =>
       t.evidence.map((e) => ({
         passageKey: e.passageKey,
         textId: e.textId,
@@ -725,7 +778,7 @@ export async function weighInput(input: {
     input: statement,
     inputKind: kind,
     overall,
-    traditions,
+    traditions: publicTraditions,
     source,
     tookMs: Date.now() - startedAt,
     scoring,

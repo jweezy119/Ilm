@@ -77,6 +77,7 @@ export interface OpsSavantToday {
   findingsCount: number;
   costUsd: number;
   latencyMsSum: number;
+  prefixCacheWarning?: boolean;
 }
 
 export interface OpsSavant {
@@ -123,6 +124,9 @@ export interface OpsLaya {
   errors: number;
   cacheHits: number;
   latencyMsSum: number;
+  latencyP50Ms?: number;
+  latencyP95Ms?: number;
+  latencySamples?: number;
   daily: {
     day: string;
     calls: number;
@@ -198,6 +202,57 @@ export interface OpsEfficiency {
   memoryLimitMb: number | null;
 }
 
+export interface OpsJudgeRoutingFeature {
+  feature: string;
+  calls: number;
+  jev: number;
+  laya: number;
+  derived: number;
+  busy: number;
+  budget: number;
+  provider_error: number;
+  questions: number;
+  latencyMsSum: number;
+  escalations: number;
+  escalationsLowConfidence: number;
+  escalationsHighRigor: number;
+  questionsEscalated: number;
+  questionsSaved: number;
+  candidateCount: number | null;
+  questionCount: number | null;
+  prunedQuestions: number | null;
+}
+
+export interface OpsJudgeRouting {
+  generatedAt: string;
+  totals: {
+    calls: number;
+    jev: number;
+    laya: number;
+    derived: number;
+    busy: number;
+    budget: number;
+    provider_error: number;
+    questions: number;
+    latencyMsSum: number;
+    escalations: number;
+    escalationsLowConfidence: number;
+    escalationsHighRigor: number;
+    questionsEscalated: number;
+    questionsSaved: number;
+    escalationRate: number;
+  };
+  byFeature: OpsJudgeRoutingFeature[];
+  escalations: {
+    total: number;
+    lowConfidence: number;
+    highRigor: number;
+    questionsEscalated: number;
+    questionsSaved: number;
+  };
+  recent: Array<{ feature: string; source: string; questions: number; latencyMs: number }>;
+}
+
 export interface OpsSnapshot {
   generatedAt: string;
   day: string;
@@ -212,6 +267,8 @@ export interface OpsSnapshot {
   usageByFeature: OpsUsageByFeature[];
   efficiency: OpsEfficiency | null;
   laya: OpsLaya | null;
+  judgeRouting: OpsJudgeRouting | null;
+  judgeTelemetry: Array<{ id: string; label: string; telemetry?: unknown }> | null;
   layaError: string | null;
   events: OpsEvent[];
   budget: {
@@ -402,4 +459,58 @@ export function textTotals(texts: unknown, traditionsCount?: number | null): Ops
     bookCount,
     themeCount,
   };
+}
+
+const OPS_ALLOWED_FIELDS = [
+  'generatedAt',
+  'day',
+  'process',
+  'metrics',
+  'metricsError',
+  'jev',
+  'jevError',
+  'savant',
+  'savantError',
+  'costByFeature',
+  'usageByFeature',
+  'efficiency',
+  'laya',
+  'judgeRouting',
+  'judgeTelemetry',
+  'layaError',
+  'events',
+  'budget',
+  'budgetError',
+  'ledger',
+  'quotas',
+  'licenses',
+  'system',
+  'systemError',
+] as const;
+
+const OPS_PII_KEY = /^(api[_-]?key|token|secret|password|authorization|query|^q$|prompt|email|ip(?:v4|6)?|userId|user_id|passageText|claimText|text)$/i;
+
+/** Redact PII-shaped keys before an operational payload reaches the browser. */
+export function stripPiiDeep(value: unknown, depth = 0): unknown {
+  if (value == null || depth > 12) return value;
+  if (Array.isArray(value)) return value.map((item) => stripPiiDeep(item, depth + 1));
+  if (typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = OPS_PII_KEY.test(key) ? '[redacted]' : stripPiiDeep(entry, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * The only top-level fields the /ops browser is allowed to see. Unknown keys
+ * are dropped, then any PII-shaped key is redacted. judgeRouting and
+ * judgeTelemetry are deliberately included; their contents are counts/timings.
+ */
+export function allowOpsFields(payload: Record<string, unknown>): Record<string, unknown> {
+  const allowed: Record<string, unknown> = {};
+  for (const key of OPS_ALLOWED_FIELDS) {
+    if (key in payload) allowed[key] = payload[key];
+  }
+  return stripPiiDeep(allowed) as Record<string, unknown>;
 }

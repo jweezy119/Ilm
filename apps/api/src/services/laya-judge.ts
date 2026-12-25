@@ -20,7 +20,14 @@
 
 import { createHash } from 'node:crypto';
 import os from 'node:os';
-import type { EntryType, JevAnswer, JevJudge, JevQuestion, JevVerdict } from './typesafe-client';
+import type {
+  EntryType,
+  JevAnswer,
+  JevJudge,
+  JevQuestion,
+  JevVerdict,
+  JudgeAskOptions,
+} from './typesafe-client';
 import type { ScoreSource } from '@ilm/shared';
 import { LruCache } from '../lib/corpus-cache';
 import { recordLayaCall } from './laya-metrics';
@@ -441,7 +448,11 @@ export class LayaJudge implements JevJudge {
     return Date.now() < this.circuitOpenUntil;
   }
 
-  async ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict> {
+  async ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
     if (!this.available) throw new Error(`LayaJudge unavailable: ${this.reason}`);
     if (questions.length === 0) return { answers: {}, source: this.id };
 
@@ -466,11 +477,14 @@ export class LayaJudge implements JevJudge {
     }
 
     // Large batches need a longer per-request budget: a 20-question weigh is a
-    // single CPU batch on the 2 vCPU sidecar, not 20 independent calls.
+    // single CPU batch on the 2 vCPU sidecar, not 20 independent calls. An
+    // explicit interactive fallback budget wins because Jev-first must not
+    // wait for the large-batch budget after a Jev failure.
     const requestTimeoutMs =
-      questions.length > this.largeBatchQuestionThreshold
+      options?.fallbackTimeoutMs ??
+      (questions.length > this.largeBatchQuestionThreshold
         ? this.largeBatchTimeoutMs
-        : this.timeoutMs;
+        : this.timeoutMs);
 
     this.inFlight += 1;
     try {

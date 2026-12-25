@@ -19,7 +19,7 @@ export type JevFeature =
   | 'intent'
   | 'other';
 
-export type JevOutcome = 'success' | 'derived_fallback' | 'budget' | 'busy' | 'provider_error';
+export type JevOutcome = 'success' | 'laya' | 'derived_fallback' | 'budget' | 'busy' | 'provider_error';
 
 export type UsageSurface =
   | 'reading'

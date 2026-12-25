@@ -20,6 +20,7 @@ import { judgeLatency, recordJudgeLatency } from './judge-latency';
 import { LocalNeuralJudge } from './local-judge';
 import { LayaJudge, isUncertainAnswer, layaHealth } from './laya-judge';
 import { getLayaMetrics, setLayaEnabled } from './laya-metrics';
+import { recordJudgeEscalation } from './judge-routing';
 
 export type { ChoiceCriteria, EntryType, Questions, ScoreCriteria };
 export { judgeBudget, judgeLatency, layaHealth };
@@ -60,13 +61,92 @@ export type JevQuestion =
   | { kind: 'choice'; id: string; instructions: EntryType; criteria: ChoiceCriteria }
   | { kind: 'noul'; id: string; instructions: EntryType; criteria?: { true?: EntryType; false?: EntryType } };
 
+/**
+ * Keep every corpus gate and at most `maxPerText` stance questions per text,
+ * capped at `maxTotal` questions. Jev-first uses this when it falls back to
+ * Laya so an interactive 20-question weigh never becomes a 20-question Laya
+ * batch; Laya-first already prunes in `weigh`.
+ */
+export const LAYA_FALLBACK_MAX_QUESTIONS = 8;
+export const LAYA_FALLBACK_MAX_PER_TEXT = 2;
+
+export function pruneLayaQuestions(
+  questions: JevQuestion[],
+  maxTotal = LAYA_FALLBACK_MAX_QUESTIONS,
+  maxPerText = LAYA_FALLBACK_MAX_PER_TEXT
+): { questions: JevQuestion[]; pruned: number } {
+  const gates = questions.filter((question) => question.id.startsWith('gate_'));
+  const stance = questions.filter((question) => question.id.startsWith('s_'));
+  const byText = new Map<string, JevQuestion[]>();
+  for (const question of stance) {
+    const textId = question.id.slice(2).split('_')[0] ?? '';
+    const list = byText.get(textId) ?? [];
+    list.push(question);
+    byText.set(textId, list);
+  }
+
+  const kept: JevQuestion[] = [...gates];
+  for (const list of byText.values()) kept.push(...list.slice(0, maxPerText));
+  if (kept.length > maxTotal) {
+    const stanceKept = kept.filter((question) => question.id.startsWith('s_'));
+    const excess = kept.length - maxTotal;
+    const drop = new Set(stanceKept.slice(Math.max(0, stanceKept.length - excess)).map((question) => question.id));
+    const trimmed = kept.filter((question) => !drop.has(question.id));
+    return { questions: trimmed, pruned: questions.length - trimmed.length };
+  }
+  return { questions: kept, pruned: questions.length - kept.length };
+}
+
+/** Per-request routing controls. `feature` is the /ops route label. */
+export interface JudgeAskOptions {
+  highRigor?: boolean;
+  feature?: string;
+  /**
+   * Map the deterministic local engine's `local` source to the public
+   * `derived` label. Internal scoring callers keep `local`; public routes pass
+   * this so their source vocabulary is jev | laya | derived.
+   */
+  publicSource?: boolean;
+  /**
+   * Interactive fallback budget for Laya. When set, it replaces the normal
+   * Laya timeout so a Jev-first fallback never waits for a large-batch budget
+   * on a 20-question request. The judge still gets a chance to answer; if it
+   * does not, the chain moves to derived.
+   */
+  fallbackTimeoutMs?: number;
+}
+
+export interface JudgeTelemetrySnapshot {
+  totalCalls: number;
+  jevCalls: number;
+  layaFallbacks: number;
+  escalatedCalls: number;
+  questionsEscalated: number;
+  questionsSaved: number;
+  lowConfidenceEscalated: number;
+  highRigorEscalated: number;
+  escalationRate: number;
+  jevCallsAvoided: number;
+  [key: string]: number | string | undefined;
+}
+
+export interface JudgeTelemetryEntry {
+  id: ScoreSource;
+  label: string;
+  telemetry?: unknown;
+}
+
 export interface JevJudge {
   /** Stable id, and the value reported as `source` when this engine answers. */
   readonly id: ScoreSource;
   /** Human-readable name, for /health and the settings page. */
   readonly label: string;
   /** Ask every question against the same state in a single request. */
-  ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict>;
+  ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict>;
   /** False when this engine cannot run; the chain moves to the next one. */
   readonly available: boolean;
   /** Why this engine is unavailable, for surfacing in health output. */
@@ -134,7 +214,11 @@ export class ChainedJudge implements JevJudge {
       : this.judges.map((j) => `${j.label}: ${j.reason}`).join('; ');
   }
 
-  async ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict> {
+  async ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
     const failures: string[] = [];
 
     for (const judge of this.judges) {
@@ -144,7 +228,7 @@ export class ChainedJudge implements JevJudge {
       }
 
       try {
-        const verdict = await judge.ask(state, questions);
+        const verdict = await judge.ask(state, questions, options);
         if (Object.keys(verdict.answers).length > 0) return verdict;
         failures.push(`${judge.label} returned no answers`);
       } catch (error) {
@@ -153,6 +237,20 @@ export class ChainedJudge implements JevJudge {
     }
 
     throw new Error(`Every judge failed — ${failures.join('; ')}`);
+  }
+
+  /** The engines, for telemetry and /health. */
+  get engineJudges(): readonly JevJudge[] {
+    return this.judges;
+  }
+
+  /** Per-engine counters, flattened for /ops; empty when a judge has none. */
+  get telemetry(): JudgeTelemetryEntry[] {
+    return this.judges.map((judge) => ({
+      id: judge.id,
+      label: judge.label,
+      telemetry: (judge as { telemetry?: unknown }).telemetry,
+    }));
   }
 
   async verify(): Promise<{ model: string }> {
@@ -404,16 +502,243 @@ export class HybridEscalationJudge implements JevJudge {
   }
 }
 
+/**
+ * Jev-first judge: Jev answers the full batch; Laya is a fallback, not an
+ * escalation. This is the interactive default: the reader waits on a hosted
+ * round trip (often sub-second) and only pays for Laya's $0 forward pass when
+ * Jev is unavailable, over budget, rate-limited, or errors. A Jev busy signal
+ * is an admission decision and must stay 429, so it is not swallowed here.
+ */
+export class JevFirstJudge implements JevJudge {
+  readonly id: ScoreSource = 'jev';
+  readonly label: string;
+  private stats = {
+    totalCalls: 0,
+    jevCalls: 0,
+    layaFallbacks: 0,
+    escalatedCalls: 0,
+    questionsEscalated: 0,
+    questionsSaved: 0,
+    lowConfidenceEscalated: 0,
+    highRigorEscalated: 0,
+  };
+
+  constructor(
+    private readonly primary: JevJudge,
+    private readonly fallback: JevJudge,
+    options: { fallbackTimeoutMs?: number } = {}
+  ) {
+    this.label = `${primary.label} → ${fallback.label}`;
+    const configured = Number(
+      options.fallbackTimeoutMs ?? process.env.JEV_LAYA_FALLBACK_TIMEOUT_MS ?? 5000
+    );
+    this.fallbackTimeoutMs =
+      Number.isFinite(configured) && configured > 0 ? configured : 5000;
+  }
+
+  private readonly fallbackTimeoutMs: number;
+
+  get available(): boolean {
+    return this.primary.available || this.fallback.available;
+  }
+
+  get reason(): string {
+    return `Jev first, Laya fallback (${this.primary.reason}; ${this.fallback.reason})`;
+  }
+
+  get telemetry(): JudgeTelemetrySnapshot {
+    return {
+      ...this.stats,
+      escalationRate: 0,
+      jevCallsAvoided: 0,
+    };
+  }
+
+  async ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
+    if (questions.length === 0) return { answers: {}, source: this.primary.id };
+    this.stats.totalCalls += 1;
+
+    if (!this.primary.available) {
+      this.stats.layaFallbacks += 1;
+      return this.fallbackForQuestions(state, questions, options);
+    }
+
+    try {
+      const verdict = await this.primary.ask(state, questions, options);
+      if (Object.keys(verdict.answers).length === 0) {
+        this.stats.layaFallbacks += 1;
+        return this.fallbackForQuestions(state, questions, options);
+      }
+      this.stats.jevCalls += 1;
+      return verdict;
+    } catch (error) {
+      // A saturated Jev gate is the caller's 429; do not silently spend Laya.
+      if (error instanceof JevBusyError) throw error;
+      this.stats.layaFallbacks += 1;
+      return this.fallbackForQuestions(state, questions, options);
+    }
+  }
+
+  /**
+   * The Laya fallback is interactive: prune to the gate + two stances per text
+   * and cap the batch at 8, then give the sidecar 2–5 s rather than the
+   * 30 s large-batch budget. A timeout falls through to local/derived.
+   */
+  private fallbackForQuestions(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
+    const pruned = pruneLayaQuestions(questions);
+    this.stats.questionsSaved += questions.length - pruned.questions.length;
+    return this.fallback.ask(state, pruned.questions, {
+      ...options,
+      fallbackTimeoutMs: this.fallbackTimeoutMs,
+    });
+  }
+
+  async verify(): Promise<{ model: string }> {
+    return this.primary.available ? this.primary.verify() : this.fallback.verify();
+  }
+}
+
+/**
+ * Laya-first judge that does not escalate by default. Laya is a $0 forward
+ * pass; Jev is spent only when Laya confidence is below an explicit threshold
+ * or the caller asked for high-rigor mode. The old Hybrid escalated every
+ * borderline answer, which made a 20-question Laya batch cost 19s and then a
+ * second Jev call — the worst of both.
+ */
+export class LayaFirstNoEscalateJudge implements JevJudge {
+  readonly id: ScoreSource = 'laya';
+  readonly label: string;
+  private readonly escalateBelowConfidence: number;
+  private readonly defaultHighRigor: boolean;
+  private stats = {
+    totalCalls: 0,
+    jevCalls: 0,
+    layaFallbacks: 0,
+    layaOnlyCalls: 0,
+    escalatedCalls: 0,
+    questionsEscalated: 0,
+    questionsSaved: 0,
+    lowConfidenceEscalated: 0,
+    highRigorEscalated: 0,
+  };
+
+  constructor(
+    private readonly primary: JevJudge,
+    private readonly escalator: JevJudge,
+    options: { escalateBelowConfidence?: number; highRigor?: boolean } = {}
+  ) {
+    const configured = Number(options.escalateBelowConfidence ?? process.env.LAYA_ESCALATE_BELOW_CONFIDENCE ?? 0.2);
+    this.escalateBelowConfidence = Number.isFinite(configured) && configured >= 0 ? configured : 0.2;
+    this.defaultHighRigor = Boolean(options.highRigor);
+    this.label = `${primary.label} → Jev (low confidence only)`;
+  }
+
+  get available(): boolean {
+    return this.primary.available || this.escalator.available;
+  }
+
+  get reason(): string {
+    return `Laya first (${this.primary.reason}); Jev only below ${this.escalateBelowConfidence} confidence or high-rigor`;
+  }
+
+  get telemetry(): JudgeTelemetrySnapshot {
+    return {
+      ...this.stats,
+      escalationRate: this.stats.totalCalls > 0 ? Number(((this.stats.escalatedCalls / this.stats.totalCalls) * 100).toFixed(2)) : 0,
+      jevCallsAvoided: this.stats.layaOnlyCalls,
+    };
+  }
+
+  async ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
+    if (questions.length === 0) return { answers: {}, source: this.primary.id };
+    this.stats.totalCalls += 1;
+
+    if (!this.primary.available) {
+      this.stats.jevCalls += 1;
+      return this.escalator.ask(state, questions, options);
+    }
+
+    let layaVerdict: JevVerdict;
+    try {
+      layaVerdict = await this.primary.ask(state, questions, options);
+    } catch {
+      // Laya is unavailable for this batch: spend Jev rather than return silence.
+      this.stats.jevCalls += 1;
+      return this.escalator.ask(state, questions, options);
+    }
+
+    const highRigor = Boolean(options?.highRigor ?? this.defaultHighRigor);
+    const targets = highRigor
+      ? questions
+      : questions.filter((question) => {
+          const answer = layaVerdict.answers[question.id];
+          return !answer || answer.confidence < this.escalateBelowConfidence;
+        });
+    const reason: 'low_confidence' | 'high_rigor' = highRigor ? 'high_rigor' : 'low_confidence';
+
+    if (targets.length === 0 || !this.escalator.available) {
+      this.stats.layaOnlyCalls += 1;
+      this.stats.layaFallbacks += 1;
+      this.stats.questionsSaved += questions.length;
+      return layaVerdict;
+    }
+
+    try {
+      const escalated = await this.escalator.ask(state, targets, options);
+      this.stats.escalatedCalls += 1;
+      this.stats.questionsEscalated += targets.length;
+      this.stats.questionsSaved += questions.length - targets.length;
+      if (reason === 'high_rigor') this.stats.highRigorEscalated += 1;
+      else this.stats.lowConfidenceEscalated += 1;
+      recordJudgeEscalation({
+        feature: options?.feature ?? 'judge',
+        reason,
+        questionsTotal: questions.length,
+        questionsEscalated: targets.length,
+        questionsSaved: questions.length - targets.length,
+      });
+      return {
+        answers: { ...layaVerdict.answers, ...escalated.answers },
+        source: Object.keys(escalated.answers).length > 0 ? escalated.source : layaVerdict.source,
+      };
+    } catch {
+      // Escalation is an enhancement: keep Laya's answers honestly labelled.
+      this.stats.layaFallbacks += 1;
+      this.stats.questionsSaved += questions.length;
+      return layaVerdict;
+    }
+  }
+
+  async verify(): Promise<{ model: string }> {
+    return this.primary.available ? this.primary.verify() : this.escalator.verify();
+  }
+}
+
 let judge: JevJudge | null = null;
 let activeLayaJudge: LayaJudge | null = null;
 
 /**
  * The engines, in the order they are tried.
  *
- * Supports `JUDGE_MODE`:
- *   - `laya-first` (default when Laya is enabled): Laya (+ confidence-gated Jev escalation) -> LocalNeuralJudge
- *   - `jev-first` (default when Laya is off): Jev -> Laya -> LocalNeuralJudge
- *   - `laya-only`: Laya -> LocalNeuralJudge
+ * Supports `JUDGE_POLICY` (and the legacy `JUDGE_MODE` alias):
+ *   - `jev-first` (default): Jev answers the batch; Laya is a fallback, not an
+ *     escalation. Jev busy stays 429; budget/provider errors fall to Laya.
+ *   - `laya-first`: Laya answers; Jev is spent only below an explicit confidence
+ *     threshold or when the caller requests high-rigor mode.
+ *   - `laya-only`: Laya -> LocalNeuralJudge (never instantiates Jev).
+ *   - `derived-only`: LocalNeuralJudge only (no hosted/Laya inference).
  */
 function buildChain(): JevJudge[] {
   const chain: JevJudge[] = [];
@@ -429,23 +754,31 @@ function buildChain(): JevJudge[] {
   const layaJudgeAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_LAYA === '1';
 
   const useLaya = layaJudgeAllowed && layaJudge.available;
-  const rawMode = (process.env.JUDGE_MODE ?? '').trim().toLowerCase();
+  const rawPolicy = (process.env.JUDGE_POLICY ?? process.env.JUDGE_MODE ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, '_');
   const mode =
-    rawMode === 'laya-first' || rawMode === 'jev-first' || rawMode === 'laya-only'
-      ? rawMode
-      : useLaya
-        ? 'laya-first'
-        : 'jev-first';
+    rawPolicy === 'jev_first' || rawPolicy === 'laya_first' || rawPolicy === 'laya_only' || rawPolicy === 'derived_only'
+      ? rawPolicy
+      : 'jev_first';
 
   // In `laya-only` mode, never instantiate SdkJudge even if TYPESAFE_API_KEY
   // happens to be set in the environment — guarantees $0.00 hosted spend.
-  if (mode === 'laya-only') {
+  if (mode === 'laya_only') {
     if (useLaya) {
       chain.push(layaJudge);
       activeLayaJudge = layaJudge;
     } else {
       activeLayaJudge = null;
     }
+    if (localJudgeAllowed && localJudge.available) chain.push(localJudge);
+    return chain;
+  }
+
+  // `derived_only` is a hard zero-inference mode: no Laya, no hosted judge.
+  if (mode === 'derived_only') {
+    activeLayaJudge = null;
     if (localJudgeAllowed && localJudge.available) chain.push(localJudge);
     return chain;
   }
@@ -462,21 +795,22 @@ function buildChain(): JevJudge[] {
         )
       : new UnavailableJudge(apiKey ? 'TYPESAFE_API_KEY is a placeholder' : 'TYPESAFE_API_KEY is not set');
 
-  if (mode === 'laya-first' && useLaya) {
+  if (mode === 'laya_first' && useLaya) {
     if (jevJudge.available) {
-      chain.push(new HybridEscalationJudge(layaJudge, jevJudge));
+      chain.push(
+        new LayaFirstNoEscalateJudge(layaJudge, jevJudge, {
+          escalateBelowConfidence: Number(process.env.LAYA_ESCALATE_BELOW_CONFIDENCE ?? 0.2),
+        })
+      );
     } else {
       chain.push(layaJudge);
     }
     activeLayaJudge = layaJudge;
+  } else if (useLaya) {
+    chain.push(new JevFirstJudge(jevJudge, layaJudge));
+    activeLayaJudge = layaJudge;
   } else {
     chain.push(jevJudge);
-    if (useLaya) {
-      chain.push(layaJudge);
-      activeLayaJudge = layaJudge;
-    } else {
-      activeLayaJudge = null;
-    }
   }
 
   if (localJudgeAllowed && localJudge.available) {
@@ -495,6 +829,17 @@ export function getJevJudge(): JevJudge {
 export function describeJudgeChain(): Array<{ id: ScoreSource; label: string; available: boolean; reason: string }> {
   const current = getJevJudge();
   return current instanceof ChainedJudge ? current.describe() : [{ id: current.id, label: current.label, available: current.available, reason: current.reason }];
+}
+
+/** Per-engine counters, flattened for /ops (per-process; resets with the API). */
+export function getJudgeTelemetry(): JudgeTelemetryEntry[] {
+  const current = getJevJudge();
+  const judges = current instanceof ChainedJudge ? current.engineJudges : [current];
+  return judges.map((judge) => ({
+    id: judge.id,
+    label: judge.label,
+    telemetry: (judge as { telemetry?: unknown }).telemetry,
+  }));
 }
 
 export interface LayaStatus {
@@ -516,10 +861,16 @@ export interface LayaStatus {
   errors: number;
   cacheHits: number;
   latencyMsSum: number;
+  latencyP50Ms?: number;
+  latencyP95Ms?: number;
+  latencySamples?: number;
   costUsd: number;
 }
 
-function layaMetricsFields(): Pick<LayaStatus, 'calls' | 'success' | 'errors' | 'cacheHits' | 'latencyMsSum' | 'costUsd'> {
+function layaMetricsFields(): Pick<
+  LayaStatus,
+  'calls' | 'success' | 'errors' | 'cacheHits' | 'latencyMsSum' | 'latencyP50Ms' | 'latencyP95Ms' | 'latencySamples' | 'costUsd'
+> {
   const metrics = getLayaMetrics();
   const calls =
     metrics.callsByOutcome.success +
@@ -531,6 +882,9 @@ function layaMetricsFields(): Pick<LayaStatus, 'calls' | 'success' | 'errors' | 
     errors: metrics.callsByOutcome.error,
     cacheHits: metrics.callsByOutcome.cache_hit,
     latencyMsSum: metrics.latencyMsSum,
+    latencyP50Ms: metrics.latencyP50Ms,
+    latencyP95Ms: metrics.latencyP95Ms,
+    latencySamples: metrics.latencySamples,
     costUsd: metrics.costUsd,
   };
 }

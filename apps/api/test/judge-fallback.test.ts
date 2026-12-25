@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { EntryType, JevAnswer, JevQuestion, JevVerdict, JevJudge } from '../src/services/typesafe-client';
+import {
+  JevFirstJudge,
+  JevProviderError,
+  JevBudgetExhaustedError,
+  ChainedJudge,
+  setJevJudge,
+} from '../src/services/typesafe-client';
+import { JevBusyError } from '../src/services/jev-gate';
+import { askJev } from '../src/services/typesafe';
+import { highRigorRequested } from '../src/services/weigh';
+
+const state = { input: 'mercy', passages: [] } as unknown as EntryType;
+
+function makeQuestions(count = 21): JevQuestion[] {
+  const questions: JevQuestion[] = [];
+  for (const text of ['a', 'b', 'c']) {
+    questions.push({ kind: 'noul', id: `gate_${text}`, instructions: { question: `gate ${text}`, input: 'mercy', passages: [] } as never });
+    for (let i = 0; i < 6; i += 1) {
+      questions.push({ kind: 'score', id: `s_${text}_${i}`, instructions: { question: `stance ${i}`, input: 'mercy', passages: [] } as never, criteria: ['supports', 'contradicts'] });
+    }
+  }
+  return questions.slice(0, count);
+}
+
+function answers(questions: JevQuestion[]): Record<string, JevVerdict['answers'][string]> {
+  return Object.fromEntries(questions.map((question) => [question.id, { value: 0.5, probabilities: {}, confidence: 0.9 }]));
+}
+
+function fakeJudge(
+  id: JevJudge['id'],
+  behavior: (questions: JevQuestion[], options?: { fallbackTimeoutMs?: number }) => Promise<JevVerdict | Record<string, JevAnswer>> | JevVerdict | Record<string, JevAnswer>,
+  label = id
+): JevJudge & { calls: Array<{ questions: JevQuestion[]; options?: { fallbackTimeoutMs?: number } }> } {
+  const calls: Array<{ questions: JevQuestion[]; options?: { fallbackTimeoutMs?: number } }> = [];
+  return {
+    id,
+    label,
+    available: true,
+    reason: 'fake',
+    async ask(_state, questions, options) {
+      calls.push({ questions, options });
+      const result = await behavior(questions, options);
+      return ('answers' in result ? result : { answers: result, source: id }) as JevVerdict;
+    },
+    async verify() {
+      return { model: 'fake' };
+    },
+    calls,
+  };
+}
+
+afterEach(() => {
+  setJevJudge(null);
+});
+
+describe('Jev-first interactive fallback', () => {
+  it('returns 429-shaped busy without spending Laya', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevBusyError();
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    await expect(askJev(state, makeQuestions(), 'weigh', { publicSource: true })).rejects.toMatchObject({
+      statusCode: 429,
+      code: 'JEV_BUSY',
+      retryAfterSeconds: 1,
+    });
+    expect(laya.calls).toHaveLength(0);
+  });
+
+  it('falls back to Laya on a provider error with a pruned 8-question batch and short budget', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevProviderError('Jev provider request failed', new Error('500'));
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('laya');
+    expect(laya.calls).toHaveLength(1);
+    expect(laya.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+    expect(laya.calls[0]!.questions.some((question) => question.id.startsWith('gate_'))).toBe(true);
+    expect(laya.calls[0]!.options?.fallbackTimeoutMs).toBe(5000);
+  });
+
+  it('returns derived when the pruned Laya fallback times out', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevProviderError('Jev provider request failed', new Error('500'));
+    });
+    const laya = fakeJudge('laya', async (questions, options) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      if ((options?.fallbackTimeoutMs ?? 5000) <= 10) throw new Error('Laya timeout');
+      return answers(questions);
+    });
+    const local = fakeJudge('local', (questions) => answers(questions), 'local');
+    setJevJudge(
+      new ChainedJudge([new JevFirstJudge(jev, laya, { fallbackTimeoutMs: 10 }), local])
+    );
+
+    const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('derived');
+    expect(laya.calls).toHaveLength(1);
+    expect(laya.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+  });
+
+  it('labels Jev success as jev and does not call Laya', async () => {
+    const jev = fakeJudge('jev', (questions) => answers(questions));
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('jev');
+    expect(jev.calls[0]!.questions.length).toBe(21);
+    expect(laya.calls).toHaveLength(0);
+  });
+
+  it("falls back to Laya when Jev's daily budget is exhausted", async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevBudgetExhaustedError('Jev budget reached');
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+
+    expect(result?.source).toBe('laya');
+    expect(laya.calls).toHaveLength(1);
+    expect(laya.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+  });
+
+  it('labels a local-only public chain as derived, while internal callers keep local', async () => {
+    const local = fakeJudge('local', (questions) => answers(questions), 'local');
+    setJevJudge(new ChainedJudge([local]));
+
+    const publicResult = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
+    const internalResult = await askJev(state, makeQuestions(), 'weigh');
+
+    expect(publicResult?.source).toBe('derived');
+    expect(internalResult?.source).toBe('local');
+  });
+
+  it('gates highRigor to keyed callers while preserving quotas for both', () => {
+    expect(highRigorRequested(true, { kind: 'anon' })).toBe(false);
+    expect(highRigorRequested(true, { kind: 'key' })).toBe(true);
+    expect(highRigorRequested(false, { kind: 'key' })).toBe(false);
+  });
+});

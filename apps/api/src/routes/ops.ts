@@ -15,8 +15,9 @@ import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getJevEvents, getJevMetrics } from '../services/jev-metrics';
 import { getSavantClient } from '../services/savant';
 import { getSavantDailyUsage, getSavantDailyByScope, getSavantRecentEvents } from '../services/savant-ledger';
-import { getLayaStatus, type LayaStatus } from '../services/typesafe-client';
+import { getLayaStatus, getJudgeTelemetry, type LayaStatus } from '../services/typesafe-client';
 import { getLayaMetrics } from '../services/laya-metrics';
+import { getJudgeRoutingMetrics, type JudgeRoutingMetrics } from '../services/judge-routing';
 import { getJevFeatureUsage, getProductUsage, getLayaDailyUsage } from '../services/usage-ledger';
 
 type SavantDailyUsage = Awaited<ReturnType<typeof getSavantDailyUsage>>;
@@ -54,8 +55,11 @@ function percent(spentCents: number, limitCents: number): number {
  * no specific reason, so /ops never shows a stale "disabled" banner.
  */
 export function layaDisabledReason(status: LayaStatus): string | null {
+  // A stale disabledReason must never suppress an enabled Laya card; /ops shows
+  // the reason only when the judge is actually off.
+  if (status.enabled) return null;
   if (status.disabledReason) return status.disabledReason;
-  return status.enabled ? null : 'Laya is disabled in production by ALLOW_LAYA guard';
+  return 'Laya is disabled in production by ALLOW_LAYA guard';
 }
 
 type JevFeatureUsageRow = {
@@ -165,6 +169,7 @@ export function featureStats(
     stats.cost7dUsd += row.costCents / 100;
     stats.tokens += row.inputTokens + row.outputTokens;
     if (row.outcome === 'derived_fallback') stats.jevVsDerived.derived += row.day === todayStart ? row.calls : 0;
+    else if (row.outcome === 'laya') stats.layaCalls += row.day === todayStart ? row.calls : 0;
     else stats.jevVsDerived.jev += row.day === todayStart ? row.calls : 0;
   }
   for (const feature of PRODUCT_SURFACES) ensure(feature);
@@ -267,6 +272,7 @@ export function buildCostRows(
     stats.cost7dUsd += row.costCents / 100;
     stats.tokens += row.inputTokens + row.outputTokens;
     if (row.outcome === 'derived_fallback') stats.derivedShare += row.calls;
+    else if (row.outcome === 'laya') stats.layaCalls += row.calls;
   }
   for (const feature of PRODUCT_SURFACES) ensure(feature);
   if (savantToday) {
@@ -343,6 +349,8 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
     const savantEvents = await safe('savant-events', () => getSavantRecentEvents(20));
     const layaStatus = await safe('laya-status', () => getLayaStatus());
     const layaMetrics = await safe('laya-metrics', () => getLayaMetrics());
+    const judgeRouting: Safe<JudgeRoutingMetrics> = await safe('judge-routing', () => getJudgeRoutingMetrics());
+    const judgeTelemetry = getJudgeTelemetry();
 
     const ledgerRow = ledger.ok ? ledger.value : null;
     const budgetValue = budget.ok ? budget.value : null;
@@ -394,6 +402,11 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             latencyMsSum: savantToday.latencyMsSum,
             prefixCacheHits: savantToday.prefixCacheHits ?? savantToday.cachedCalls,
             prefixCacheReads: savantToday.prefixCacheReads ?? savantToday.calls,
+            prefixCacheWarning: Boolean(
+              savantToday.calls > 0 &&
+                (savantToday.inputTokens ?? 0) > 0 &&
+                (savantToday.cachedInputTokens ?? 0) === 0
+            ),
           }
         : null,
       outcomes: savantOutcomesValue?.outcomes ?? {
@@ -418,6 +431,9 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       callsByOutcome: { success: 0, error: 0, cache_hit: 0 },
       costUsd: 0,
       latencyMsSum: 0,
+      latencyP50Ms: 0,
+      latencyP95Ms: 0,
+      latencySamples: 0,
     };
     const featureRows = featureStats(
       jevFeatureRows.ok ? jevFeatureRows.value : [],
@@ -515,6 +531,9 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           errors: layaStatus.value.errors,
           cacheHits: layaStatus.value.cacheHits,
           latencyMsSum: layaStatus.value.latencyMsSum,
+          latencyP50Ms: layaMetricsValue?.latencyP50Ms,
+          latencyP95Ms: layaMetricsValue?.latencyP95Ms,
+          latencySamples: layaMetricsValue?.latencySamples,
           daily: layaToday
             ? {
                 day: layaToday.day,
@@ -620,6 +639,8 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       usageByFeature,
       efficiency,
       laya: layaPayload,
+      judgeRouting: judgeRouting.ok ? judgeRouting.value : null,
+      judgeTelemetry,
       layaError: layaStatus.ok ? null : layaStatus.error,
       events,
       quotas: quotas.ok

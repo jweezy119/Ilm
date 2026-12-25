@@ -32,6 +32,14 @@ describe('Laya /ops disabled reason', () => {
     expect(layaDisabledReason(status({ enabled: true, disabledReason: null }))).toBeNull();
   });
 
+  it('returns null when Laya is enabled even if a stale disabledReason is attached', () => {
+    expect(
+      layaDisabledReason(
+        status({ enabled: true, disabledReason: 'Laya is disabled in production by ALLOW_LAYA guard' }),
+      ),
+    ).toBeNull();
+  });
+
   it('preserves a specific disabled reason', () => {
     expect(
       layaDisabledReason(
