@@ -67,6 +67,10 @@ export interface LayaJudgeOptions {
   cacheEnabled?: boolean;
   /** Model sent to an HTTP sidecar. Defaults to LAYA_SIDECAR_MODEL or multilingual. */
   sidecarModel?: string;
+  /** Questions above this size use the larger large-batch timeout (default 8). */
+  largeBatchQuestionThreshold?: number;
+  /** Timeout for large batches (default 30s). */
+  largeBatchTimeoutMs?: number;
   runner?: LayaRunner;
 }
 
@@ -319,6 +323,23 @@ function hashPayload(state: unknown, questions: Record<string, LayaQuestionPaylo
   return createHash('sha256').update(JSON.stringify({ state, questions })).digest('hex');
 }
 
+/** Race a promise against a timeout and clear the timer when it settles. */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 export class LayaJudge implements JevJudge {
   readonly id: ScoreSource = 'laya';
   readonly label: string;
@@ -335,6 +356,8 @@ export class LayaJudge implements JevJudge {
   private readonly cacheEnabled: boolean;
   private readonly costPerCall: number;
   private readonly sidecarModel: string;
+  private readonly largeBatchQuestionThreshold: number;
+  private readonly largeBatchTimeoutMs: number;
   private readonly runner?: LayaRunner;
 
   private consecutiveFailures = 0;
@@ -355,6 +378,19 @@ export class LayaJudge implements JevJudge {
     this.sidecarModel =
       options.sidecarModel ?? process.env.LAYA_SIDECAR_MODEL?.trim() ?? 'multilingual';
     this.runner = options.runner;
+
+    const threshold =
+      options.largeBatchQuestionThreshold ??
+      Number(process.env.LAYA_LARGE_BATCH_QUESTION_THRESHOLD ?? 8);
+    this.largeBatchQuestionThreshold =
+      Number.isFinite(threshold) && threshold > 0 ? Math.floor(threshold) : 8;
+    const largeTimeout =
+      options.largeBatchTimeoutMs ??
+      Number(process.env.LAYA_LARGE_BATCH_TIMEOUT_MS ?? 30_000);
+    this.largeBatchTimeoutMs = Math.max(
+      this.timeoutMs,
+      Number.isFinite(largeTimeout) && largeTimeout > 0 ? largeTimeout : 30_000
+    );
 
     const envEnabled =
       process.env.LAYA_ENABLED === '1' ||
@@ -429,28 +465,34 @@ export class LayaJudge implements JevJudge {
       throw new Error(`Laya concurrency limit reached (${this.maxConcurrent})`);
     }
 
+    // Large batches need a longer per-request budget: a 20-question weigh is a
+    // single CPU batch on the 2 vCPU sidecar, not 20 independent calls.
+    const requestTimeoutMs =
+      questions.length > this.largeBatchQuestionThreshold
+        ? this.largeBatchTimeoutMs
+        : this.timeoutMs;
+
     this.inFlight += 1;
     try {
       let rawResult: LayaRunnerResult;
       if (this.runner) {
-        rawResult = await this.runner(state, layaQuestions);
+        rawResult = await withTimeout(this.runner(state, layaQuestions), requestTimeoutMs, 'Laya runner');
       } else if (this.url) {
         rawResult = await runLayaHttp(
           this.url,
           state,
           layaQuestions,
-          this.timeoutMs,
+          requestTimeoutMs,
           this.token,
           this.sidecarModel,
         );
       } else {
         const instance = await loadInProcessLaya({ modelDir: this.modelDir, repo: this.repo });
-        rawResult = await Promise.race([
+        rawResult = await withTimeout(
           instance.systemOne(state, layaQuestions),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error(`Laya ONNX timed out after ${this.timeoutMs}ms`)), this.timeoutMs)
-          ),
-        ]);
+          requestTimeoutMs,
+          'Laya ONNX',
+        );
       }
 
       // Healthy call resets the breaker.

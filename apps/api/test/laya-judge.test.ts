@@ -70,6 +70,90 @@ describe('LayaJudge', () => {
     }
   });
 
+  it('uses the large-batch timeout for batches above the threshold', async () => {
+    const runner = vi.fn(async (_state, questions: Record<string, unknown>) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return Object.fromEntries(Object.keys(questions).map((id) => [id, { noul: 0.5 }]));
+    });
+    const judge = new LayaJudge({
+      enabled: true,
+      runner,
+      timeoutMs: 50,
+      largeBatchQuestionThreshold: 4,
+      largeBatchTimeoutMs: 2000,
+      cacheEnabled: false,
+    });
+    const questions = Array.from({ length: 6 }, (_, i) => ({
+      kind: 'noul' as const,
+      id: `q${i}`,
+      instructions: 'x',
+    }));
+
+    const started = Date.now();
+    const verdict = await judge.ask('state', questions);
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(200);
+    expect(Object.keys(verdict.answers)).toHaveLength(6);
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(Object.keys(runner.mock.calls[0][1])).toHaveLength(6);
+  });
+
+  it('uses the normal timeout for batches at or below the threshold', async () => {
+    const runner = vi.fn(async (_state, questions: Record<string, unknown>) => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return Object.fromEntries(Object.keys(questions).map((id) => [id, { noul: 0.5 }]));
+    });
+    const judge = new LayaJudge({
+      enabled: true,
+      runner,
+      timeoutMs: 50,
+      largeBatchQuestionThreshold: 4,
+      largeBatchTimeoutMs: 2000,
+      cacheEnabled: false,
+    });
+
+    await expect(judge.ask('state', [{ kind: 'noul', id: 'q0', instructions: 'x' }])).rejects.toThrow(/timed out/);
+  });
+
+  it('uses the large-batch timeout for HTTP large batches', async () => {
+    const fetchSpy = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const body = JSON.parse(init?.body as string) as { questions: Record<string, unknown> };
+      return new Response(
+        JSON.stringify({
+          answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: 0.5 }])),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const judge = new LayaJudge({
+        enabled: true,
+        url: 'http://sidecar',
+        timeoutMs: 50,
+        largeBatchQuestionThreshold: 4,
+        largeBatchTimeoutMs: 2000,
+        cacheEnabled: false,
+      });
+      const questions = Array.from({ length: 6 }, (_, i) => ({
+        kind: 'noul' as const,
+        id: `q${i}`,
+        instructions: 'x',
+      }));
+
+      const verdict = await judge.ask('state', questions);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const init = fetchSpy.mock.calls[0][1] as RequestInit;
+      expect(Object.keys(JSON.parse(init.body as string).questions)).toHaveLength(6);
+      expect(Object.keys(verdict.answers)).toHaveLength(6);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('detects uncertain borderline answers for escalation', () => {
     const noulQ: JevQuestion = { kind: 'noul', id: 'n1', instructions: 'relevant?' };
     expect(isUncertainAnswer(noulQ, { value: 0.92, probabilities: {}, confidence: 0.84 })).toBe(false);
