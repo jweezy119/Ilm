@@ -435,11 +435,11 @@ sidecar is a separate Fly app reachable only on the private `.internal` network.
   is acceptable only because it is not publicly routable. If it is ever exposed
   publicly, set `LAYA_API_KEY` and send `Authorization: Bearer <token>` from the
   API via `LAYA_TOKEN`.
-- Machine: `performance-2x` (2 vCPU, 4096 MB). `shared-cpu-1x` caps at 2048 MiB
-  on this Fly plan and OOM-killed the old 2 GB machine; the multilingual
-  checkpoint's first run peaked near 1.9 GB RSS. `performance-2x` is the smallest
-  size that provides 4 GB. If the 4 GB box is ever stressed, scale to
-  `performance-4x` (8 GB).
+- Machine: `performance-4x` (4 vCPU, 8192 MB) for the CPU-bound 20-question
+  weigh; `shared-cpu-1x` caps at 2048 MiB and OOM-killed the old 2 GB machine;
+  the multilingual checkpoint peaked near 3 GB RSS. `performance-2x`
+  (2 vCPU, 4 GB) is the cost floor; 4 GB is the memory floor, not the speed
+  choice. The 4 vCPU/4 torch threads halve the large batch (19.2s vs ~29s).
 - Volume `laya_hf_cache` (5 GB) mounted at `/root/.cache/huggingface` (`HF_HOME`),
   so weights survive machine replacement. The first boot downloads; later boots
   reuse the volume.
@@ -540,18 +540,20 @@ recorded in the verification record as historical):
   `success: 4`, `errors: 0`, `costUsd: 0`, `disabledReason: null`,
   `guardFlags` as above, `sidecarConfigured: true`, and
   `callsByOutcome: {success: 4, error: 0, cache_hit: 0}`. API RSS is 491 MB
-  (heap 325 MB, limit 3072 MB); Jev is 0.02/2 USD (1%) and Savant 0/1 USD,
+  (heap 325 MB, limit 3072 MB); Jev is 0.08/2 USD (4%) and Savant 0/1 USD,
   with the caps separate.
 - Trigger `POST /api/weigh` and `/api/recommendations`; Laya calls/success
   increment and latency is recorded. The 20-question `/api/weigh` (limit 3)
-  now returns HTTP 200 with 3 Laya calls / 3 success / 0 errors, 29.4 s
-  (28.658 s Laya latency sum), final source `jev` (the hybrid escalated
-  borderline questions to Jev after Laya answered the full batch), and the
-  circuit closed with 0 consecutive failures. `/api/recommendations` returned
-  200/derived with 0 Laya calls for that passage (no Laya question batch on
-  that path; separate from the timeout). Small direct sidecar calls are
-  ~100–151 ms. The large batch no longer times out or falls back to derived;
-  the circuit is clean at 0.
+  returns HTTP 200 with 3 Laya calls / 3 success / 0 errors, 19.2 s
+  (18.628 s Laya latency sum) on the performance-4x sidecar (commit `8d23f47`),
+  final source `jev` (the hybrid escalated borderline questions to Jev after
+  Laya answered the full batch), and the circuit closed with 0 consecutive
+  failures. The previous 29.4 s (28.658 s) was the 30 s-budget version on
+  performance-2x; the speed fix is the 4 vCPU/8 GB machine. `/api/recommendations`
+  returned 200/derived with 0 Laya calls for that passage (no Laya question
+  batch on that path; separate from the timeout). Small direct sidecar calls
+  are ~100–151 ms. The large batch no longer times out or falls back to
+  derived; the circuit is clean at 0.
 - Fail-safe: point the API at a bad `LAYA_BASE_URL` (`http://127.0.0.1:9`); the
   circuit opens, one Laya call fails in 12 ms, and `/api/weigh` still returns
   HTTP 200 with `derived` in 308 ms — no 500 or event-loop stall. Restore the
@@ -575,15 +577,19 @@ fly deploy -c apps/api/fly.toml   # or restart the API machines
 If reverting the Laya concurrency/timeout overrides used for the large batch and
 parallel fan-out, also run `fly secrets unset LAYA_MAX_CONCURRENT
 LAYA_TIMEOUT_MS LAYA_LARGE_BATCH_TIMEOUT_MS -a ilm-api` and redeploy/restart.
-To disable the large-batch budget fix itself, revert commit `86ddbfc`.
+To disable the large-batch budget fix itself, revert commit `86ddbfc`. To
+revert the sidecar speed scaling, change `laya-sidecar/fly.toml` back to
+`performance-2x`/`4gb`/`2cpus`, commit, deploy, warm the model, and restart
+the API.
 
 That returns the judge chain to Jev/derived. The sidecar can stay deployed or be
 scaled to zero.
 
 ### Verification record (2026-12-25 UTC; pre-fix 2026-12-24 numbers historical)
 
-- Sidecar machine `8d97970a217268`, version 9, image
-  `yadailm-laya:deployment-01MAN0ET8P4H9F9K03B6CEKF4N`, 1/1 health checks
+- Sidecar machine `8d97970a217268`, version 10, image
+  `yadailm-laya:deployment-01MANAAT4172XJGKTXXK094R57`, performance-4x
+  (4 vCPU/8192 MB; 4 torch threads), 1/1 health checks
   passing, no public/Flycast IP. Logs: `laya-serve` on 0.0.0.0:8000 and
   `laya-proxy` on [::]:8000 -> 127.0.0.1:8000; no OOM. From `ilm-api`,
   `http://yadailm-laya.internal:8000/health` returns 200 with
@@ -592,27 +598,35 @@ scaled to zero.
   `LAYA_PRELOAD=0`, `LAYA_DEFAULT_MODEL=multilingual`,
   `LAYA_MAX_LOADED=1`, `LAYA_MAX_CONCURRENT=4`.
 - Warm-up 18.3 s from the volume, second call 151 ms, `multilingual` loaded,
-  laya-serve RSS 2.10 GB / HWM 3.03 GB on the 4 GB machine.
+  laya-serve RSS 2.10 GB / HWM 3.03 GB on the 8 GB machine.
 - API `/health` and `/api/admin/ops` Laya card: enabled true, allowed true,
   configured true, mode `sidecar`, circuit closed, consecutiveFailures 0,
   calls 4, success 4, errors 0, costUsd 0, disabledReason null,
   guardFlags `{ALLOW_LAYA:"1", LOCAL_JUDGE_ENABLED:"0"}`,
-  sidecarConfigured true, callsByOutcome `{success:4, error:0, cache_hit:0}`;
-  API RSS 491 MB / heap 325 MB; Jev 0.02/2 USD (1%), Savant 0/1 USD.
-- Large-batch fix (commit `86ddbfc`, CI run `51693729875` success): `/api/weigh`
-  (limit 3) HTTP 200, 3 Laya calls / 3 success / 0 errors, 29.4 s (28.658 s
-  Laya latency sum), final source `jev` (hybrid Jev escalation; Laya answered
-  the full 20-question batch), circuit closed 0, consecutiveFailures 0.
-  `/api/recommendations`: HTTP 200/derived, 0 Laya calls for that passage
-  (no Laya batch on that path; separate from the timeout). The earlier
-  3/2/1/12.9 s/derived residual is superseded.
+  sidecarConfigured true, callsByOutcome `{success:4, error:0, cache_hit:0}`,
+  latencyMsSum 18933; API RSS 491 MB / heap 325 MB; Jev 0.08/2 USD (4%),
+  Savant 0/1 USD.
+- Large-batch timeout fix (commit `86ddbfc`, CI run `51693729875` success):
+  `/api/weigh` (limit 3) HTTP 200, 3 Laya calls / 3 success / 0 errors, 29.4 s
+  (28.658 s Laya latency sum), final source `jev` (hybrid Jev escalation;
+  Laya answered the full 20-question batch), circuit closed 0,
+  consecutiveFailures 0, on performance-2x. This is historical.
+- Speed fix (commit `8d23f47`, CI run `51695814135` success): scaled the
+  sidecar to performance-4x (4 vCPU/8192 MB), which lets torch use 4
+  intra-op threads and roughly halves the large batch. `/api/weigh` (limit 3)
+  now HTTP 200, 3 Laya calls / 3 success / 0 errors, 19.193 s (18.628 s Laya
+  latency sum), final source `jev`, circuit closed 0, consecutiveFailures 0.
+  The 29.4/28.658 s result is superseded. `/api/recommendations`: HTTP
+  200/derived, 0 Laya calls for that passage (no Laya batch on that path;
+  separate from the timeout). The earlier 3/2/1/12.9 s/derived residual is
+  superseded.
 - Fail-safe: bad `LAYA_BASE_URL` -> circuit open, 1 call / 0 success / 1 error
   / 12 ms, endpoint HTTP 200 / fallback derived / 308 ms, no 500/stall.
   Restore + restart + 60 s cooldown -> circuit closed, 3 calls / 3 success /
   0 errors (cumulative 5 / 4 / 0), endpoint 200.
 - Tests: API 735 passed / 8 skipped, web 448 passed, ops-alerts 16 passed;
-  typecheck, lint, build, and budget green. CI for `86ddbfc` (`51693729875`)
-  is green; the docs commit adds a run.
+  typecheck, lint, build, and budget green. CI for `8d23f47` (`51695814135`)
+  and `86ddbfc` (`51693729875`) is green; the docs commit adds a run.
 
 ## 7. Validation
 
