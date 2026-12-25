@@ -119,6 +119,21 @@ describe('stubbed Jev provider / admission harness', () => {
     expect(fake.stats().active).toBe(0);
   });
 
+  it('reports provider latency as a duration, not epoch milliseconds', async () => {
+    const stack = await loadStack({});
+    const fake = fakeProvider(async () => ({
+      answers: { r0: { noul: 0.8 } },
+      usage: { input_tokens: 500 },
+    }));
+    const judge = new stack.client.SdkJudge(fake.client);
+
+    const verdict = await judge.ask({ query: 'mercy' }, [noulQuestion()]);
+
+    expect(verdict).not.toBeNull();
+    expect(verdict?.usage?.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(verdict?.usage?.latencyMs).toBeLessThan(60_000);
+  });
+
   it('scores a recommendation fan-out in three chunk calls without deadlock', async () => {
     const stack = await loadStack({ RECOMMEND_JEV_CHUNK: '4' });
     const fake = fakeProvider(async (request) => ({

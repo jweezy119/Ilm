@@ -342,7 +342,7 @@ export class SdkJudge implements JevJudge {
     let answers: Record<string, unknown> | undefined;
     let usage: { input_tokens?: number; output_tokens?: number } | undefined;
     let providerStarted = false;
-    let startedAt = 0;
+    const startedAt = Date.now();
     try {
       reservation = await reserveJevCall(estimatedInputTokens);
       if (!reservation) {
@@ -352,7 +352,6 @@ export class SdkJudge implements JevJudge {
         );
       }
 
-      const startedAt = Date.now();
       let response;
       try {
         providerStarted = true;
