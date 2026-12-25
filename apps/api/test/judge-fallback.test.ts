@@ -6,6 +6,7 @@ import {
   JevBudgetExhaustedError,
   ChainedJudge,
   setJevJudge,
+  pruneLayaQuestions,
 } from '../src/services/typesafe-client';
 import { JevBusyError } from '../src/services/jev-gate';
 import { askJev } from '../src/services/typesafe';
@@ -143,6 +144,30 @@ describe('Jev-first interactive fallback', () => {
 
     expect(publicResult?.source).toBe('derived');
     expect(internalResult?.source).toBe('local');
+  });
+
+  it('caps a fallback at 8 when gates alone exceed the cap', () => {
+    const questions: JevQuestion[] = [];
+    for (let text = 0; text < 11; text += 1) {
+      questions.push({ kind: 'noul', id: `gate_t${text}`, instructions: {} as never });
+      for (let i = 0; i < 6; i += 1) {
+        questions.push({
+          kind: 'choice',
+          id: `s_t${text}_${i}`,
+          instructions: {} as never,
+          criteria: ['supports', 'contradicts'] as never,
+        });
+      }
+    }
+
+    const pruned = pruneLayaQuestions(questions);
+
+    expect(pruned.questions).toHaveLength(8);
+    expect(pruned.questions.every((question) => question.id.startsWith('gate_'))).toBe(true);
+    expect(pruned.questions.map((question) => question.id)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `gate_t${i}`)
+    );
+    expect(pruned.pruned).toBe(questions.length - 8);
   });
 
   it('gates highRigor to keyed callers while preserving quotas for both', () => {

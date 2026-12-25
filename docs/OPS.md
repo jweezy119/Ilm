@@ -147,8 +147,10 @@ normalized to snake_case; unknown values fall back to `jev_first`:
 | `derived_only` | Local | No hosted/Laya inference |
 
 The Jev-first interactive fallback is not the large-batch path. On a Jev budget
-or provider error it prunes the weigh questions to every `gate_*` plus at most
-two `s_*` stances per text, capped at 8 questions, and gives Laya
+or provider error it prunes the weigh questions to `gate_*` questions, at most
+two `s_*` stances per text, and an absolute 8-question cap. If the gates alone
+exceed 8, it keeps the first 8 gates and drops stances; the cap wins over
+keeping every gate. It gives Laya
 `JEV_LAYA_FALLBACK_TIMEOUT_MS` (default 5000 ms). A pruned Laya timeout falls
 through to local/derived. The 30 s large-batch budget remains for an
 intentional full Laya batch, not an interactive fallback. `/api/weigh` records

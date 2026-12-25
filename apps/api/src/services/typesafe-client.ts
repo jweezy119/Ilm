@@ -77,6 +77,15 @@ export function pruneLayaQuestions(
 ): { questions: JevQuestion[]; pruned: number } {
   const gates = questions.filter((question) => question.id.startsWith('gate_'));
   const stance = questions.filter((question) => question.id.startsWith('s_'));
+
+  // The total cap is absolute. If gates alone exceed it, keep the first
+  // maxTotal gates and no stances: trimming stances cannot make room for a
+  // ninth gate, and an interactive fallback must never send a large batch.
+  if (gates.length > maxTotal) {
+    const capped = gates.slice(0, maxTotal);
+    return { questions: capped, pruned: questions.length - capped.length };
+  }
+
   const byText = new Map<string, JevQuestion[]>();
   for (const question of stance) {
     const textId = question.id.slice(2).split('_')[0] ?? '';
