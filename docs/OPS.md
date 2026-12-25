@@ -121,8 +121,7 @@ are omitted when tokens are absent; the cards render **not connected** with a
 dashboard link. The page has a manual refresh, a 30-second auto-refresh toggle, an
 **as of** footer, and a per-process caveat when more than one machine is reported.
 
-The `/ops` page is intentionally isolated: its client bundle is about 27 KB gzipped,
-well below the 80 KB per-route and 200 KB total budgets.
+The `/ops` page is intentionally isolated: its client bundle is about 31.5 KB gzipped, well below the 80 KB per-route and 200 KB total budgets (`npm run budget` reports 162.6 KB total for this route).
 
 `manifest.version` is a per-process counter: it starts at 0, increments on
 manifest invalidation/expiry, and resets on restart. It is not a content
@@ -134,6 +133,79 @@ displays the fingerprint; use `?v=<fingerprint>` (or the fingerprint as a
 cache key) when a client needs a stable content version. If counts do not move
 but passage text changes, a full content hash would be required; the current
 manifest is count/coverage based.
+
+### Judge routing and high-rigor safety
+
+`JUDGE_POLICY` (legacy `JUDGE_MODE`) selects the default path. The value is
+normalized to snake_case; unknown values fall back to `jev_first`:
+
+| Value | Default path | Escalation/fallback |
+|---|---|---|
+| `jev_first` (default) | Jev answers the full batch | Laya only on Jev budget/provider error; Jev busy is a 429 with `Retry-After` |
+| `laya_first` | Laya answers | Jev only for confidence below `LAYA_ESCALATE_BELOW_CONFIDENCE` (default 0.2) or `highRigor` |
+| `laya_only` | Laya | Local derived; never instantiates Jev |
+| `derived_only` | Local | No hosted/Laya inference |
+
+The Jev-first interactive fallback is not the large-batch path. On a Jev budget
+or provider error it prunes the weigh questions to every `gate_*` plus at most
+two `s_*` stances per text, capped at 8 questions, and gives Laya
+`JEV_LAYA_FALLBACK_TIMEOUT_MS` (default 5000 ms). A pruned Laya timeout falls
+through to local/derived. The 30 s large-batch budget remains for an
+intentional full Laya batch, not an interactive fallback. `/api/weigh` records
+candidate/question/pruned counts on the Judge routing card; Jev-first does not
+prune the primary Jev batch.
+
+`highRigor` is keyed-only. The route verifies the caller's license and passes
+the flag to `weighInput` only for a valid active key; anonymous callers get the
+default path and the same quota/Turnstile/Jev admission limits. The flag never
+bypasses the daily quota, Turnstile, Jev semaphore, or the 8-question Laya
+fallback cap. `/api/weigh` accepts `highRigor` for compatibility, but anon
+requests cannot use it to buy escalation.
+
+The recommendation response cache is keyed by `passageKey` (falling back to
+`passageId`), normalized locale (`en-US` and `en` share the English key; default
+is `en`), normalized weights, limit, exclusions, `excludeSameBook`, and
+`minScore`. A hit returns before `generateRecommendationsUncached`, so it makes
+no Jev call and does not write the Jev spend ledger. The cache is in-process,
+60 s TTL, max 500 entries; a deploy clears it.
+
+Savant's system prompt is a scope manifest plus the verbatim canon. It contains
+no row count, timestamp, or other per-read value; the query is in the user turn.
+The header is byte-identical for the same scope/canon, which is what lets a
+provider reuse the prefix. A warm read must still be re-measured live after
+deploy because prefix-cache reuse is provider/routing dependent; `/ops` warns
+when Savant calls are >0 and token-weighted `cachedInputTokens / inputTokens`
+is 0%.
+
+Test coverage note: the recommendation cache is covered at the service level
+with an injectable compute, so a hit proves `compute` (and therefore the Jev
+call/ledger path) is not entered. A full `/api/recommendations` route + database
+E2E is a follow-up; the route resolves a passage by ID/key and then delegates
+to that service seam. High-rigor is covered by the route's keyed-only gating
+helper and the route code that runs the quota/Turnstile/Jev pre-handlers before
+the handler; a full HTTP anon-vs-keyed request is a follow-up. The Savant warm
+read uses a fake provider that reports `cachedInputTokens`; a live provider
+measurement is still required after deploy.
+
+Rollback envs: set `JUDGE_POLICY=jev_first` (or unset), clear any
+`JUDGE_MODE`, and for the Laya rollback keep `ALLOW_LAYA=0`,
+`LOCAL_JUDGE_ENABLED=0`, `LAYA_FORCE_INPROCESS=0`; do not resize VMs or change
+Fly secrets during rollback. `JUDGE_POLICY=laya_only` is an emergency $0 path,
+not a quality-equivalent fallback.
+
+Verification after a deploy/rollback:
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build && npm run budget
+curl -s https://ilm-api.fly.dev/health | jq '.judge, .laya'
+curl -s -X POST https://ilm-api.fly.dev/api/weigh \
+  -H 'content-type: application/json' \
+  -d '{"input":"Is God merciful?","texts":["quran","nt"],"limit":3}'
+curl -s https://ilm-api.fly.dev/api/ops/overview | jq '.judgeRouting, .laya, .savant.today'
+```
+
+The local `/ops` route must stay at or below 80 KB gzipped and the total web
+bundle at or below 200 KB; `npm run budget` enforces that.
 
 ## 4. Alert checker
 
