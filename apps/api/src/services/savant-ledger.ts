@@ -107,7 +107,7 @@ export async function recordSavantUsageEvent(event: SavantUsageEventInput): Prom
         passagesRead: boundedInt(event.passagesRead),
         findingsCount: boundedInt(event.findingsCount),
         costUsd: new Prisma.Decimal(cost.toFixed(8)),
-        latencyMsSum: boundedInt(event.latencyMs),
+        latencyMsSum: BigInt(boundedInt(event.latencyMs)),
       },
       update: {
         calls: { increment: 1 },
@@ -120,7 +120,7 @@ export async function recordSavantUsageEvent(event: SavantUsageEventInput): Prom
         passagesRead: { increment: boundedInt(event.passagesRead) },
         findingsCount: { increment: boundedInt(event.findingsCount) },
         costUsd: { increment: new Prisma.Decimal(cost.toFixed(8)) },
-        latencyMsSum: { increment: boundedInt(event.latencyMs) },
+        latencyMsSum: { increment: BigInt(boundedInt(event.latencyMs)) },
       },
     }),
     prisma.savantDailyByScope.upsert({
@@ -137,7 +137,7 @@ export async function recordSavantUsageEvent(event: SavantUsageEventInput): Prom
         passagesRead: boundedInt(event.passagesRead),
         findingsCount: boundedInt(event.findingsCount),
         costUsd: new Prisma.Decimal(cost.toFixed(8)),
-        latencyMsSum: boundedInt(event.latencyMs),
+        latencyMsSum: BigInt(boundedInt(event.latencyMs)),
       },
       update: {
         savantCalls: { increment: source === 'savant' ? 1 : 0 },
@@ -149,7 +149,7 @@ export async function recordSavantUsageEvent(event: SavantUsageEventInput): Prom
         passagesRead: { increment: boundedInt(event.passagesRead) },
         findingsCount: { increment: boundedInt(event.findingsCount) },
         costUsd: { increment: new Prisma.Decimal(cost.toFixed(8)) },
-        latencyMsSum: { increment: boundedInt(event.latencyMs) },
+        latencyMsSum: { increment: BigInt(boundedInt(event.latencyMs)) },
       },
     }),
   ]);

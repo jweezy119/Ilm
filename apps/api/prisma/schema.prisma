@@ -845,7 +845,7 @@ model SavantDailyUsage {
   passagesRead      Int      @default(0) @map("passages_read")
   findingsCount     Int      @default(0) @map("findings_count")
   costUsd           Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
-  latencyMsSum      Int      @default(0) @map("latency_ms_sum")
+  latencyMsSum      BigInt   @default(0) @map("latency_ms_sum")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@index([provider])
@@ -863,7 +863,7 @@ model JevDailyFeatureUsage {
   inputTokens   Int      @default(0) @map("input_tokens")
   outputTokens  Int      @default(0) @map("output_tokens")
   costCents     Int      @default(0) @map("cost_cents")
-  latencyMsSum  Int      @default(0) @map("latency_ms_sum")
+  latencyMsSum  BigInt   @default(0) @map("latency_ms_sum")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@unique([day, feature, outcome])
@@ -896,7 +896,7 @@ model LayaDailyUsage {
   error         Int      @default(0)
   cacheHit      Int      @default(0) @map("cache_hit")
   costUsd       Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
-  latencyMsSum  Int      @default(0) @map("latency_ms_sum")
+  latencyMsSum  BigInt   @default(0) @map("latency_ms_sum")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("laya_daily_usage")
@@ -915,7 +915,7 @@ model SavantDailyByScope {
   passagesRead      Int      @default(0) @map("passages_read")
   findingsCount     Int      @default(0) @map("findings_count")
   costUsd           Decimal  @default(0) @map("cost_usd") @db.Decimal(14, 8)
-  latencyMsSum      Int      @default(0) @map("latency_ms_sum")
+  latencyMsSum      BigInt   @default(0) @map("latency_ms_sum")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@unique([day, scope])

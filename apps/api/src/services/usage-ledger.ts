@@ -222,7 +222,7 @@ export async function recordJevFeatureUsage(input: JevFeatureUsageInput): Promis
         input_tokens = (LEAST(2147483647::bigint, jev_daily_feature_usage.input_tokens::bigint + EXCLUDED.input_tokens))::integer,
         output_tokens = (LEAST(2147483647::bigint, jev_daily_feature_usage.output_tokens::bigint + EXCLUDED.output_tokens))::integer,
         cost_cents = (LEAST(2147483647::bigint, jev_daily_feature_usage.cost_cents::bigint + EXCLUDED.cost_cents))::integer,
-        latency_ms_sum = (LEAST(2147483647::bigint, jev_daily_feature_usage.latency_ms_sum::bigint + EXCLUDED.latency_ms_sum))::integer,
+        latency_ms_sum = (jev_daily_feature_usage.latency_ms_sum::bigint + EXCLUDED.latency_ms_sum)::bigint,
         updated_at = now()
     `;
   } catch (error) {

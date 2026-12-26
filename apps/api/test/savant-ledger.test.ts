@@ -94,6 +94,7 @@ describe('savant-ledger', () => {
     expect(upsert.create.inputTokens).toBe(85000);
     expect(upsert.create.cachedInputTokens).toBe(84000);
     expect(upsert.create.passagesRead).toBe(2200);
+    expect(upsert.create.latencyMsSum).toBe(1234n);
     expect(upsert.update).toEqual({
       calls: { increment: 1 },
       savantCalls: { increment: 1 },
@@ -104,7 +105,7 @@ describe('savant-ledger', () => {
       inputTokens: { increment: 85000 },
       cachedInputTokens: { increment: 84000 },
       outputTokens: { increment: 400 },
-      latencyMsSum: { increment: 1234 },
+      latencyMsSum: { increment: 1234n },
       findingsCount: { increment: 2 },
     });
 
@@ -134,7 +135,7 @@ describe('savant-ledger', () => {
       passagesRead: { increment: 2200 },
       findingsCount: { increment: 2 },
       costUsd: { increment: expect.any(Prisma.Decimal) },
-      latencyMsSum: { increment: 1234 },
+      latencyMsSum: { increment: 1234n },
     });
   });
 

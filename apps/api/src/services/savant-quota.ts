@@ -32,6 +32,8 @@ export const PRESSURE_VALVE_BONUS = 15;
  * is a one-time purchase whose pool never resets.
  */
 export const SAVANT_ALLOWANCE: Record<SavantTier, { limit: number; lifetime: boolean }> = {
+  // Monthly windows: the resetAtFor() contract is the first instant of the
+  // next UTC month. Anonymous 3/month, Scholar 30/month, Developer 50/month.
   anonymous: { limit: 3, lifetime: false },
   scholar: { limit: 30, lifetime: false },
   developer: { limit: 50, lifetime: false },

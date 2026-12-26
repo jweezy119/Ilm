@@ -35,6 +35,14 @@ describe('Savant allowance', () => {
     expect(resetAtFor('2026-12')).toBe('2027-01-01T00:00:00.000Z');
   });
 
+  it('keeps anonymous and paid tiers on a monthly window, not annual', () => {
+    const at = new Date('2026-12-31T23:59:59Z');
+    expect(periodFor('anonymous', at)).toBe('2026-12');
+    expect(periodFor('scholar', at)).toBe('2026-12');
+    expect(periodFor('developer', at)).toBe('2026-12');
+    expect(resetAtFor('2026-12')).toBe('2027-01-01T00:00:00.000Z');
+  });
+
   it('counts a donation bonus on top of the tier limit', () => {
     const base = decideQuota({ tier: 'anonymous', period: '2026-12', used: 2, bonus: 0, enforced: true });
     expect(base.limit).toBe(3);

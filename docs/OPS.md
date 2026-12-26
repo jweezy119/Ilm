@@ -166,24 +166,26 @@ escalation threshold, Jev is not called, so a successful Laya read does not pay
 twice. Laya failures are logged with the error message, question count, and
 circuit state; `/health` and `/ops` retain the outcome counters.
 
-The Jev daily feature ledger clamps each `Int` column (`input_tokens`,
-`output_tokens`, `cost_cents`, `latency_ms_sum`) to PostgreSQL's 32-bit max at
-the write boundary. Judge-flow writes go through a non-throwing helper, so a
-ledger exception cannot change the judge source, trigger derived, or return a
-500. A failed write increments a process-local failure counter, records the
-feature/outcome and both the requested and clamped values in the log, and
-surfaces `usageLedger` on `/api/ops/overview` (plus a recent event and an
-`/ops` card) instead of being dropped silently. No migration is required for
-the clamp; the table columns remain `Int`. If the overflow is cumulative,
-schedule a BIGINT migration follow-up rather than treating the clamp as a
-permanent accounting model.
+The Jev daily feature ledger clamps the remaining `Int` columns (`input_tokens`,
+`output_tokens`, `cost_cents`) at PostgreSQL's 32-bit max at the write boundary.
+`latency_ms_sum` is cumulative and is stored as `bigint` (migration 30), so a
+long-running day can grow past the old 2,147,483,647 cap. Judge-flow writes go
+through a non-throwing helper, so a ledger exception cannot change the judge
+source, trigger derived, or return a 500. A failed write increments a
+process-local failure counter, records the feature/outcome and both the requested
+and clamped values in the log, and surfaces `usageLedger` on `/api/ops/overview`
+(plus a recent event and an `/ops` card) instead of being dropped silently.
 
 The 22003 traced to cumulative `latency_ms_sum` overflow after `SdkJudge`
 started its latency timer outside the Jev gate/reservation, so it recorded
-epoch milliseconds instead of duration. That producer is fixed; the upsert
-also widens the existing and excluded values to bigint before `LEAST` so a row
-already at the cap cannot overflow on the next small update. The row remains
-capped at the Int32 max until a BIGINT migration and backfill are done.
+epoch milliseconds instead of duration. That producer is fixed. Migration 30
+widens the four cumulative `latency_ms_sum` columns (`jev_daily_feature_usage`,
+`laya_daily_usage`, `savant_daily_usage`, `savant_daily_by_scope`) to `bigint`
+and preserves existing values. The Jev upsert now adds bigint without casting
+back to `integer`. Historical rows may still contain epoch-polluted values from
+the old timer bug; audit/reset those before using cumulative latency for
+averages, and do not treat any pre-migration capped row as trustworthy for
+p95/average calculations until backfilled.
 
 `highRigor` is keyed-only. The route verifies the caller's license and passes
 the flag to `weighInput` only for a valid active key; anonymous callers get the
