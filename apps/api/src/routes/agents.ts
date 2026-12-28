@@ -9,7 +9,8 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
-import { SavantScopeIdSchema } from '@ilm/shared';
+import { SavantScopeIdSchema, TextIdSchema } from '@ilm/shared';
+import { getManifestFingerprint } from '../lib/corpus-fingerprint';
 import { ok, fail, savantSubjectOf } from './shared';
 import { LruCache, cached, catalogueCache } from '../lib/corpus-cache';
 import { prisma } from '../services/passage';
@@ -85,17 +86,26 @@ app.get('/api/savant/quota', async (request, reply: FastifyReply) => {
 // Compact canon bundle (~12,200 passages) for the opt-in OPFS Dedicated Worker
 // local search index. Schema-versioned with weak ETag + 304 Not Modified so
 // mobile revalidations transfer 0 bytes.
-app.get('/api/corpus/compact', async (request, reply: FastifyReply) => {
+app.get('/api/corpus/compact', async (request: FastifyRequest<{ Querystring: { texts?: string } }>, reply: FastifyReply) => {
+  // Opt-in expanded scopes (Phase 2.2): ?texts=quran,torah serves exactly those
+  // texts; absent, the original compact canon. Validated against the schema.
+  const rawTexts = typeof request.query?.texts === 'string' ? request.query.texts : '';
+  const requestedTexts = rawTexts
+    ? rawTexts.split(',').map((t) => t.trim()).filter((t) => TextIdSchema.safeParse(t).success)
+    : [];
+  const scopeKey = requestedTexts.length ? [...requestedTexts].sort().join(',') : 'all-compact';
   const cachedEntry = await cached(
-    'corpus:compact:v1',
+    `corpus:compact:v1:${scopeKey}`,
     async () => {
       const rows = await prisma.passage.findMany({
-        where: {
-          OR: [
-            { textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } },
-            { textId: 'nt', bookSlug: { in: ['Matthew', 'Mark', 'Luke', 'John'] } },
-          ],
-        },
+        where: requestedTexts.length
+          ? { textId: { in: requestedTexts } }
+          : {
+              OR: [
+                { textId: { in: ['quran', 'gita', 'dhammapada', 'tao', 'enoch'] } },
+                { textId: 'nt', bookSlug: { in: ['Matthew', 'Mark', 'Luke', 'John'] } },
+              ],
+            },
         select: {
           passageKey: true,
           textId: true,
@@ -108,7 +118,8 @@ app.get('/api/corpus/compact', async (request, reply: FastifyReply) => {
       });
       const payload = {
         schemaVersion: 1 as const,
-        scope: 'all-compact' as const,
+        scope: scopeKey,
+        fingerprint: getManifestFingerprint(),
         count: rows.length,
         passages: rows.map((r) => [
           r.passageKey,
@@ -120,7 +131,7 @@ app.get('/api/corpus/compact', async (request, reply: FastifyReply) => {
         ]),
       };
       const digest = createHash('sha256')
-        .update(`${payload.schemaVersion}:${payload.count}:${rows[0]?.passageKey ?? ''}:${rows[rows.length - 1]?.passageKey ?? ''}`)
+        .update(`${payload.schemaVersion}:${scopeKey}:${payload.count}:${rows[0]?.passageKey ?? ''}:${rows[rows.length - 1]?.passageKey ?? ''}`)
         .digest('hex')
         .slice(0, 12);
       return { payload, etag: `W/"compact-v1-${payload.count}-${digest}"` };

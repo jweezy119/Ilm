@@ -23,6 +23,8 @@ import {
 
 export const LOCAL_INDEX_OPT_IN_KEY = 'ilm-local-index-opt-in';
 export const MIN_REQUIRED_QUOTA_BYTES = 12 * 1024 * 1024; // 12 MB headroom for compact canon
+/** Expanded (multi-text) scopes need proportionally more headroom (Phase 2.2). */
+export const EXPANDED_MIN_REQUIRED_QUOTA_BYTES = 64 * 1024 * 1024;
 export const COMPACT_TEXT_IDS = new Set<TextId>(['quran', 'gita', 'dhammapada', 'tao', 'enoch']);
 
 export type LocalIndexFallbackReason =
@@ -58,9 +60,15 @@ export interface LocalIndexDeps {
   };
   envFlag?: boolean;
   optInOverride?: boolean;
+  /** Manifest fingerprint the requested pack must match (versioning, Phase 2.2). */
+  fingerprint?: string;
+  /** Allow non-compact scopes (strict opt-in; default compact-only). */
+  expandedScope?: boolean;
 }
 
 let activeWorker: WorkerLike | null = null;
+let activeScopeKey: string | null = null;
+let activeFingerprint: string | null = null;
 /** Shared in-flight initialisation, so concurrent searches cannot spawn two workers. */
 let workerInit: Promise<WorkerLike | null> | null = null;
 let nextRequestId = 1;
@@ -74,6 +82,8 @@ let state: LocalIndexState = {
 export function resetLocalIndexForTests(): void {
   activeWorker?.terminate();
   activeWorker = null;
+  activeScopeKey = null;
+  activeFingerprint = null;
   workerInit = null;
   nextRequestId = 1;
   state = {
@@ -172,12 +182,57 @@ function defaultCreateWorker(): WorkerLike {
   }) as unknown as WorkerLike;
 }
 
-async function ensureWorkerReady(deps: LocalIndexDeps = {}): Promise<WorkerLike | null> {
+function isExpandedScopeEnabled(deps: LocalIndexDeps = {}): boolean {
+  return deps.expandedScope ?? process.env.NEXT_PUBLIC_ILM_LOCAL_EXPANDED === '1';
+}
+
+function scopeKeyFor(texts?: readonly TextId[], deps: LocalIndexDeps = {}): string {
+  if (texts?.length && (isExpandedScopeEnabled(deps) || !isCompactScopeOnly(texts))) {
+    return [...texts].sort().join(',');
+  }
+  return 'compact';
+}
+
+function endpointFor(scopeKey: string, fingerprint?: string): string {
+  const base =
+    scopeKey === 'compact' ? '/api/corpus/compact' : `/api/corpus/compact?texts=${encodeURIComponent(scopeKey)}`;
+  return fingerprint && fingerprint !== 'unknown' ? `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(fingerprint)}` : base;
+}
+
+async function ensureWorkerReady(
+  deps: LocalIndexDeps = {},
+  texts?: readonly TextId[]
+): Promise<WorkerLike | null> {
   if (!isLocalIndexEnabled(deps)) {
     state = { ...state, enabled: false, ready: false, unavailableReason: 'feature_disabled' };
     return null;
   }
   state = { ...state, enabled: true };
+
+  const scopeKey = scopeKeyFor(texts, deps);
+  const desiredFingerprint = deps.fingerprint && deps.fingerprint !== 'unknown' ? deps.fingerprint : null;
+
+  // Scope or corpus-version change: clear the old pack before replacing it,
+  // so a stale OPFS file can never be read as the new scope (Phase 2.2).
+  if (
+    activeWorker &&
+    state.ready &&
+    ((activeScopeKey !== null && activeScopeKey !== scopeKey) ||
+      (desiredFingerprint !== null && activeFingerprint !== null && activeFingerprint !== desiredFingerprint))
+  ) {
+    try {
+      await sendWorkerRequest(activeWorker, { type: 'clear' });
+    } catch {
+      // Clear is best-effort; terminating still forces a fresh init+fetch below
+      // only when OPFS was cleared. If clear failed we fall through to network
+      // by marking not-ready rather than silently keeping the old pack.
+    }
+    activeWorker.terminate();
+    activeWorker = null;
+    activeScopeKey = null;
+    activeFingerprint = null;
+    state = { ...state, ready: false };
+  }
 
   if (activeWorker && state.ready) return activeWorker;
 
@@ -188,13 +243,13 @@ async function ensureWorkerReady(deps: LocalIndexDeps = {}): Promise<WorkerLike 
    * leaked. They share the in-flight initialisation instead.
    */
   if (workerInit) return workerInit;
-  workerInit = initialiseWorker(deps).finally(() => {
+  workerInit = initialiseWorker(deps, scopeKey).finally(() => {
     workerInit = null;
   });
   return workerInit;
 }
 
-async function initialiseWorker(deps: LocalIndexDeps): Promise<WorkerLike | null> {
+async function initialiseWorker(deps: LocalIndexDeps, scopeKey: string): Promise<WorkerLike | null> {
   const storage =
     deps.storage ??
     (typeof navigator !== 'undefined' ? (navigator.storage as LocalIndexDeps['storage']) : undefined);
@@ -206,12 +261,13 @@ async function initialiseWorker(deps: LocalIndexDeps): Promise<WorkerLike | null
     return null;
   }
 
-  // 2. Quota check BEFORE downloading or installing the compact canon
+  // 2. Quota check BEFORE downloading or installing the pack (scaled by scope)
+  const requiredQuota = scopeKey === 'compact' ? MIN_REQUIRED_QUOTA_BYTES : EXPANDED_MIN_REQUIRED_QUOTA_BYTES;
   if (typeof storage.estimate === 'function') {
     try {
       const est = await storage.estimate();
       const available = (est.quota ?? 0) - (est.usage ?? 0);
-      if (est.quota !== undefined && available < MIN_REQUIRED_QUOTA_BYTES) {
+      if (est.quota !== undefined && available < requiredQuota) {
         state = { ...state, ready: false, unavailableReason: 'quota_exceeded' };
         return null;
       }
@@ -225,7 +281,7 @@ async function initialiseWorker(deps: LocalIndexDeps): Promise<WorkerLike | null
   try {
     const worker = (deps.createWorker ?? defaultCreateWorker)();
     activeWorker = worker;
-    const res = await sendWorkerRequest(worker, { type: 'init', endpoint: '/api/corpus/compact' });
+    const res = await sendWorkerRequest(worker, { type: 'init', endpoint: endpointFor(scopeKey, deps.fingerprint) });
     if (!res.ok) {
       worker.terminate();
       activeWorker = null;
@@ -238,6 +294,8 @@ async function initialiseWorker(deps: LocalIndexDeps): Promise<WorkerLike | null
       state = { ...state, ready: false, unavailableReason: reason };
       return null;
     }
+    activeScopeKey = scopeKey;
+    activeFingerprint = deps.fingerprint && deps.fingerprint !== 'unknown' ? deps.fingerprint : null;
     state = { ...state, ready: true, unavailableReason: null };
     return worker;
   } catch {
@@ -261,9 +319,9 @@ export async function tryLocalCompactSearch(
   deps: LocalIndexDeps = {},
   semantic = true
 ): Promise<SearchResponse | null> {
-  if (!isCompactScopeOnly(texts)) return null;
+  if (!isCompactScopeOnly(texts) && !isExpandedScopeEnabled(deps)) return null;
 
-  const worker = await ensureWorkerReady(deps);
+  const worker = await ensureWorkerReady(deps, texts);
   if (!worker) return null;
 
   try {

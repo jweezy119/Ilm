@@ -41,6 +41,8 @@ export type CompactPassageTuple = [
 export interface CompactCanonPayload {
   schemaVersion: number;
   scope: string;
+  /** Manifest fingerprint the pack was built against (Phase 2.2 versioning). */
+  fingerprint?: string;
   count: number;
   passages: CompactPassageTuple[];
 }
@@ -76,6 +78,7 @@ export type WorkerResponse =
       vectorReady: boolean;
       vectorBytes: number;
       vectorDim: number;
+      fingerprint?: string | null;
     }
   | { id: number; ok: true; type: 'clear' }
   | { id: number; ok: false; code: 'OPFS_UNAVAILABLE' | 'SCHEMA_DRIFT' | 'WORKER_ERROR'; error: string };
@@ -92,6 +95,7 @@ interface SyncAccessHandleLike {
 let loadedPassages: CompactPassageTuple[] = [];
 let invertedIndex = new Map<string, number[]>();
 let storedBytes = 0;
+let loadedFingerprint: string | null = null;
 
 let vectorMatrix: Int8Array | null = null;
 let vectorDim = VEC_DIM;
@@ -244,6 +248,7 @@ async function initIndex(
       handle.read(buf, { at: 0 });
       const parsed = validateCompactPayload(JSON.parse(new TextDecoder().decode(buf)));
       storedBytes = existingSize;
+      loadedFingerprint = parsed.fingerprint ?? null;
       buildIndex(parsed.passages);
       fromOpfs = true;
     } else {
@@ -251,6 +256,7 @@ async function initIndex(
       if (!res.ok) throw new Error(`HTTP ${res.status} fetching compact canon`);
       const envelope = (await res.json()) as { success?: boolean; data?: unknown };
       const payload = validateCompactPayload(envelope?.data ?? envelope);
+      loadedFingerprint = payload.fingerprint ?? null;
       const encoded = new TextEncoder().encode(JSON.stringify(payload));
       handle.truncate(0);
       handle.write(encoded, { at: 0 });
@@ -377,6 +383,7 @@ async function clearOpfs(): Promise<void> {
   loadedPassages = [];
   invertedIndex = new Map();
   storedBytes = 0;
+  loadedFingerprint = null;
   vectorMatrix = null;
   vectorBytes = 0;
   try {
@@ -419,6 +426,7 @@ export async function handleWorkerMessage(msg: WorkerRequest): Promise<WorkerRes
           vectorReady: vectorMatrix !== null,
           vectorBytes,
           vectorDim,
+          fingerprint: loadedFingerprint,
         };
       case 'clear':
         await clearOpfs();

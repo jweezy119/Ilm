@@ -132,12 +132,14 @@ function SearchInner() {
 
   const { query, response, activeTexts, setQuery, setResponse, setActiveTexts, toggleText, allTexts, clear, remember } = useSearchStore();
   const coveragePromise = useRef<Promise<unknown> | null>(null);
+  const manifestFingerprintRef = useRef<string>('unknown');
   const ensureCoverage = useCallback(() => {
     if (!coveragePromise.current) {
       coveragePromise.current = fetchCoverage().then((corpus) => {
         if (corpus) {
           setUnindexed(corpus.search.unindexedTexts);
           setSearched(corpus.search.passagesIndexed);
+          if (corpus.manifest?.fingerprint) manifestFingerprintRef.current = corpus.manifest.fingerprint;
         }
         return corpus;
       });
@@ -166,6 +168,11 @@ function SearchInner() {
   const searchSeq = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastDeepLink = useRef<string | null>(null);
+  // In-flight cancellation: a new search/suggest aborts the previous request
+  // instead of letting it land stale (see seq guard below for application).
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const suggestAbortRef = useRef<AbortController | null>(null);
+  const suggestMemoRef = useRef(new Map<string, string[]>());
 
   const runSearch = useCallback(
     async (term: string, texts: TextId[], useSemantic = effectiveSemantic) => {
@@ -174,13 +181,15 @@ function SearchInner() {
 
       const seq = ++searchSeq.current;
       const isStale = () => seq !== searchSeq.current;
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
 
       setLoading(true);
       setError(null);
       setLocalIndexNotice(null);
-      // Coverage is only needed to label the result; it must not fire on the
-      // landing render, where the page should make no per-visitor API call.
-      void ensureCoverage();
+      // Coverage is fetched only once a result exists to label (effect below),
+      // never on the landing render where the page makes no per-visitor call.
 
       try {
         let result = null;
@@ -199,24 +208,56 @@ function SearchInner() {
 
         if (localOptIn && isNarrow(texts)) {
           const mod = await import('@/lib/local-sqlite');
-          if (mod.isCompactScopeOnly(texts)) {
-            result = await mod.tryLocalCompactSearch(trimmed, texts, 40, {}, useSemantic);
-            if (!result) {
-              const st = mod.getLocalIndexState();
-              if (st.unavailableReason && st.unavailableReason !== 'feature_disabled') {
-                setLocalIndexNotice(tSettings('localIndexUnavailable'));
-              }
+          // Coordinator enforces compact-only unless the expanded-scope opt-in
+          // flag is set, and versions packs by manifest fingerprint.
+          result = await mod.tryLocalCompactSearch(
+            trimmed,
+            texts,
+            40,
+            { fingerprint: manifestFingerprintRef.current },
+            useSemantic
+          );
+          if (!result) {
+            const st = mod.getLocalIndexState();
+            if (st.unavailableReason && st.unavailableReason !== 'feature_disabled') {
+              setLocalIndexNotice(tSettings('localIndexUnavailable'));
             }
           }
         }
 
+        // Opt-in client result cache (memory + IndexedDB), keyed by normalized
+        // query + manifest fingerprint + options. Lazy-imported and flag-gated.
+        let cacheKey: string | null = null;
+        let cacheMod: Awaited<typeof import('@/lib/search-result-cache')> | null = null;
         if (!result) {
-          result = await api.search({
-            query: trimmed,
-            limit: 40,
-            semantic: useSemantic,
-            filters: isNarrow(texts) ? { texts } : undefined,
-          });
+          cacheMod = await import('@/lib/search-result-cache');
+          if (cacheMod.isSearchResultCacheEnabled()) {
+            cacheKey = cacheMod.searchResultCacheKey({
+              query: trimmed,
+              texts: isNarrow(texts) ? texts : undefined,
+              semantic: useSemantic,
+              limit: 40,
+              fingerprint: manifestFingerprintRef.current,
+            });
+            result =
+              cacheMod.getCachedSearchResult(cacheKey) ??
+              (await cacheMod.readPersistedSearchResult(cacheKey));
+          } else {
+            cacheMod = null;
+          }
+        }
+
+        if (!result) {
+          result = await api.search(
+            {
+              query: trimmed,
+              limit: 40,
+              semantic: useSemantic,
+              filters: isNarrow(texts) ? { texts } : undefined,
+            },
+            { signal: controller.signal }
+          );
+          if (cacheMod && cacheKey) cacheMod.putCachedSearchResult(cacheKey, result);
         }
         if (isStale()) return;
         // The store's query drives the result header and both empty states, so it
@@ -241,7 +282,7 @@ function SearchInner() {
           router.replace(nextUrl, { scroll: false });
         }
       } catch (caught) {
-        if (isStale()) return;
+        if (isStale() || controller.signal.aborted) return;
         // A sentinel, not a translated string: `t` is not in the callback's
         // dependencies, and adding it would rebuild the search on every render.
         setError(
@@ -258,11 +299,13 @@ function SearchInner() {
         if (!isStale()) setLoading(false);
       }
     },
-    [setQuery, setResponse, remember, router, effectiveSemantic, tSettings, ensureCoverage]
+    [setQuery, setResponse, remember, router, effectiveSemantic, tSettings]
   );
 
   const resetToHome = useCallback(() => {
     searchSeq.current += 1;
+    searchAbortRef.current?.abort();
+    suggestAbortRef.current?.abort();
     lastDeepLink.current = '||';
     clear();
     setInput('');
@@ -415,21 +458,53 @@ function SearchInner() {
   const results = response?.results ?? [];
   const hasSearched = Boolean(query) && !loading;
 
+  // Coverage labels a result that exists; fetch it only then, deduplicated.
+  useEffect(() => {
+    if (response) void ensureCoverage();
+  }, [response, ensureCoverage]);
+
   // Debounce autocomplete: one literal lookup per pause, never per keystroke.
-  // The endpoint itself also uses expand:false, so this stays cheap.
+  // In-flight suggest is aborted on the next keystroke; results are memoised
+  // per normalized prefix so retyping a prefix costs nothing.
   useEffect(() => {
     const value = input.trim();
     if (value.length < 2 || hasSearched || mode !== 'search') {
       setSuggestions([]);
       return;
     }
+    const memoKey = value.toLowerCase().replace(/\s+/g, ' ');
+    const memo = suggestMemoRef.current.get(memoKey);
+    if (memo) {
+      setSuggestions(memo);
+      return;
+    }
     const timer = setTimeout(() => {
+      suggestAbortRef.current?.abort();
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
       api
-        .suggest(value, 5)
-        .then((result) => setSuggestions(result.suggestions))
-        .catch(() => setSuggestions([]));
+        .suggest(value, 5, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          const memoMap = suggestMemoRef.current;
+          memoMap.delete(memoKey);
+          memoMap.set(memoKey, result.suggestions);
+          while (memoMap.size > 50) {
+            const oldest = memoMap.keys().next().value;
+            if (oldest === undefined) break;
+            memoMap.delete(oldest);
+          }
+          setSuggestions(result.suggestions);
+        })
+        .catch((error) => {
+          if (controller.signal.aborted || (error instanceof ApiError && error.code === 'ABORTED')) return;
+          setSuggestions([]);
+        });
     }, 180);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      suggestAbortRef.current?.abort();
+    };
   }, [input, hasSearched, mode]);
   const trayFull = passageKeys.length >= 8;
 

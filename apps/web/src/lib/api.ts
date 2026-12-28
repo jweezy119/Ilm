@@ -105,7 +105,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         // 400 that looked like a server fault rather than a header problem.
         ...(init?.body === undefined ? {} : { headers: { 'content-type': 'application/json', ...init?.headers } }),
       });
-    } catch {
+    } catch (error) {
+      // Caller cancelled (SearchClient aborts stale searches): never retry,
+      // never surface as a network failure.
+      if (init?.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw new ApiError(0, 'ABORTED', 'Request cancelled');
+      }
       if (attempt < attempts) {
         await sleep(backoffMs(attempt));
         continue;
@@ -137,8 +142,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload.data as T;
 }
 
-const get = <T>(path: string) => request<T>(path);
-const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+const get = <T>(path: string, init?: RequestInit) => request<T>(path, init);
+const post = <T>(path: string, body: unknown, init?: RequestInit) =>
+  request<T>(path, { ...init, method: 'POST', body: JSON.stringify(body) });
 const put = <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 const del = <T>(path: string) => request<T>(path, { method: 'DELETE' });
 const patch = <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
@@ -274,6 +280,8 @@ export interface CorpusStats {
    * means "not asked", never "zero".
    */
   embeddings: { provider: string | null; model: string | null; embedded: number | null; of: number };
+  /** Corpus manifest identity; client caches key on this to avoid stale results. */
+  manifest?: { version: number; generatedAt: number; fingerprint: string; stale: boolean; partial: boolean };
 }
 
 /** A book opened for reading. One chapter, with the means to turn the page. */
@@ -404,17 +412,20 @@ export const api = {
   crossExamine: (query: string) =>
     get<CrossExaminationResponse>(`/api/cross-examine?q=${encodeURIComponent(query)}`),
 
-  search: (body: {
-    query: string;
-    limit?: number;
-    offset?: number;
-    intent?: string;
-    /** Re-rank by meaning with Jev. One extra request; defaults to true. */
-    semantic?: boolean;
-    /** Widen the query with the vocabulary of the theme it names. */
-    expand?: boolean;
-    filters?: { texts?: TextId[]; books?: string[]; themes?: string[]; chapters?: number[] };
-  }) => post<SearchResponse>('/api/search', body),
+  search: (
+    body: {
+      query: string;
+      limit?: number;
+      offset?: number;
+      intent?: string;
+      /** Re-rank by meaning with Jev. One extra request; defaults to true. */
+      semantic?: boolean;
+      /** Widen the query with the vocabulary of the theme it names. */
+      expand?: boolean;
+      filters?: { texts?: TextId[]; books?: string[]; themes?: string[]; chapters?: number[] };
+    },
+    init?: { signal?: AbortSignal }
+  ) => post<SearchResponse>('/api/search', body, init),
 
   /**
    * Weigh a statement or question against the chosen traditions.
@@ -425,7 +436,8 @@ export const api = {
   weigh: (body: { input: string; texts?: TextId[]; limit?: number }) =>
     post<WeighResponse>('/api/weigh', body),
 
-  suggest: (query: string, limit = 5) => get<{ suggestions: string[] }>(`/api/search/suggest?q=${encodeURIComponent(query)}&limit=${limit}`),
+  suggest: (query: string, limit = 5, init?: { signal?: AbortSignal }) =>
+    get<{ suggestions: string[] }>(`/api/search/suggest?q=${encodeURIComponent(query)}&limit=${limit}`, init),
 
   themes: () => get<{ themes: string[] }>('/api/themes'),
 
