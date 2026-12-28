@@ -3,9 +3,12 @@ import type { SearchResponse } from '@ilm/shared';
 import {
   clearSearchResultCache,
   getCachedSearchResult,
+  getSearchResultCacheOptIn,
   putCachedSearchResult,
+  readPersistedSearchResult,
   resetSearchResultCacheMemory,
   searchResultCacheKey,
+  setSearchResultCacheOptIn,
 } from './search-result-cache';
 import { normalizeQueryKey } from './query-normalize';
 
@@ -41,6 +44,32 @@ describe('searchResultCacheKey', () => {
     expect(searchResultCacheKey({ ...base, semantic: true, texts: ['quran'] })).not.toBe(
       searchResultCacheKey({ ...base, semantic: true, texts: ['nt'] })
     );
+  });
+});
+
+describe('opt-in flag', () => {
+  it('defaults off and round-trips through localStorage', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+      },
+    });
+    try {
+      expect(getSearchResultCacheOptIn()).toBe(false);
+      setSearchResultCacheOptIn(true);
+      expect(getSearchResultCacheOptIn()).toBe(true);
+      setSearchResultCacheOptIn(false);
+      expect(getSearchResultCacheOptIn()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('persisted read resolves null quickly when IndexedDB is unavailable', async () => {
+    await expect(readPersistedSearchResult('missing')).resolves.toBeNull();
   });
 });
 

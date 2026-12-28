@@ -892,6 +892,8 @@
     "localIndexClear": "נקה OPFS",
     "localIndexCleared": "האינדקס המקומי נמחק ממכשיר זה.",
     "localIndexFootprint": "{count} קטעים · {opfsMb} MB OPFS · {vecMb} / 5.00 MB וקטורי Int8",
+    "resultCacheEnable": "שמור תוצאות חיפוש במכשיר זה",
+    "resultCacheDisable": "הפסק שמירת תוצאות חיפוש",
     "resultCacheClear": "נקה תוצאות חיפוש שמורות",
     "resultCacheCleared": "תוצאות החיפוש השמורות נוקו ממכשיר זה.",
     "lenses": {

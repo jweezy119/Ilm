@@ -67,6 +67,7 @@ export default function SettingsPage() {
   const [localCacheCount, setLocalCacheCount] = useState<number | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [localIndexOptIn, setLocalIndexOptInState] = useState(false);
+  const [resultCacheOptIn, setResultCacheOptIn] = useState(false);
   const [localIndexBusy, setLocalIndexBusy] = useState(false);
   const [localIndexSnapshot, setLocalIndexSnapshot] = useState<LocalIndexStatusSnapshot | null>(null);
   const [localIndexMsg, setLocalIndexMsg] = useState<string | null>(null);
@@ -76,6 +77,7 @@ export default function SettingsPage() {
   useEffect(() => {
     void getLocalCacheStats().then((s) => setLocalCacheCount(s.entries));
     setLocalIndexOptInState(getLocalIndexOptIn());
+    void import('@/lib/search-result-cache').then((mod) => setResultCacheOptIn(mod.getSearchResultCacheOptIn()));
   }, []);
   const [error, setError] = useState<string | null>(null);
 
@@ -416,11 +418,26 @@ export default function SettingsPage() {
               ) : null}
               <button
                 type="button"
+                aria-pressed={resultCacheOptIn}
+                disabled={localIndexBusy}
+                onClick={async () => {
+                  const mod = await import('@/lib/search-result-cache');
+                  const next = !resultCacheOptIn;
+                  mod.setSearchResultCacheOptIn(next);
+                  setResultCacheOptIn(next);
+                }}
+                className={resultCacheOptIn ? 'btn btn-primary text-xs' : 'btn btn-secondary text-xs'}
+              >
+                {resultCacheOptIn ? ts('resultCacheDisable') : ts('resultCacheEnable')}
+              </button>
+              <button
+                type="button"
                 disabled={localIndexBusy}
                 onClick={async () => {
                   setLocalIndexBusy(true);
                   const mod = await import('@/lib/search-result-cache');
                   mod.setSearchResultCacheOptIn(false);
+                  setResultCacheOptIn(false);
                   await mod.clearSearchResultCache();
                   setLocalIndexMsg(ts('resultCacheCleared'));
                   setLocalIndexBusy(false);

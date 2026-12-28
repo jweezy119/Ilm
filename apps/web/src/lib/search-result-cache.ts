@@ -92,9 +92,20 @@ export function putCachedSearchResult(key: string, value: SearchResponse): void 
 }
 
 export async function readPersistedSearchResult(key: string): Promise<SearchResponse | null> {
-  const hit = await idbGet(key).catch(() => null);
+  // IndexedDB must never block a search: on a slow/hung store, fall through
+  // to the network instead of waiting.
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 300));
+  const hit = await Promise.race([idbGet(key).catch(() => null), timeout]);
   const valid = fresh(hit ?? undefined);
   return valid ? valid.value : null;
+}
+
+export function getSearchResultCacheOptIn(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SEARCH_RESULT_CACHE_OPT_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export async function clearSearchResultCache(): Promise<void> {

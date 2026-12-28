@@ -892,6 +892,8 @@
     "localIndexClear": "مسح OPFS",
     "localIndexCleared": "تم مسح الفهرس المحلي من هذا الجهاز.",
     "localIndexFootprint": "{count} مقطع · {opfsMb} MB OPFS · {vecMb} / 5.00 MB متجهات Int8",
+    "resultCacheEnable": "تخزين نتائج البحث على هذا الجهاز",
+    "resultCacheDisable": "إيقاف تخزين نتائج البحث",
     "resultCacheClear": "مسح نتائج البحث المخزّنة",
     "resultCacheCleared": "تم مسح نتائج البحث المخزّنة من هذا الجهاز.",
     "lenses": {
