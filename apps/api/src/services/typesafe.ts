@@ -1489,7 +1489,9 @@ export interface QueryExpansion {
  * increment the Jev spend ledger. Rejections are evicted, never cached.
  */
 function judgeCached<T>(kind: string, query: string, compute: () => Promise<T>): Promise<T> {
-  const key = `${judgeCacheVersion()}:${kind}:${normalizeQueryKey(query)}`;
+  // Partition by policy version AND the configured judge id, so switching
+  // provider/model (jev -> laya -> local) never serves the old engine's answer.
+  const key = `${judgeCacheVersion()}:${getJevJudge().id}:${kind}:${normalizeQueryKey(query)}`;
   const hit = judgeOutputCache.get(key) as Promise<T> | undefined;
   if (hit !== undefined) {
     searchMetrics.recordJudgeCacheHit();

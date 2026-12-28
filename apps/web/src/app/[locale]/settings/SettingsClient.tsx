@@ -414,6 +414,21 @@ export default function SettingsPage() {
                   </button>
                 </>
               ) : null}
+              <button
+                type="button"
+                disabled={localIndexBusy}
+                onClick={async () => {
+                  setLocalIndexBusy(true);
+                  const mod = await import('@/lib/search-result-cache');
+                  mod.setSearchResultCacheOptIn(false);
+                  await mod.clearSearchResultCache();
+                  setLocalIndexMsg(ts('resultCacheCleared'));
+                  setLocalIndexBusy(false);
+                }}
+                className="btn btn-secondary text-xs"
+              >
+                {ts('resultCacheClear')}
+              </button>
             </div>
           </div>
 

@@ -50,6 +50,12 @@ describe('normalizeQueryKey (script-safe)', () => {
     expect(normalizeQueryKey('道德经')).toBe('道德经');
     expect(normalizeQueryKey('  道德经  ')).toBe('道德经');
   });
+
+  it('keeps citation references intact apart from case/whitespace', () => {
+    expect(normalizeQueryKey('John 3:16')).toBe('john 3:16');
+    expect(normalizeQueryKey('QURAN 2:255')).toBe('quran 2:255');
+    expect(normalizeQueryKey('mercy')).toBe(normalizeQueryKey('Mercy'));
+  });
 });
 
 describe('manifest fingerprint partitioning', () => {
@@ -83,6 +89,33 @@ describe('searchSuggest literal fast path', () => {
     expect(calls[0]).toMatchObject({ term: 'mercy' });
   });
 
+  it('makes zero judge calls regardless of judge availability', async () => {
+    const { setJevJudge, resetJevJudge } = await import('../src/services/typesafe-client');
+    let judgeCalls = 0;
+    setJevJudge({
+      id: 'jev',
+      label: 'stub',
+      available: true,
+      reason: 'stub',
+      async ask() {
+        judgeCalls += 1;
+        return { answers: {}, source: 'jev' as const, usage: { inputTokens: 0, outputTokens: 0, costCents: 0, latencyMs: 0 } };
+      },
+    } as never);
+    try {
+      const fake = (async () => ({
+        hits: [{ document: { book: 'Genesis', chapter: 1, verse: 1, passageKey: 'g:1:1' }, score: 1 }],
+        count: 1,
+        elapsedMs: 1,
+        matchMode: 'exact' as const,
+      })) as never;
+      expect(await searchSuggest('mercy', 5, fake)).toEqual(['Genesis 1:1']);
+      expect(judgeCalls).toBe(0);
+    } finally {
+      resetJevJudge();
+    }
+  });
+
   it('short-circuits short queries without touching the engine', async () => {
     let called = false;
     const fake = (async () => {
@@ -100,7 +133,7 @@ describe('searchSuggest literal fast path', () => {
     expect(suggestBlock).not.toContain('searchPassages(');
     expect(suggestBlock).not.toContain('classifySearchIntent');
     expect(suggestBlock).toContain('getManifestFingerprint()');
-    expect(suggestBlock).toContain('private, max-age=45');
+    expect(suggestBlock).toContain('private, no-store');
     expect(suggestBlock).not.toContain('public, max-age=45');
   });
 });
@@ -155,6 +188,17 @@ describe('diversity guard', () => {
   it('single-tradition scope degrades to input order', () => {
     const items = [item('a', 'quran'), item('b', 'quran'), item('c', 'quran')];
     expect(applyDiversityGuard(items, (i) => i, 1).map((i) => i.passageKey)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('static expansion (no Jev charge)', () => {
+  it('returns a derived theme from the deterministic table, null for unknown queries', async () => {
+    const { staticExpansionForQuery, STATIC_EXPANSION_VERSION } = await import('../src/services/static-expansion');
+    expect(STATIC_EXPANSION_VERSION).toBe('static-expansion-v1');
+    const hit = staticExpansionForQuery('mercy and compassion');
+    expect(hit?.theme).toBeTruthy();
+    expect(hit?.source).toBe('derived');
+    expect(staticExpansionForQuery('zxqwkj')).toBeNull();
   });
 });
 

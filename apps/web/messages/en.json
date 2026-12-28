@@ -892,6 +892,8 @@
     "localIndexClear": "Clear OPFS",
     "localIndexCleared": "Local OPFS index cleared from this device.",
     "localIndexFootprint": "{count} passages · {opfsMb} MB OPFS · {vecMb} / 5.00 MB Int8 vectors",
+    "resultCacheClear": "Clear cached search results",
+    "resultCacheCleared": "Cached search results cleared from this device.",
     "lenses": {
       "title": "Reading lenses",
       "subtitle": "Choose what kind of connection to prioritize — sliders below update automatically.",

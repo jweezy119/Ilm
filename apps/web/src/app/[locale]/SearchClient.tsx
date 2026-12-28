@@ -229,7 +229,17 @@ function SearchInner() {
         // query + manifest fingerprint + options. Lazy-imported and flag-gated.
         let cacheKey: string | null = null;
         let cacheMod: Awaited<typeof import('@/lib/search-result-cache')> | null = null;
-        if (!result) {
+        // Gate BEFORE importing so the cache chunk is never downloaded when off.
+        const resultCacheEnabled =
+          process.env.NEXT_PUBLIC_ILM_SEARCH_RESULT_CACHE === '1' ||
+          (() => {
+            try {
+              return window.localStorage.getItem('ilm-search-result-cache-opt-in') === '1';
+            } catch {
+              return false;
+            }
+          })();
+        if (!result && resultCacheEnabled) {
           cacheMod = await import('@/lib/search-result-cache');
           if (cacheMod.isSearchResultCacheEnabled()) {
             cacheKey = cacheMod.searchResultCacheKey({

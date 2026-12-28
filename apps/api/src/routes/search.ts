@@ -107,7 +107,7 @@ app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q
   // normalized prefix + manifest fingerprint + limit, short TTL/LRU.
   const sent = (suggestions: string[], cacheHit: boolean) => {
     searchMetrics.recordSuggestRequest(Date.now() - startedAt, cacheHit);
-    return reply.header('Cache-Control', 'private, max-age=45, stale-while-revalidate=45').send({
+    return reply.header('Cache-Control', 'private, no-store').send({
       success: true,
       data: { suggestions },
     });
