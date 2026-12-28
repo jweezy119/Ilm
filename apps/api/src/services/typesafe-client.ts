@@ -75,8 +75,12 @@ export function pruneLayaQuestions(
   maxTotal = LAYA_FALLBACK_MAX_QUESTIONS,
   maxPerText = LAYA_FALLBACK_MAX_PER_TEXT
 ): { questions: JevQuestion[]; pruned: number } {
-  const gates = questions.filter((question) => question.id.startsWith('gate_'));
-  const stance = questions.filter((question) => question.id.startsWith('s_'));
+  const gates = questions.filter(
+    (question) => question.id.startsWith('gate_') || question.id.startsWith('corpus_'),
+  );
+  const stance = questions.filter(
+    (question) => question.id.startsWith('s_') || question.id.startsWith('r_'),
+  );
 
   // The total cap is absolute. If gates alone exceed it, keep the first
   // maxTotal gates and no stances: trimming stances cannot make room for a
@@ -88,7 +92,12 @@ export function pruneLayaQuestions(
 
   const byText = new Map<string, JevQuestion[]>();
   for (const question of stance) {
-    const textId = question.id.slice(2).split('_')[0] ?? '';
+    // weigh uses gate_/s_; cross-examine uses corpus_/r_. Both shapes must
+    // survive the Laya fallback, or the fallback silently becomes an empty
+    // batch and the caller falls back to derived even when Laya works.
+    const textId = question.id.startsWith('corpus_')
+      ? question.id.slice('corpus_'.length)
+      : question.id.slice(2).split('_')[0] ?? '';
     const list = byText.get(textId) ?? [];
     list.push(question);
     byText.set(textId, list);

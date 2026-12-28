@@ -244,9 +244,59 @@ describe('Jev-first interactive fallback', () => {
     expect(pruned.questions).toHaveLength(8);
     expect(pruned.questions.every((question) => question.id.startsWith('gate_'))).toBe(true);
     expect(pruned.questions.map((question) => question.id)).toEqual(
-      Array.from({ length: 8 }, (_, i) => `gate_t${i}`)
+      Array.from({ length: 8 }, (_, i) => `gate_t${i}`),
     );
     expect(pruned.pruned).toBe(questions.length - 8);
+  });
+
+  it('prunes cross-examine corpus and per-passage questions', () => {
+    const questions: JevQuestion[] = [];
+    for (const text of ['quran', 'torah', 'gita']) {
+      questions.push({ kind: 'noul', id: `corpus_${text}`, instructions: {} as never });
+      for (let i = 0; i < 3; i += 1) {
+        questions.push({ kind: 'noul', id: `r_${text}_${i}`, instructions: {} as never });
+      }
+    }
+
+    const pruned = pruneLayaQuestions(questions, 8, 2);
+
+    expect(pruned.questions.length).toBeGreaterThan(0);
+    expect(pruned.questions.some((question) => question.id.startsWith('corpus_'))).toBe(true);
+    expect(pruned.questions.some((question) => question.id.startsWith('r_'))).toBe(true);
+    expect(
+      pruned.questions.every(
+        (question) => question.id.startsWith('corpus_') || question.id.startsWith('r_'),
+      ),
+    ).toBe(true);
+  });
+
+  it('falls back to Laya with cross-examine ids when Jev fails', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new Error('Jev unavailable');
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const questions: JevQuestion[] = [
+      { kind: 'noul', id: 'corpus_quran', instructions: {} as never },
+      { kind: 'noul', id: 'r_quran_0', instructions: {} as never },
+      { kind: 'noul', id: 'r_quran_1', instructions: {} as never },
+      { kind: 'noul', id: 'corpus_torah', instructions: {} as never },
+      { kind: 'noul', id: 'r_torah_0', instructions: {} as never },
+    ];
+
+    const result = await askJev(state, questions, 'cross_examine');
+
+    expect(result?.source).toBe('laya');
+    expect(laya.calls).toHaveLength(1);
+    expect(laya.calls[0]!.questions.map((question) => question.id)).toEqual(
+      expect.arrayContaining([
+        'corpus_quran',
+        'r_quran_0',
+        'corpus_torah',
+        'r_torah_0',
+      ]),
+    );
   });
 
   it('gates highRigor to keyed callers while preserving quotas for both', () => {
