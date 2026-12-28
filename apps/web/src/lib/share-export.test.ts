@@ -4,6 +4,7 @@ import type { ComparisonResult } from '@/lib/api';
 import {
   pickTopCrossExamineKeys,
   crossExamineToMarkdown,
+  briefToMarkdown,
   comparisonToMarkdown,
   passagesToBibtex,
   weighToMarkdown,
@@ -115,6 +116,19 @@ describe('share-export', () => {
     expect(md).toContain('**Source:** `jev`');
     expect(md).toContain('torah:Genesis:1:3');
     expect(md).toContain('Allah is the Light of the heavens and the earth.');
+  });
+
+  it('exports a brief with every corpus and explicit not-assessed gaps', () => {
+    const md = briefToMarkdown(
+      sampleCrossExamine,
+      'https://yadailm.org/en/brief?q=creation',
+    );
+    expect(md).toContain('# Research brief: "creation of light"');
+    expect(md).toContain('| Torah (Pentateuch) | addressed |');
+    expect(md).toContain('| Talmud (Babylonian) | unaddressed |');
+    expect(md).toContain('## Not assessed');
+    expect(md).toContain('no candidates returned; not a model-judged silence.');
+    expect((md.match(/^\| /gm) ?? []).length).toBeGreaterThanOrEqual(11);
   });
 
   it('exports Comparison to Markdown with citations and alignments', () => {

@@ -45,6 +45,8 @@ const FILES = [
   'src/components/ReadingComfortBar.tsx',
   'src/components/ReadingRoomShelf.tsx',
   'src/components/ReadingRoomBrowser.tsx',
+  'src/components/CoverageMap.tsx',
+  'src/app/[locale]/brief/BriefClient.tsx',
   // The legal pages use getTranslations on the server; this guard only parses
   // client-side useTranslations bindings.
 ];
@@ -77,7 +79,7 @@ for (const locale of LOCALES) {
 function usedKeys(file: string): string[] {
   const src = readFileSync(join(webRoot, file), 'utf8');
   const keys: string[] = [];
-  for (const m of src.matchAll(/\b(?:t|[a-z][a-zA-Z]*T)\(\s*'([a-zA-Z0-9_.]+)'/g)) keys.push(m[1]);
+  for (const m of src.matchAll(/\b(?:t|[a-z][a-zA-Z]*T)\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)) keys.push(m[1]);
   return keys;
 }
 
@@ -96,7 +98,7 @@ describe('journey and recitation messages', () => {
       // const speechT = useTranslations('speech')  ->  speechT reads `speech`
       const namespaceOf: Record<string, string> = {};
       for (const m of src.matchAll(
-        /const\s+([a-zA-Z_$][\w$]*)\s*=\s*useTranslations\(\s*'([a-zA-Z0-9_]+)'/g
+        /const\s+([a-zA-Z_$][\w$]*)\s*=\s*useTranslations\(\s*['"]([a-zA-Z0-9_]+)['"]/g
       )) {
         namespaceOf[m[1]] = m[2];
       }
@@ -105,7 +107,7 @@ describe('journey and recitation messages', () => {
       const checked = new Set<string>();
 
       for (const [variable, namespace] of Object.entries(namespaceOf)) {
-        const pattern = new RegExp(`\\b${variable}\\(\\s*'([a-zA-Z0-9_.]+)'`, 'g');
+        const pattern = new RegExp(`\\b${variable}\\(\\s*['"]([a-zA-Z0-9_.]+)['"]`, 'g');
         for (const m of src.matchAll(pattern)) {
           const path = `${namespace}.${m[1]}`;
           checked.add(path);
@@ -144,7 +146,7 @@ describe('journey and recitation messages', () => {
     // vacuously by finding no keys to check.
     for (const file of FILES) {
       const src = readFileSync(join(webRoot, file), 'utf8');
-      expect(/useTranslations\(\s*'[a-zA-Z0-9_]+'/.test(src), `${file} declares no namespace`).toBe(true);
+      expect(/useTranslations\(\s*['"][a-zA-Z0-9_]+['"]/.test(src), `${file} declares no namespace`).toBe(true);
       expect(usedKeys(file).length, `${file} uses no translation keys`).toBeGreaterThan(0);
       expect(/const\s+[a-zA-Z_$][\w$]*\s*=\s*useTranslations\(/.test(src), `${file} binds no translator`).toBe(true);
     }

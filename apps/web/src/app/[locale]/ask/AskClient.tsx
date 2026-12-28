@@ -208,6 +208,12 @@ function AskInner() {
                 </Link>
               ) : null}
               {topKeys.length > 0 ? (
+                <Link href={`/brief?q=${encodeURIComponent(result.query)}`} className="btn btn-primary">
+                  <FileText className="h-4 w-4" aria-hidden />
+                  Brief
+                </Link>
+              ) : null}
+              {topKeys.length > 0 ? (
                 <AddToJourney
                   passageKeys={topKeys}
                   defaultNewName={result.query}

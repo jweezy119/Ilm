@@ -7,6 +7,7 @@
 
 import type { CrossExaminationResponse, Passage, TextId, WeighResponse } from '@ilm/shared';
 import type { ComparisonResult } from '@/lib/api';
+import { coverageEntries } from './briefCoverage';
 import { getTextLabel, percent } from '@/lib/utils';
 import { getSiteOrigin } from './site';
 
@@ -85,6 +86,63 @@ export function crossExamineToMarkdown(
       lines.push(`> ${p.translation}`);
       lines.push('');
     }
+  }
+
+  return lines.join('\n').trim() + '\n';
+}
+
+/** Export a brief: coverage for every corpus, evidence for populated ones, gaps. */
+export function briefToMarkdown(
+  result: CrossExaminationResponse,
+  shareUrl?: string,
+): string {
+  const entries = coverageEntries(result);
+  const lines: string[] = [];
+  lines.push(`# Research brief: "${result.query}"`);
+  lines.push('');
+  lines.push(`- **Source:** \`${result.source}\``);
+  if (shareUrl) lines.push(`- **Reproduce:** ${shareUrl}`);
+  lines.push(
+    `- **Coverage:** ${entries.filter((entry) => entry.corpus).length} of ${entries.length} corpora assessed`,
+  );
+  lines.push('');
+
+  lines.push('| Corpus | Status | Passages | Top passage | Relevance |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  for (const { textId, corpus, status } of entries) {
+    const top = corpus?.passages[0];
+    lines.push(
+      `| ${getTextLabel(textId as TextId)} | ${status} | ${corpus?.passages.length ?? 0} | ${
+        top ? `${top.passage.book} ${top.passage.chapter}:${top.passage.verse}` : '—'
+      } | ${top ? percent(top.score) : '—'} |`,
+    );
+  }
+
+  lines.push('');
+  for (const { textId, corpus } of entries) {
+    if (!corpus || corpus.passages.length === 0) continue;
+    lines.push(`## ${getTextLabel(textId as TextId)} (${corpus.verdict})`);
+    lines.push('');
+    for (const hit of corpus.passages.slice(0, 3)) {
+      const p = hit.passage;
+      lines.push(`### ${p.book} ${p.chapter}:${p.verse} — ${percent(hit.score)}`);
+      if (p.originalText) {
+        lines.push(`> ${p.originalText}`);
+        lines.push('>');
+      }
+      lines.push(`> ${p.translation}`);
+      lines.push('');
+    }
+  }
+
+  const silent = entries.filter((entry) => entry.status === 'not_assessed');
+  if (silent.length > 0) {
+    lines.push('## Not assessed');
+    lines.push('');
+    for (const { textId } of silent) {
+      lines.push(`- ${getTextLabel(textId as TextId)}: no candidates returned; not a model-judged silence.`);
+    }
+    lines.push('');
   }
 
   return lines.join('\n').trim() + '\n';
