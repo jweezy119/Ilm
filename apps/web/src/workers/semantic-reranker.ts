@@ -37,6 +37,15 @@ export function semanticLoadMs(): number | null {
   return warmLoadMs;
 }
 
+/** Last warmup outcome, readable from the worker global by diagnostics/tests. */
+export function semanticDiagnostic(): { ready: boolean; loadMs: number | null; error?: string } {
+  return (globalThis as { __ilmSemantic?: { ready: boolean; loadMs: number | null; error?: string } }).__ilmSemantic ?? { ready: false, loadMs: null };
+}
+
+function recordDiagnostic(next: { ready: boolean; loadMs: number | null; error?: string }): void {
+  (globalThis as { __ilmSemantic?: typeof next }).__ilmSemantic = next;
+}
+
 /** Pure blend+sort (unit-tested): unsaturated, stable, length-preserving. */
 export function blendSemanticScores<T extends SemanticHit>(hits: readonly T[], sims: readonly number[]): T[] {
   const blended = hits.map((hit, i) => {
@@ -148,9 +157,13 @@ export async function warmupSemanticReranker(): Promise<{ ready: boolean; loadMs
   const started = Date.now();
   try {
     await embedTexts(['warmup']);
-    return { ready: true, loadMs: warmLoadMs ?? Date.now() - started, modelBytes: await estimateModelBytes() };
+    const loadMs = warmLoadMs ?? Date.now() - started;
+    recordDiagnostic({ ready: true, loadMs });
+    return { ready: true, loadMs, modelBytes: await estimateModelBytes() };
   } catch (error) {
-    console.warn('[semantic] warmup failed:', error instanceof Error ? error.message : String(error));
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('[semantic] warmup failed:', message);
+    recordDiagnostic({ ready: false, loadMs: null, error: message.slice(0, 500) });
     return { ready: false, loadMs: null, modelBytes: await estimateModelBytes() };
   }
 }
