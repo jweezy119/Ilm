@@ -116,6 +116,14 @@ export class LruCache<T> {
     this.bytes = 0;
   }
 
+  delete(key: string): boolean {
+    const hit = this.store.get(key);
+    if (!hit) return false;
+    this.store.delete(key);
+    this.bytes -= hit.size;
+    return true;
+  }
+
   get stats() {
     const total = this.hits + this.misses;
     return {
@@ -184,6 +192,18 @@ export const catalogueCache = new LruCache<unknown>({
 export const searchCache = new LruCache<unknown>({
   ttlMs: Number(process.env.SEARCH_CACHE_TTL_MS ?? 60_000),
   max: 50,
+});
+
+/**
+ * Judge outputs that depend only on the query text (intent, theme expansion).
+ * Keyed by normalized query + judge policy/model version (see query-normalize.ts);
+ * a hit never touches the judge, so it never increments the Jev spend ledger.
+ * Bounded TTL/LRU; intentionally NOT cleared on corpus invalidation — an intent
+ * classification does not change when a passage is added.
+ */
+export const judgeOutputCache = new LruCache<unknown>({
+  ttlMs: Number(process.env.JUDGE_OUTPUT_CACHE_TTL_MS ?? 10 * 60_000),
+  max: 256,
 });
 
 /**

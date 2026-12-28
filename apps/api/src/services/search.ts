@@ -17,6 +17,11 @@ import { isPackStorageEnabled } from '../lib/pack-store';
 import { searchCache } from '../lib/corpus-cache';
 import { applyBrainBoost, getSignalBoosts, recallQueryMemory, rememberQueryJudgments } from './brain';
 import { bridgeModernConcept } from './concept-bridge';
+import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
+import { getManifestFingerprint } from '../lib/corpus-fingerprint';
+import { exactQueryKey, normalizeQueryKey } from '../lib/query-normalize';
+import { searchMetrics } from './search-metrics';
+import { staticExpansionForQuery } from './static-expansion';
 
 export { initializeOramaIndex };
 
@@ -120,7 +125,14 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
      * seconds for a better-ranked list, and got none of that when the budget was
      * gone.
      */
-    if (judgeLeft()) {
+    // Deterministic static table first (Phase 2.3): when it recognises the
+    // query the Jev expansion is not consulted at all. Provenance is unchanged —
+    // widened passages still name the term that reached them.
+    const staticExp = staticExpansionForQuery(query.query);
+    if (staticExp) {
+      expansion = staticExp;
+      searchMetrics.recordStaticExpansion();
+    } else if (judgeLeft()) {
       expansion = await expandQueryTheme(query.query);
     }
   }
@@ -306,6 +318,18 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
   const verdict: CorpusVerdict = reranked?.verdict ?? 'unknown';
   const rerankSource: ScoreSource = reranked?.source ?? 'derived';
 
+  /*
+   * Diversity guard (Phase 1.4): defer, never drop. At most
+   * DIVERSITY_MAX_PER_TRADITION passages of one tradition lead the window;
+   * the rest fill in behind in their original order, so totals and deep
+   * pages are unchanged. Never applied under an `unaddressed` verdict —
+   * silence is preserved exactly as judged.
+   */
+  const diversified =
+    verdict === 'unaddressed'
+      ? ordered
+      : applyDiversityGuard(ordered, (c) => ({ passageKey: c.view.passageKey, textId: c.view.textId }));
+
   // Fetch bounded, anonymized aggregate study-signal boosts for these candidates.
   // Never overrides an `unaddressed` verdict and never saturates scores to 1.00.
   const signalBoosts = await signalBoostsPromise;
@@ -316,7 +340,7 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
    * Ranking above is done from the retrieval documents, so the only rows that
    * need their full shape are the ones the reader will actually see.
    */
-  const page = ordered.slice(query.offset, query.offset + query.limit);
+  const page = diversified.slice(query.offset, query.offset + query.limit);
   const pagePassages = await getPassagesByKeys(page.map((c) => c.hit.document.passageKey));
   const pageByKey = new Map(pagePassages.map((p) => [p.passageKey, p]));
 
@@ -477,27 +501,103 @@ function scoreCandidate(bm25: number, density: number, coverage: number): number
   return Number.isFinite(covered) ? Math.min(1, covered) : 0;
 }
 
+/** Max passages of one tradition allowed to lead the examined window before deferral. */
+export const DIVERSITY_MAX_PER_TRADITION = 8;
+
+/**
+ * Diversity guard: greedy first pass capped per tradition, then the deferred
+ * remainder in original order. Pure reordering — nothing is dropped, scores
+ * are untouched, and a single-tradition filter degrades to the input order.
+ */
+export function applyDiversityGuard<T>(
+  items: readonly T[],
+  keyOf: (item: T) => { passageKey: string; textId: string },
+  maxPerTradition = DIVERSITY_MAX_PER_TRADITION
+): T[] {
+  if (items.length === 0 || maxPerTradition <= 0) return [...items];
+  const counts = new Map<string, number>();
+  const lead: T[] = [];
+  const deferred: T[] = [];
+  for (const item of items) {
+    const { textId } = keyOf(item);
+    const tradition = TEXT_TRADITION_ID[textId as TextId] ?? textId;
+    const seen = counts.get(tradition) ?? 0;
+    if (seen < maxPerTradition) {
+      counts.set(tradition, seen + 1);
+      lead.push(item);
+    } else {
+      deferred.push(item);
+    }
+  }
+  return [...lead, ...deferred];
+}
+
+/**
+ * Literal suggest fast path (Phase 1.1): engine hits only — no intent, no
+ * expansion, no brain memory, no signal boosts, no hydration, no judge.
+ * Returns at most `limit` (<=10) citation strings.
+ */
+export async function searchSuggest(
+  rawQuery: string,
+  limit = 5,
+  searchFn: typeof searchIndex = searchIndex
+): Promise<string[]> {
+  const term = rawQuery.trim();
+  const capped = Math.min(10, Math.max(1, Math.floor(limit) || 5));
+  if (term.length < 2) return [];
+  // Oversample for dedupe: several hits can share one citation label.
+  const result = await searchFn({ term, limit: capped * 2, offset: 0 });
+  const seen = new Set<string>();
+  const suggestions: string[] = [];
+  for (const hit of result.hits) {
+    const label = `${hit.document.book} ${hit.document.chapter}:${hit.document.verse}`;
+    if (seen.has(label)) continue;
+    seen.add(label);
+    suggestions.push(label);
+    if (suggestions.length >= capped) break;
+  }
+  return suggestions;
+}
+
 export async function runFullText(term: string, query: SearchQuery) {
   const limit = Math.min(query.limit + query.offset + EXAMINATION_SLACK, MAX_HYDRATE);
   /*
-   * Cached by the query and filters, and by nothing else.
+   * Cached by the query and filters, partitioned by manifest fingerprint.
    *
-   * This pass is a pure function of what is in the database, which is why it is
-   * safe to hold onto: the judge rerank, the Central Brain boosts and the signal
-   * weighting all run after it and none of them are stored here. The cache is
-   * cleared with the corpus on re-ingest.
+   * Exact/original spelling first, then the script-safe normalized key
+   * (case/whitespace/diacritic) — both under the current corpus fingerprint,
+   * so a re-ingest can never serve the previous corpus' result set. The
+   * retrieval term itself is never normalized:
+   * the reader's original query goes to the engine untouched.
+   * Cleared with the corpus on re-ingest, like the passage cache.
    */
-  const key = `search:fulltext:${term}::${JSON.stringify({
+  const optsKey = JSON.stringify({
     texts: query.filters?.texts ?? null,
     books: query.filters?.books ?? null,
     chapters: query.filters?.chapters ?? null,
     languages: query.filters?.languages ?? null,
     themes: query.filters?.themes ?? null,
     limit,
-  })}`;
+    coverageWeight: COVERAGE_WEIGHT,
+    densityWeight: DENSITY_WEIGHT,
+  });
+  const fp = getManifestFingerprint();
+  const exactKey = `search:fulltext:${fp}:exact:${exactQueryKey(term)}::${optsKey}`;
+  const normalizedKey = `search:fulltext:${fp}:norm:${normalizeQueryKey(term)}::${optsKey}`;
 
-  const hit = searchCache.get(key);
-  if (hit !== undefined) return hit as Awaited<ReturnType<typeof searchIndex>>;
+  const exactHit = searchCache.get(exactKey);
+  if (exactHit !== undefined) {
+    searchMetrics.recordFulltextCache(true);
+    return exactHit as Awaited<ReturnType<typeof searchIndex>>;
+  }
+  const normHit = searchCache.get(normalizedKey);
+  if (normHit !== undefined) {
+    searchMetrics.recordFulltextCache(true);
+    // Promote to the exact key so the reader's own spelling hits first next time.
+    searchCache.set(exactKey, normHit);
+    return normHit as Awaited<ReturnType<typeof searchIndex>>;
+  }
+  searchMetrics.recordFulltextCache(false);
 
   const result = await searchIndex({
     term,
@@ -510,7 +610,8 @@ export async function runFullText(term: string, query: SearchQuery) {
     offset: 0,
     properties: ['translation', 'book', 'themes'],
   });
-  searchCache.set(key, result);
+  searchCache.set(normalizedKey, result);
+  searchCache.set(exactKey, result);
   return result;
 }
 

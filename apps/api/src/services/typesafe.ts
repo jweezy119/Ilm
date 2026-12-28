@@ -16,7 +16,9 @@ import { Passage, CrossRef, CrossRefType, TextId, THEME_TAXONOMY, type ScoreSour
 
 // Re-exported so callers can keep importing the type from the module that uses it.
 export type { ScoreSource };
-import { createBoundedMemo } from '../lib/memo';
+import { judgeOutputCache } from '../lib/corpus-cache';
+import { judgeCacheVersion, normalizeQueryKey } from '../lib/query-normalize';
+import { searchMetrics } from './search-metrics';
 import { recordJevProviderError } from './jev-metrics';
 import { JevBusyError } from './jev-gate';
 import { getJevJudge, JevBudgetExhaustedError, JevProviderError } from './typesafe-client';
@@ -1481,10 +1483,34 @@ export interface QueryExpansion {
  * Jev picks from a closed set — the taxonomy — rather than inventing synonyms.
  * That keeps the answer consumable as code, which a generated term list would not.
  */
-const memoExpand = createBoundedMemo<Promise<QueryExpansion>>(200);
+/**
+ * Judge-output cache (intent/expansion): normalized query + policy/model
+ * version, bounded TTL/LRU. A hit returns before any judge call, so it cannot
+ * increment the Jev spend ledger. Rejections are evicted, never cached.
+ */
+function judgeCached<T>(kind: string, query: string, compute: () => Promise<T>): Promise<T> {
+  const key = `${judgeCacheVersion()}:${kind}:${normalizeQueryKey(query)}`;
+  const hit = judgeOutputCache.get(key) as Promise<T> | undefined;
+  if (hit !== undefined) {
+    searchMetrics.recordJudgeCacheHit();
+    // Only a cached model judgment counts as a Jev call avoided; a cached
+    // local fallback would have cost nothing anyway.
+    void hit.then((value) => {
+      const source = (value as { source?: string } | null)?.source;
+      if (source && source !== 'derived') searchMetrics.recordJevCallsAvoided();
+    }, () => undefined);
+    return hit;
+  }
+  const promise = compute();
+  promise.then(undefined, () => {
+    if (judgeOutputCache.get(key) === promise) judgeOutputCache.delete(key);
+  });
+  judgeOutputCache.set(key, promise);
+  return promise;
+}
 
 export async function expandQueryTheme(query: string): Promise<QueryExpansion> {
-  return memoExpand(normalizeQueryKey(query), () => expandQueryThemeUncached(query));
+  return judgeCached('expand', query, () => expandQueryThemeUncached(query));
 }
 
 async function expandQueryThemeUncached(query: string): Promise<QueryExpansion> {
@@ -1582,15 +1608,8 @@ const INTENT_KEYWORDS: Array<[SearchIntent, string[]]> = [
  * repeat of a popular query paid for a request that could only return the same
  * answer.
  */
-/** Case and spacing must not create two cache entries for one question. */
-function normalizeQueryKey(query: string): string {
-  return query.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-const memoIntent = createBoundedMemo<Promise<IntentResult>>(200);
-
 export async function classifySearchIntent(query: string): Promise<IntentResult> {
-  return memoIntent(normalizeQueryKey(query), () => classifySearchIntentUncached(query));
+  return judgeCached('intent', query, () => classifySearchIntentUncached(query));
 }
 
 async function classifySearchIntentUncached(query: string): Promise<IntentResult> {

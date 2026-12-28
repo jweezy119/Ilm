@@ -19,6 +19,7 @@ import { apiDailyQuotaPreHandler, resolveRateLimitMax } from '../lib/quotas';
 import { turnstilePreHandler } from '../lib/turnstile';
 import { jevGuard } from '../lib/jev-guard';
 import { cached, catalogueCache, onCorpusInvalidated } from '../lib/corpus-cache';
+import { setManifestFingerprint } from '../lib/corpus-fingerprint';
 import { indexedTextIds, isIndexReady, engineName } from '../search/engine';
 import {
   prisma,
@@ -234,12 +235,15 @@ function buildCorpusManifest(): Promise<CorpusManifest> {
   return (async () => {
     const stats = await getCorpusStats();
     const coverage = await coverageCache(stats.totals.passages);
+    const fingerprint = manifestFingerprint(stats, coverage);
+    // Publish for search-cache partitioning (see lib/corpus-fingerprint.ts).
+    setManifestFingerprint(fingerprint);
     return {
       stats,
       coverage,
       generatedAt: Date.now(),
       version: manifestVersion,
-      fingerprint: manifestFingerprint(stats, coverage),
+      fingerprint,
     };
   })();
 }

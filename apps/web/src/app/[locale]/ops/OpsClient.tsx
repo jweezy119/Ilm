@@ -858,6 +858,24 @@ export function OpsClient() {
           <JudgeRoutingPanel routing={snapshot.judgeRouting} telemetry={snapshot.judgeTelemetry} />
         </Card>
 
+        {snapshot.searchFastPath ? (
+          <Card title="Search fast paths" aside={<StatusPill tone="muted">Counts only</StatusPill>}>
+            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              <HealthStat label="Suggest requests" value={formatNumber(snapshot.searchFastPath.suggest.requests)} />
+              <HealthStat label="Suggest cache hit" value={`${snapshot.searchFastPath.suggest.hitRatePct}%`} />
+              <HealthStat label="Suggest p50 / p95" value={`${snapshot.searchFastPath.suggest.p50Ms} ms / ${snapshot.searchFastPath.suggest.p95Ms} ms`} />
+              <HealthStat label="Fulltext cache hit" value={`${snapshot.searchFastPath.fulltextCache.hitRatePct}%`} />
+              <HealthStat label="Judge cache hits" value={formatNumber(snapshot.searchFastPath.judgeCacheHits)} />
+              <HealthStat label="Jev calls avoided" value={formatNumber(snapshot.searchFastPath.jevCallsAvoided)} />
+              <HealthStat label="Static expansions" value={formatNumber(snapshot.searchFastPath.staticExpansionUsed)} />
+              <HealthStat label="Derived vs Jev" value={snapshot.efficiency ? `${Math.round(snapshot.efficiency.jevDerivedShare)}% derived` : '—'} />
+            </dl>
+            <p className="mt-2 text-[11px] text-fg-faint">
+              Per-process counters; no raw queries, IPs, or user IDs. See the reader-usage note above.
+            </p>
+          </Card>
+        ) : null}
+
         <Card
           title="Jev ledger telemetry"
           aside={

@@ -306,6 +306,17 @@ export interface OpsSnapshot {
   licenses: OpsLicenses;
   system: OpsSystem | null;
   systemError?: string | null;
+  /** Search fast-path counters (counts/timings only, no queries). */
+  searchFastPath?: OpsSearchFastPath | null;
+}
+
+export interface OpsSearchFastPath {
+  suggest: { requests: number; cacheHits: number; cacheMisses: number; hitRatePct: number; p50Ms: number; p95Ms: number; samples: number };
+  fulltextCache: { hits: number; misses: number; hitRatePct: number };
+  judgeCacheHits: number;
+  jevCallsAvoided: number;
+  staticExpansionUsed: number;
+  manifestFingerprint?: string;
 }
 
 export type SpendTone = 'green' | 'amber' | 'red' | 'neutral';
@@ -509,6 +520,7 @@ const OPS_ALLOWED_FIELDS = [
   'licenses',
   'system',
   'systemError',
+  'searchFastPath',
 ] as const;
 
 const OPS_PII_KEY = /^(api[_-]?key|token|secret|password|authorization|query|^q$|prompt|email|ip(?:v4|6)?|userId|user_id|passageText|claimText|text)$/i;

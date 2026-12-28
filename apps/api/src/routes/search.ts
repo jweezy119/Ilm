@@ -16,7 +16,10 @@ import { apiDailyQuotaPreHandler } from '../lib/quotas';
 import { jevGuard } from '../lib/jev-guard';
 import { turnstilePreHandler } from '../lib/turnstile';
 import { requestIdentity } from '../lib/edge-trust';
-import { searchPassages, logSearch, getIndexStats } from '../services/search';
+import { searchPassages, searchSuggest, logSearch, getIndexStats } from '../services/search';
+import { getManifestFingerprint } from '../lib/corpus-fingerprint';
+import { normalizeQueryKey } from '../lib/query-normalize';
+import { searchMetrics } from '../services/search-metrics';
 import { crossExamine } from '../services/cross-examine';
 import { highRigorRequested, weighInput } from '../services/weigh';
 import { getPassageByKey, resolvePassage, getPassagesByChapter } from '../services/passage';
@@ -93,35 +96,33 @@ app.post('/api/search', {
 });
 
 app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>, reply: FastifyReply) => {
+  const startedAt = Date.now();
   const q = cleanUserText(request.query.q, 500);
   // Autocomplete is capped at ten suggestions so a client cannot use it as a
   // paginated passage enumerator; 120/min anonymous and 600/min licensed.
   const limit = clampInt(request.query.limit, 1, 10, 5);
   if (q.length < 2) return ok({ suggestions: [] });
 
-  const cacheKey = `${q.toLowerCase()}:${limit}`;
-  const cached = suggestCache.get(cacheKey);
-  if (cached) {
-    return reply.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=300').send({
+  // Server-memory cache only (this route stays on the Cloudflare bypass list):
+  // normalized prefix + manifest fingerprint + limit, short TTL/LRU.
+  const sent = (suggestions: string[], cacheHit: boolean) => {
+    searchMetrics.recordSuggestRequest(Date.now() - startedAt, cacheHit);
+    return reply.header('Cache-Control', 'private, max-age=45, stale-while-revalidate=45').send({
       success: true,
-      data: { suggestions: cached.slice(0, limit) },
+      data: { suggestions },
     });
-  }
+  };
 
-  // Autocomplete must be literal: expansion/Judging per keystroke would make
-  // the endpoint as expensive as a real search and add latency to typing.
-  const result = await searchPassages({ query: q, limit, offset: 0, includeScores: false, semantic: false, expand: false });
-  const suggestions = result.results.map((r) => `${r.passage.book} ${r.passage.chapter}:${r.passage.verse}`);
-  const unique = [...new Set(suggestions)].slice(0, limit);
+  const cacheKey = `${getManifestFingerprint()}:${normalizeQueryKey(q)}:${limit}`;
+  const cached = suggestCache.get(cacheKey);
+  if (cached) return sent(cached.slice(0, limit), true);
+
+  // Literal fast path: intent forced unknown, semantic/expand off, engine hits
+  // only — no Jev calls, no full ranking, no hydration per keystroke.
+  const unique = await searchSuggest(q, limit);
   void recordProductUsage({ surface: 'search', category: 'suggest', key: 'suggest' });
-  for (const hit of result.results.slice(0, 10)) {
-    void recordProductUsage({ surface: 'search', category: 'text', key: hit.passage.textId });
-  }
   suggestCache.set(cacheKey, unique);
-  return reply.header('Cache-Control', 'public, max-age=45, stale-while-revalidate=300').send({
-    success: true,
-    data: { suggestions: unique },
-  });
+  return sent(unique, false);
 });
 
 app.post('/api/search/intent', {
