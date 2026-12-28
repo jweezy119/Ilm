@@ -1,0 +1,160 @@
+/**
+ * Optional on-device semantic reranker (Phase 3.1) — worker-only, opt-in.
+ *
+ * The neural embedder is NEVER bundled: it is lazy-imported from a pinned CDN
+ * build only after the reader opts in, cached by the browser Cache API, and
+ * any failure (no WebGPU/WASM, no quota, offline, CDN down) degrades to the
+ * lexical ranking that was already computed. Search never waits on download:
+ * the coordinator only calls this once a warmup has already succeeded.
+ *
+ * Model: Xenova/paraphrase-multilingual-MiniLM-L12-v2 (384-dim, covers the
+ * corpus scripts), q8. Scores are blended unsaturated (<=0.99); reranking
+ * reorders local hits only and never changes verdict/source labels.
+ */
+
+export const SEMANTIC_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+export const SEMANTIC_CACHE_NAME = 'transformers-cache';
+const SEMANTIC_CDN_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/+esm';
+const SEMANTIC_WEIGHT = 0.35;
+export const SEMANTIC_TOP_N = 20;
+
+export interface SemanticHit {
+  passageKey: string;
+  translation: string;
+  score: number;
+  [key: string]: unknown;
+}
+
+type FeatureExtractor = (
+  input: string | string[],
+  options: { pooling: 'mean'; normalize: boolean }
+) => Promise<{ data: Float32Array | number[]; dims: number[] }>;
+
+let extractorPromise: Promise<FeatureExtractor> | null = null;
+let warmLoadMs: number | null = null;
+
+export function semanticLoadMs(): number | null {
+  return warmLoadMs;
+}
+
+/** Pure blend+sort (unit-tested): unsaturated, stable, length-preserving. */
+export function blendSemanticScores<T extends SemanticHit>(hits: readonly T[], sims: readonly number[]): T[] {
+  const blended = hits.map((hit, i) => {
+    const sim = Math.max(0, Math.min(1, sims[i] ?? 0));
+    const score = Math.min(0.99, hit.score * (1 - SEMANTIC_WEIGHT * (1 - sim)));
+    return { hit: score === hit.score ? hit : { ...hit, score: Math.round(score * 1000) / 1000 }, index: i };
+  });
+  return blended
+    .sort((a, b) => b.hit.score - a.hit.score || a.index - b.index)
+    .map(({ hit }) => hit);
+}
+
+async function loadExtractor(): Promise<FeatureExtractor> {
+  if (!extractorPromise) {
+    extractorPromise = (async () => {
+      // webpackIgnore: keep this out of every bundle; it is a separate,
+      // opt-in cached asset fetched only on explicit user enable.
+      const mod = (await import(
+        /* webpackIgnore: true */ SEMANTIC_CDN_URL as string
+      )) as { pipeline: (task: string, model: string, opts: Record<string, unknown>) => Promise<unknown> };
+      const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
+      const started = Date.now();
+      try {
+        return (await mod.pipeline('feature-extraction', SEMANTIC_MODEL, {
+          dtype: 'q8',
+          device,
+        })) as FeatureExtractor;
+      } catch {
+        // WebGPU unavailable/failed in this browser: WASM is the fallback.
+        return (await mod.pipeline('feature-extraction', SEMANTIC_MODEL, {
+          dtype: 'q8',
+          device: 'wasm',
+        })) as FeatureExtractor;
+      } finally {
+        warmLoadMs = Date.now() - started;
+      }
+    })().catch((error) => {
+      extractorPromise = null;
+      warmLoadMs = null;
+      throw error;
+    });
+  }
+  return extractorPromise;
+}
+
+async function embedTexts(texts: string[]): Promise<number[][]> {
+  const extractor = await loadExtractor();
+  const result = await extractor(texts, { pooling: 'mean', normalize: true });
+  const { dims } = result;
+  const flat = result.data as Float32Array;
+  if (dims.length === 2) {
+    const [rows, width] = dims;
+    return Array.from({ length: rows }, (_, r) => Array.from(flat.slice(r * width, (r + 1) * width)));
+  }
+  return [Array.from(flat)];
+}
+
+function cosine(a: number[], b: number[]): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i += 1) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na === 0 || nb === 0) return 0;
+  return Math.max(0, dot / (Math.sqrt(na) * Math.sqrt(nb)));
+}
+
+/** Approximate cached model bytes (best-effort measurement for Settings). */
+export async function estimateModelBytes(): Promise<number> {
+  try {
+    if (typeof caches === 'undefined') return 0;
+    const cache = await caches.open(SEMANTIC_CACHE_NAME);
+    const keys = await cache.keys();
+    let total = 0;
+    for (const req of keys) {
+      const res = await cache.match(req);
+      const len = res?.headers.get('content-length');
+      if (len) total += Number(len) || 0;
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
+/** Download+load the model in the background and measure startup. */
+export async function warmupSemanticReranker(): Promise<{ ready: boolean; loadMs: number | null; modelBytes: number }> {
+  const started = Date.now();
+  try {
+    await embedTexts(['warmup']);
+    return { ready: true, loadMs: warmLoadMs ?? Date.now() - started, modelBytes: await estimateModelBytes() };
+  } catch {
+    return { ready: false, loadMs: null, modelBytes: await estimateModelBytes() };
+  }
+}
+
+/** Rerank the top-N hits by on-device embedding similarity; rest keep order. */
+export async function rerankHitsSemantic<T extends SemanticHit>(query: string, hits: readonly T[]): Promise<T[]> {
+  const top = hits.slice(0, SEMANTIC_TOP_N);
+  const rest = hits.slice(SEMANTIC_TOP_N);
+  if (top.length === 0) return [...hits];
+  const vectors = await embedTexts([query, ...top.map((h) => h.translation)]);
+  const [queryVec, ...docVecs] = vectors;
+  const sims = docVecs.map((v) => cosine(queryVec, v));
+  return [...blendSemanticScores(top, sims), ...rest];
+}
+
+/** Drop the loaded extractor and the cached model asset. */
+export async function clearSemanticReranker(): Promise<void> {
+  extractorPromise = null;
+  warmLoadMs = null;
+  try {
+    if (typeof caches !== 'undefined') await caches.delete(SEMANTIC_CACHE_NAME);
+  } catch {
+    // Best-effort: browser may retain cache until eviction.
+  }
+}

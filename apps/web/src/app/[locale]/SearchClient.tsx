@@ -214,7 +214,11 @@ function SearchInner() {
             trimmed,
             texts,
             40,
-            { fingerprint: manifestFingerprintRef.current },
+            {
+              fingerprint: manifestFingerprintRef.current,
+              semanticOptIn:
+                process.env.NEXT_PUBLIC_ILM_SEMANTIC_RERANKER === '1' || mod.getSemanticRerankerOptIn(),
+            },
             useSemantic
           );
           if (!result) {

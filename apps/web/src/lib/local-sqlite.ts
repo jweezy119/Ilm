@@ -20,6 +20,7 @@ import {
   type FilterSortItem,
   type FilterSortOptions,
 } from './quantized-vec';
+import { applyLocalPreferenceBoost } from './local-signals';
 
 export const LOCAL_INDEX_OPT_IN_KEY = 'ilm-local-index-opt-in';
 export const MIN_REQUIRED_QUOTA_BYTES = 12 * 1024 * 1024; // 12 MB headroom for compact canon
@@ -64,11 +65,58 @@ export interface LocalIndexDeps {
   fingerprint?: string;
   /** Allow non-compact scopes (strict opt-in; default compact-only). */
   expandedScope?: boolean;
+  /** Phase 3.1 on-device semantic reranker (strict opt-in, default off). */
+  semanticOptIn?: boolean;
+}
+
+export const SEMANTIC_RERANKER_OPT_IN_KEY = 'ilm-semantic-reranker-opt-in';
+export const SEMANTIC_MIN_FREE_QUOTA_BYTES = 200 * 1024 * 1024;
+
+export function getSemanticRerankerOptIn(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SEMANTIC_RERANKER_OPT_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSemanticRerankerOptIn(enabled: boolean): void {
+  try {
+    if (enabled) window.localStorage.setItem(SEMANTIC_RERANKER_OPT_IN_KEY, '1');
+    else window.localStorage.removeItem(SEMANTIC_RERANKER_OPT_IN_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+  if (!enabled) {
+    semanticReady = false;
+    semanticWarmupPromise = null;
+  }
+}
+
+export function isSemanticRerankerEnabled(deps: LocalIndexDeps = {}): boolean {
+  if (deps.semanticOptIn !== undefined) return deps.semanticOptIn;
+  return process.env.NEXT_PUBLIC_ILM_SEMANTIC_RERANKER === '1' || getSemanticRerankerOptIn();
+}
+
+/** Device capability gate: WebGPU, or WASM SIMD. Never throws. */
+export function hasSemanticCapability(
+  nav: { gpu?: unknown } | undefined = typeof navigator !== 'undefined' ? (navigator as { gpu?: unknown }) : undefined
+): boolean {
+  try {
+    if (nav && 'gpu' in nav && nav.gpu) return true;
+    if (typeof WebAssembly === 'undefined') return false;
+    // Minimal SIMD probe: v128.const must validate where SIMD is supported.
+    return WebAssembly.validate(new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x07, 0x04, 0x01, 0x00, 0x78, 0x00, 0x00, 0x0a, 0x09, 0x01, 0x07, 0x00, 0xfd, 0x0c, 0x00, 0x0b]));
+  } catch {
+    return false;
+  }
 }
 
 let activeWorker: WorkerLike | null = null;
 let activeScopeKey: string | null = null;
 let activeFingerprint: string | null = null;
+let semanticReady = false;
+let semanticWarmupPromise: Promise<void> | null = null;
 /** Shared in-flight initialisation, so concurrent searches cannot spawn two workers. */
 let workerInit: Promise<WorkerLike | null> | null = null;
 let nextRequestId = 1;
@@ -84,6 +132,8 @@ export function resetLocalIndexForTests(): void {
   activeWorker = null;
   activeScopeKey = null;
   activeFingerprint = null;
+  semanticReady = false;
+  semanticWarmupPromise = null;
   workerInit = null;
   nextRequestId = 1;
   state = {
@@ -143,9 +193,12 @@ type WorkerRequestBody =
   | { type: 'search'; query: string; texts?: string[]; limit?: number; semantic?: boolean }
   | { type: 'filterSort'; items: FilterSortItem[]; options?: FilterSortOptions }
   | { type: 'status' }
-  | { type: 'clear' };
+  | { type: 'clear' }
+  | { type: 'semanticWarmup' }
+  | { type: 'semanticRerank'; query: string; hits: Array<{ passageKey: string; textId: string; book: string; chapter: number; verse: number; translation: string; score: number }> }
+  | { type: 'semanticClear' };
 
-function sendWorkerRequest(worker: WorkerLike, req: WorkerRequestBody): Promise<WorkerResponse> {
+function sendWorkerRequest(worker: WorkerLike, req: WorkerRequestBody, timeoutMs = 15_000): Promise<WorkerResponse> {
   const id = nextRequestId++;
   const payload = { ...req, id } as WorkerRequest;
 
@@ -162,7 +215,7 @@ function sendWorkerRequest(worker: WorkerLike, req: WorkerRequestBody): Promise<
     const timer = setTimeout(() => {
       cleanup();
       reject(new Error('Worker request timed out'));
-    }, 15_000);
+    }, timeoutMs);
 
     function cleanup() {
       clearTimeout(timer);
@@ -307,6 +360,39 @@ async function initialiseWorker(deps: LocalIndexDeps, scopeKey: string): Promise
 }
 
 /**
+ * Fire-and-forget semantic warmup (Phase 3.1): capability + quota gated,
+ * never awaited by the search that triggered it. Later searches rerank
+ * only once this has reported ready.
+ */
+function warmupSemanticOnce(worker: WorkerLike, deps: LocalIndexDeps = {}): void {
+  if (semanticWarmupPromise || semanticReady) return;
+  const promise = (async () => {
+    if (!hasSemanticCapability()) return;
+    const storage =
+      deps.storage ??
+      (typeof navigator !== 'undefined' ? (navigator.storage as LocalIndexDeps['storage']) : undefined);
+    if (typeof storage?.estimate === 'function') {
+      try {
+        const est = await storage.estimate();
+        if (est.quota !== undefined && (est.quota ?? 0) - (est.usage ?? 0) < SEMANTIC_MIN_FREE_QUOTA_BYTES) return;
+      } catch {
+        return;
+      }
+    }
+    const res = await sendWorkerRequest(worker, { type: 'semanticWarmup' }, 180_000).catch(() => null);
+    if (res?.ok && res.type === 'semanticWarmup' && res.ready) semanticReady = true;
+  })().finally(() => {
+    if (semanticWarmupPromise === promise) semanticWarmupPromise = null;
+  });
+  semanticWarmupPromise = promise;
+  void promise.catch(() => undefined);
+}
+
+export function isSemanticReady(): boolean {
+  return semanticReady;
+}
+
+/**
  * Attempts a local-first keyword search on the compact canon via the Dedicated
  * OPFS Worker. Returns `null` on ANY fallback condition (feature disabled,
  * non-compact scope, OPFS unavailable, quota exceeded, worker error, or schema
@@ -338,9 +424,31 @@ export async function tryLocalCompactSearch(
         ready: false,
         unavailableReason: !res.ok && res.code === 'SCHEMA_DRIFT' ? 'schema_drift' : 'worker_error',
       };
+      semanticReady = false;
       worker.terminate();
       activeWorker = null;
       return null;
+    }
+
+    // Phase 3.2 local preference signals: bounded boost + diversity defer,
+    // device-only. No-op (order-stable) when the reader has no local history.
+    let hits = applyLocalPreferenceBoost(res.hits, query);
+
+    // Phase 3.1 semantic rerank: only when already warm; otherwise kick off
+    // the background download and return the lexical result immediately.
+    if (isSemanticRerankerEnabled(deps)) {
+      if (semanticReady) {
+        const reranked = await sendWorkerRequest(
+          worker,
+          { type: 'semanticRerank', query, hits: hits.map((h) => ({ ...h })) },
+          30_000
+        ).catch(() => null);
+        if (reranked?.ok && reranked.type === 'semanticRerank' && reranked.applied) {
+          hits = reranked.hits as typeof hits;
+        }
+      } else {
+        warmupSemanticOnce(worker, deps);
+      }
     }
 
     // Request persistent storage ONLY after a local query has actually succeeded once.
@@ -366,7 +474,7 @@ export async function tryLocalCompactSearch(
       },
       total: res.total,
       tookMs: res.tookMs,
-      verdict: res.hits.length > 0 ? 'addressed' : 'unaddressed',
+      verdict: hits.length > 0 ? 'addressed' : 'unaddressed',
       rerankSource: 'derived',
       matchMode: 'exact',
       suggestions: [],
@@ -374,7 +482,7 @@ export async function tryLocalCompactSearch(
       intentSource: 'derived',
       widenedTerms: [],
       expandedTheme: null,
-      results: res.hits.map((h) => ({
+      results: hits.map((h) => ({
         score: h.score,
         matchedFields: ['translation'],
         highlights: {},
@@ -393,6 +501,7 @@ export async function tryLocalCompactSearch(
       })),
     };
   } catch {
+    semanticReady = false;
     worker.terminate();
     activeWorker = null;
     state = { ...state, ready: false, unavailableReason: 'worker_error' };
@@ -410,6 +519,8 @@ export async function clearLocalSearchIndex(deps: LocalIndexDeps = {}): Promise<
     activeWorker.terminate();
     activeWorker = null;
   }
+  semanticReady = false;
+  semanticWarmupPromise = null;
   state = { ...state, ready: false, unavailableReason: null };
   void deps;
 }
@@ -422,6 +533,23 @@ export interface LocalIndexStatusSnapshot {
   vectorBytes: number;
   vectorDim: number;
   withinVectorBudget: boolean;
+  semanticReady?: boolean;
+  semanticLoadMs?: number | null;
+  semanticModelBytes?: number;
+}
+
+/** Clear the on-device semantic model asset (Phase 3.1); lexical index untouched. */
+export async function clearSemanticReranker(deps: LocalIndexDeps = {}): Promise<void> {
+  semanticReady = false;
+  semanticWarmupPromise = null;
+  if (activeWorker) {
+    try {
+      await sendWorkerRequest(activeWorker, { type: 'semanticClear' });
+    } catch {
+      // Worker may not implement it (older bundle) — cache clear below still runs.
+    }
+  }
+  void deps;
 }
 
 /**
@@ -440,6 +568,9 @@ export async function getLocalIndexStatus(): Promise<LocalIndexStatusSnapshot | 
       vectorBytes: res.vectorBytes,
       vectorDim: res.vectorDim,
       withinVectorBudget: res.vectorBytes <= MAX_VEC_OPFS_BYTES,
+      semanticReady: res.semanticReady ?? semanticReady,
+      semanticLoadMs: res.semanticLoadMs ?? null,
+      semanticModelBytes: res.semanticModelBytes ?? 0,
     };
   } catch {
     return null;

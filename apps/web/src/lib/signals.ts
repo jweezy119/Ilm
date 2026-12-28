@@ -5,6 +5,8 @@
  * zero session IDs. Never throws and never blocks navigation.
  */
 
+import { recordLocalSignal } from './local-signals';
+
 export type QuerySignalAction = 'click' | 'save' | 'compare';
 
 export function sendQuerySignal(
@@ -16,6 +18,10 @@ export function sendQuerySignal(
   const q = (query ?? '').trim();
   const key = (passageKey ?? '').trim();
   if (q.length < 2 || !key) return;
+
+  // Phase 3.2: same tap also feeds the private on-device preference store.
+  // It never leaves the device and is not part of the beacon payload.
+  recordLocalSignal(q, key, action);
 
   const payload = JSON.stringify({ query: q, passageKey: key, action });
   try {

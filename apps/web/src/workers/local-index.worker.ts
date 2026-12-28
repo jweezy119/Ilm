@@ -47,12 +47,24 @@ export interface CompactCanonPayload {
   passages: CompactPassageTuple[];
 }
 
+import {
+  clearSemanticReranker,
+  estimateModelBytes,
+  rerankHitsSemantic,
+  semanticLoadMs,
+  warmupSemanticReranker,
+  type SemanticHit,
+} from './semantic-reranker';
+
 export type WorkerRequest =
   | { id: number; type: 'init'; endpoint: string }
   | { id: number; type: 'search'; query: string; texts?: string[]; limit?: number; semantic?: boolean }
   | { id: number; type: 'filterSort'; items: FilterSortItem[]; options?: FilterSortOptions }
   | { id: number; type: 'status' }
-  | { id: number; type: 'clear' };
+  | { id: number; type: 'clear' }
+  | { id: number; type: 'semanticWarmup' }
+  | { id: number; type: 'semanticRerank'; query: string; hits: SemanticHit[] }
+  | { id: number; type: 'semanticClear' };
 
 export interface LocalSearchHit {
   passageKey: string;
@@ -79,8 +91,14 @@ export type WorkerResponse =
       vectorBytes: number;
       vectorDim: number;
       fingerprint?: string | null;
+      semanticReady?: boolean;
+      semanticLoadMs?: number | null;
+      semanticModelBytes?: number;
     }
   | { id: number; ok: true; type: 'clear' }
+  | { id: number; ok: true; type: 'semanticWarmup'; ready: boolean; loadMs: number | null; modelBytes: number }
+  | { id: number; ok: true; type: 'semanticRerank'; hits: LocalSearchHit[]; applied: boolean; latencyMs: number }
+  | { id: number; ok: true; type: 'semanticClear' }
   | { id: number; ok: false; code: 'OPFS_UNAVAILABLE' | 'SCHEMA_DRIFT' | 'WORKER_ERROR'; error: string };
 
 interface SyncAccessHandleLike {
@@ -427,10 +445,29 @@ export async function handleWorkerMessage(msg: WorkerRequest): Promise<WorkerRes
           vectorBytes,
           vectorDim,
           fingerprint: loadedFingerprint,
+          semanticReady: semanticLoadMs() !== null,
+          semanticLoadMs: semanticLoadMs(),
+          semanticModelBytes: await estimateModelBytes().catch(() => 0),
         };
       case 'clear':
         await clearOpfs();
         return { id: msg.id, ok: true, type: 'clear' };
+      case 'semanticWarmup': {
+        const res = await warmupSemanticReranker();
+        return { id: msg.id, ok: true, type: 'semanticWarmup', ...res };
+      }
+      case 'semanticRerank': {
+        const started = Date.now();
+        try {
+          const hits = await rerankHitsSemantic(msg.query, msg.hits);
+          return { id: msg.id, ok: true, type: 'semanticRerank', hits: hits as unknown as LocalSearchHit[], applied: true, latencyMs: Date.now() - started };
+        } catch {
+          return { id: msg.id, ok: true, type: 'semanticRerank', hits: msg.hits as unknown as LocalSearchHit[], applied: false, latencyMs: Date.now() - started };
+        }
+      }
+      case 'semanticClear':
+        await clearSemanticReranker();
+        return { id: msg.id, ok: true, type: 'semanticClear' };
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -68,6 +68,7 @@ export default function SettingsPage() {
   const [clearingCache, setClearingCache] = useState(false);
   const [localIndexOptIn, setLocalIndexOptInState] = useState(false);
   const [resultCacheOptIn, setResultCacheOptIn] = useState(false);
+  const [semanticOptIn, setSemanticOptIn] = useState(false);
   const [localIndexBusy, setLocalIndexBusy] = useState(false);
   const [localIndexSnapshot, setLocalIndexSnapshot] = useState<LocalIndexStatusSnapshot | null>(null);
   const [localIndexMsg, setLocalIndexMsg] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export default function SettingsPage() {
     void getLocalCacheStats().then((s) => setLocalCacheCount(s.entries));
     setLocalIndexOptInState(getLocalIndexOptIn());
     void import('@/lib/search-result-cache').then((mod) => setResultCacheOptIn(mod.getSearchResultCacheOptIn()));
+    void import('@/lib/local-sqlite').then((mod) => setSemanticOptIn(mod.getSemanticRerankerOptIn()));
   }, []);
   const [error, setError] = useState<string | null>(null);
 
@@ -446,8 +448,63 @@ export default function SettingsPage() {
               >
                 {ts('resultCacheClear')}
               </button>
+              <button
+                type="button"
+                aria-pressed={semanticOptIn}
+                disabled={localIndexBusy}
+                onClick={async () => {
+                  const mod = await import('@/lib/local-sqlite');
+                  const next = !semanticOptIn;
+                  mod.setSemanticRerankerOptIn(next);
+                  setSemanticOptIn(next);
+                }}
+                className={semanticOptIn ? 'btn btn-primary text-xs' : 'btn btn-secondary text-xs'}
+              >
+                {semanticOptIn ? ts('semanticDisable') : ts('semanticEnable')}
+              </button>
+              {semanticOptIn ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={localIndexBusy}
+                    onClick={async () => {
+                      setLocalIndexBusy(true);
+                      const mod = await import('@/lib/local-sqlite');
+                      await mod.clearSemanticReranker();
+                      setLocalIndexSnapshot(await mod.getLocalIndexStatus());
+                      setLocalIndexMsg(ts('semanticCleared'));
+                      setLocalIndexBusy(false);
+                    }}
+                    className="btn btn-secondary text-xs"
+                  >
+                    {ts('semanticClear')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={localIndexBusy}
+                    onClick={async () => {
+                      const mod = await import('@/lib/local-signals');
+                      mod.clearLocalSignals();
+                      setLocalIndexMsg(ts('signalsCleared'));
+                    }}
+                    className="btn btn-secondary text-xs"
+                  >
+                    {ts('signalsClear')}
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
+
+          {localIndexSnapshot && (localIndexSnapshot.semanticModelBytes ?? 0) > 0 ? (
+            <p className="mt-2 text-[11px] text-fg-faint">
+              {ts('semanticStatus', {
+                state: localIndexSnapshot.semanticReady ? ts('semanticReady') : ts('semanticNotReady'),
+                ms: localIndexSnapshot.semanticLoadMs ?? '—',
+                mb: ((localIndexSnapshot.semanticModelBytes ?? 0) / (1024 * 1024)).toFixed(1),
+              })}
+            </p>
+          ) : null}
 
           {localIndexSnapshot ? (
             <p
