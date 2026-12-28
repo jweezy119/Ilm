@@ -176,7 +176,14 @@ export async function rerankHitsSemantic<T extends SemanticHit>(query: string, h
   const vectors = await embedTexts([query, ...top.map((h) => h.translation)]);
   const [queryVec, ...docVecs] = vectors;
   const sims = docVecs.map((v) => cosine(queryVec, v));
-  return [...blendSemanticScores(top, sims), ...rest];
+  const out = [...blendSemanticScores(top, sims), ...rest];
+  (globalThis as { __ilmSemanticRerank?: unknown }).__ilmSemanticRerank = {
+    applied: true,
+    topBefore: top.slice(0, 3).map((h) => h.passageKey),
+    topAfter: out.slice(0, 3).map((h) => h.passageKey),
+    sims: sims.slice(0, 5).map((s) => Math.round(s * 1000) / 1000),
+  };
+  return out;
 }
 
 /** Drop the loaded extractor and the cached model asset. */

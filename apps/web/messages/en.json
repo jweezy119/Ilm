@@ -898,6 +898,7 @@
     "semanticCleared": "On-device meaning model cleared from this device.",
     "semanticReady": "ready",
     "semanticNotReady": "not downloaded",
+    "semanticDownloaded": "downloaded (loads on next local search)",
     "semanticStatus": "Meaning model: {state} · {ms} ms startup · {mb} MB stored",
     "signalsClear": "Clear local preferences",
     "signalsCleared": "Local preferences cleared from this device.",

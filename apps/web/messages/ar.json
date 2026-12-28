@@ -898,6 +898,7 @@
     "semanticCleared": "تم حذف نموذج المعنى من هذا الجهاز.",
     "semanticReady": "جاهز",
     "semanticNotReady": "غير مُنزّل",
+    "semanticDownloaded": "مُنزّل (يُحمّل عند البحث المحلي التالي)",
     "semanticStatus": "نموذج المعنى: {state} · بدء تشغيل {ms} مللي ثانية · {mb} ميغابايت مخزّنة",
     "signalsClear": "حذف التفضيلات المحلية",
     "signalsCleared": "تم حذف التفضيلات المحلية من هذا الجهاز.",

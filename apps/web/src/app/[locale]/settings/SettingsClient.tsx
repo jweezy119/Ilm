@@ -499,7 +499,11 @@ export default function SettingsPage() {
           {localIndexSnapshot && (localIndexSnapshot.semanticModelBytes ?? 0) > 0 ? (
             <p className="mt-2 text-[11px] text-fg-faint">
               {ts('semanticStatus', {
-                state: localIndexSnapshot.semanticReady ? ts('semanticReady') : ts('semanticNotReady'),
+                state: localIndexSnapshot.semanticReady
+                  ? ts('semanticReady')
+                  : (localIndexSnapshot.semanticModelBytes ?? 0) > 0
+                    ? ts('semanticDownloaded')
+                    : ts('semanticNotReady'),
                 ms: localIndexSnapshot.semanticLoadMs ?? '—',
                 mb: ((localIndexSnapshot.semanticModelBytes ?? 0) / (1024 * 1024)).toFixed(1),
               })}

@@ -898,6 +898,7 @@
     "semanticCleared": "מודל המשמעות נוקה ממכשיר זה.",
     "semanticReady": "מוכן",
     "semanticNotReady": "לא הורד",
+    "semanticDownloaded": "הורד (נטען בחיפוש המקומי הבא)",
     "semanticStatus": "מודל משמעות: {state} · הפעלה {ms} מ״ש · {mb} MB שמורים",
     "signalsClear": "נקה העדפות מקומיות",
     "signalsCleared": "ההעדפות המקומיות נוקו ממכשיר זה.",
