@@ -184,14 +184,19 @@ export const catalogueCache = new LruCache<unknown>({
  * happen after it and depend on learned state, so they are never stored here:
  * what this holds is exactly what the database alone decides.
  *
- * Short-lived and small on purpose. An entry carries up to a page of passages
- * with their text, so the ceiling is about memory as much as hit rate, and the
- * window is short because a result set is a claim about what the texts say.
- * Cleared with the corpus on re-ingest, like the passage cache.
+ * Bounded in entries AND bytes. An entry carries up to a page of passages
+ * with their text, so the byte cap is the real memory bound; the TTL is
+ * backstop only, because keys are partitioned by manifest fingerprint —
+ * a re-ingest changes the fingerprint (and clears this cache) rather than
+ * serving the previous corpus' answers.
  */
 export const searchCache = new LruCache<unknown>({
-  ttlMs: Number(process.env.SEARCH_CACHE_TTL_MS ?? 60_000),
-  max: 50,
+  ttlMs: Number(process.env.SEARCH_CACHE_TTL_MS ?? 300_000),
+  max: Number(process.env.SEARCH_CACHE_MAX_ENTRIES ?? 400),
+  // Entries carry up to 100 passage documents, so the count cap alone is not
+  // a memory bound (long passages are ~1KB each). Both caps hold.
+  maxBytes: Number(process.env.SEARCH_CACHE_MAX_BYTES ?? 48 * 1024 * 1024),
+  weigh: approximateBytes,
 });
 
 /**

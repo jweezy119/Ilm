@@ -201,6 +201,21 @@ is `en`), normalized weights, limit, exclusions, `excludeSameBook`, and
 no Jev call and does not write the Jev spend ledger. The cache is in-process,
 60 s TTL, max 500 entries; a deploy clears it.
 
+Search fast paths (Phase 1–3) are reported on `/ops` under **Search fast
+paths** from `/api/admin/ops` `searchFastPath`: suggest requests/cache hit
+rate/p50/p95, fulltext cache hit rate, judge-output cache hits, Jev calls
+avoided, and static-expansion uses. Counts/timings only — no raw queries.
+Caches: suggest (server-memory only, `private, no-store`, normalized prefix +
+manifest fingerprint, 45 s); fulltext (`searchCache`, exact-then-normalized
+keys partitioned by manifest fingerprint + filters/limit/weights, 5 min TTL,
+max 400 entries / 48 MB via `SEARCH_CACHE_*` envs, cleared on ingest); judge
+intent/expansion outputs (normalized query + `JUDGE_POLICY` + judge id,
+10 min TTL, derived fallbacks evicted after 60 s). Phase 2 client result
+cache and Phase 3 on-device semantic reranking are per-user opt-ins in
+Settings and default off in prod (`NEXT_PUBLIC_ILM_SEARCH_RESULT_CACHE`,
+`NEXT_PUBLIC_ILM_LOCAL_EXPANDED`, `NEXT_PUBLIC_ILM_SEMANTIC_RERANKER` unset);
+their usage is intentionally invisible server-side.
+
 Savant's system prompt is a scope manifest plus the verbatim canon. It contains
 no row count, timestamp, or other per-read value; the query is in the user turn.
 The header is byte-identical for the same scope/canon, which is what lets a
