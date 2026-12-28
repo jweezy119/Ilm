@@ -168,14 +168,42 @@ export async function warmupSemanticReranker(): Promise<{ ready: boolean; loadMs
   }
 }
 
+const MAX_DOC_VECTORS = 512;
+const docVectorCache = new Map<string, number[]>();
+
+export function semanticVectorCacheSize(): number {
+  return docVectorCache.size;
+}
+
+function cacheDocVector(passageKey: string, vec: number[]): void {
+  docVectorCache.delete(passageKey);
+  docVectorCache.set(passageKey, vec);
+  while (docVectorCache.size > MAX_DOC_VECTORS) {
+    const oldest = docVectorCache.keys().next().value;
+    if (oldest === undefined) break;
+    docVectorCache.delete(oldest);
+  }
+}
+
 /** Rerank the top-N hits by on-device embedding similarity; rest keep order. */
-export async function rerankHitsSemantic<T extends SemanticHit>(query: string, hits: readonly T[]): Promise<T[]> {
+export async function rerankHitsSemantic<T extends SemanticHit>(
+  query: string,
+  hits: readonly T[],
+  embed: (texts: string[]) => Promise<number[][]> = embedTexts
+): Promise<T[]> {
   const top = hits.slice(0, SEMANTIC_TOP_N);
   const rest = hits.slice(SEMANTIC_TOP_N);
   if (top.length === 0) return [...hits];
-  const vectors = await embedTexts([query, ...top.map((h) => h.translation)]);
-  const [queryVec, ...docVecs] = vectors;
-  const sims = docVecs.map((v) => cosine(queryVec, v));
+  // Only passages never embedded in this worker session pay the embed cost
+  // again; the query is always fresh. Repeat searches typically re-embed
+  // just the query plus a handful of new candidates.
+  const misses = top.filter((h) => !docVectorCache.has(h.passageKey));
+  const vectors = await embed([query, ...misses.map((h) => h.translation)]);
+  const [queryVec, ...missVecs] = vectors;
+  misses.forEach((h, i) => {
+    if (missVecs[i]) cacheDocVector(h.passageKey, missVecs[i]);
+  });
+  const sims = top.map((h) => cosine(queryVec, docVectorCache.get(h.passageKey) ?? []));
   const out = [...blendSemanticScores(top, sims), ...rest];
   (globalThis as { __ilmSemanticRerank?: unknown }).__ilmSemanticRerank = {
     applied: true,
@@ -190,6 +218,7 @@ export async function rerankHitsSemantic<T extends SemanticHit>(query: string, h
 export async function clearSemanticReranker(): Promise<void> {
   extractorPromise = null;
   warmLoadMs = null;
+  docVectorCache.clear();
   try {
     if (typeof caches !== 'undefined') await caches.delete(SEMANTIC_CACHE_NAME);
   } catch {

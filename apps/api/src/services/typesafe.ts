@@ -1507,6 +1507,18 @@ function judgeCached<T>(kind: string, query: string, compute: () => Promise<T>):
   promise.then(undefined, () => {
     if (judgeOutputCache.get(key) === promise) judgeOutputCache.delete(key);
   });
+  // Derived fallbacks (budget/provider/judge-unavailable) must not mask a
+  // recovery for the full TTL: evict them after a minute, while genuine
+  // model judgments keep the cache's normal TTL.
+  promise.then((value) => {
+    const source = (value as { source?: string } | null)?.source;
+    if (source === 'derived') {
+      const timer = setTimeout(() => {
+        if (judgeOutputCache.get(key) === promise) judgeOutputCache.delete(key);
+      }, 60_000);
+      (timer as { unref?: () => void }).unref?.();
+    }
+  }, () => undefined);
   judgeOutputCache.set(key, promise);
   return promise;
 }

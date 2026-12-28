@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { blendSemanticScores, pickSemanticDevice } from '@/workers/semantic-reranker';
+import { blendSemanticScores, pickSemanticDevice, rerankHitsSemantic } from '@/workers/semantic-reranker';
+
+describe('rerankHitsSemantic embedding cache', () => {
+  it('embeds each passage once per worker session; repeat passes only the query', async () => {
+    const calls: number[] = [];
+    const fakeEmbed = async (texts: string[]) => {
+      calls.push(texts.length);
+      return texts.map(() => [1, 0, 0]);
+    };
+    const hits = [
+      { passageKey: 'a:1', textId: 'quran', translation: 'alpha', score: 0.9 },
+      { passageKey: 'b:1', textId: 'quran', translation: 'beta', score: 0.8 },
+      { passageKey: 'c:1', textId: 'quran', translation: 'gamma', score: 0.7 },
+    ];
+    await rerankHitsSemantic('mercy', hits, fakeEmbed);
+    await rerankHitsSemantic('grace', hits, fakeEmbed);
+    expect(calls).toEqual([4, 1]);
+  });
+});
 import { hasSemanticCapability } from './local-sqlite';
 
 describe('blendSemanticScores (pure)', () => {

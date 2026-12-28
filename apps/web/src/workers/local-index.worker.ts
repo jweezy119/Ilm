@@ -172,6 +172,67 @@ function buildIndex(passages: CompactPassageTuple[]): void {
   invertedIndex = next;
 }
 
+type OpfsRoot = {
+  getFileHandle: (name: string, opts?: { create?: boolean }) => Promise<{
+    createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>;
+    getFile?: () => Promise<File>;
+    move?: (name: string) => Promise<void>;
+  }>;
+  removeEntry?: (name: string) => Promise<void>;
+};
+
+async function getOpfsRoot(): Promise<OpfsRoot> {
+  const storage = (globalThis as { navigator?: { storage?: { getDirectory?: () => Promise<unknown> } } }).navigator?.storage;
+  if (!storage || typeof storage.getDirectory !== 'function') throw new Error('OPFS_UNAVAILABLE');
+  return (await storage.getDirectory()) as OpfsRoot;
+}
+
+/**
+ * Atomic file replace: write `<name>.tmp`, then move it over `<name>`
+ * (FileSystemFileHandle.move, Chrome 122+), falling back to a copy when
+ * move is unavailable. A crash mid-write now leaves the old pack intact
+ * instead of a truncated one.
+ */
+async function writeOpfsFileAtomic(fileName: string, bytes: Uint8Array): Promise<void> {
+  const tmpName = `${fileName}.tmp`;
+  const tmp = await openOpfsHandle(tmpName);
+  try {
+    tmp.truncate(0);
+    tmp.write(bytes, { at: 0 });
+    tmp.flush();
+  } finally {
+    tmp.close();
+  }
+  const root = await getOpfsRoot();
+  const tmpHandle = await root.getFileHandle(tmpName);
+  if (typeof tmpHandle.move === 'function') {
+    try {
+      await tmpHandle.move(fileName);
+      return;
+    } catch {
+      // Fall through to copy.
+    }
+  }
+  if (typeof tmpHandle.getFile === 'function') {
+    const buf = new Uint8Array(await (await tmpHandle.getFile()).arrayBuffer());
+    const main = await openOpfsHandle(fileName);
+    try {
+      main.truncate(0);
+      main.write(buf, { at: 0 });
+      main.flush();
+    } finally {
+      main.close();
+    }
+    try {
+      await root.removeEntry?.(tmpName);
+    } catch {
+      // Leftover tmp is inert; overwritten on next write.
+    }
+    return;
+  }
+  throw new Error('OPFS_UNAVAILABLE');
+}
+
 async function openOpfsHandle(fileName: string): Promise<SyncAccessHandleLike> {
   const storage = (globalThis as { navigator?: { storage?: { getDirectory?: () => Promise<unknown> } } }).navigator
     ?.storage;
@@ -201,6 +262,7 @@ async function loadOrBuildVectorIndex(passages: CompactPassageTuple[]): Promise<
   }
 
   let handle: SyncAccessHandleLike | null = null;
+  let pendingEncoded: Uint8Array | null = null;
   try {
     handle = await openOpfsHandle(OPFS_VEC_FILE_NAME);
     const existingSize = handle.getSize();
@@ -219,12 +281,10 @@ async function loadOrBuildVectorIndex(passages: CompactPassageTuple[]): Promise<
     const texts = passages.map((p) => p[5]);
     const matrix = buildInt8Matrix(texts, VEC_DIM);
     const encoded = encodeInt8Matrix(matrix, passages.length, VEC_DIM);
-    handle.truncate(0);
-    handle.write(encoded, { at: 0 });
-    handle.flush();
     vectorMatrix = matrix;
     vectorDim = VEC_DIM;
     vectorBytes = encoded.byteLength;
+    pendingEncoded = encoded;
   } catch {
     // Non-fatal: build in-memory Int8 matrix if OPFS secondary file is unavailable,
     // or degrade cleanly to lexical-only if quantization fails.
@@ -243,6 +303,11 @@ async function loadOrBuildVectorIndex(passages: CompactPassageTuple[]): Promise<
   } finally {
     handle?.close();
   }
+  // Atomic persist after the read handle is closed; failure keeps the
+  // in-memory matrix and simply re-derives next load.
+  if (pendingEncoded) {
+    await writeOpfsFileAtomic(OPFS_VEC_FILE_NAME, pendingEncoded).catch(() => undefined);
+  }
 }
 
 async function initIndex(
@@ -259,6 +324,7 @@ async function initIndex(
 
   const handle = await openOpfsHandle(OPFS_FILE_NAME);
   let fromOpfs = false;
+  let fetchedEncoded: Uint8Array | null = null;
   try {
     const existingSize = handle.getSize();
     if (existingSize > 0) {
@@ -275,17 +341,16 @@ async function initIndex(
       const envelope = (await res.json()) as { success?: boolean; data?: unknown };
       const payload = validateCompactPayload(envelope?.data ?? envelope);
       loadedFingerprint = payload.fingerprint ?? null;
-      const encoded = new TextEncoder().encode(JSON.stringify(payload));
-      handle.truncate(0);
-      handle.write(encoded, { at: 0 });
-      handle.flush();
-      storedBytes = encoded.byteLength;
+      fetchedEncoded = new TextEncoder().encode(JSON.stringify(payload));
+      storedBytes = fetchedEncoded.byteLength;
       buildIndex(payload.passages);
       fromOpfs = false;
     }
   } finally {
     handle.close();
   }
+  // Write after closing the read handle: the atomic move needs it closed.
+  if (fetchedEncoded) await writeOpfsFileAtomic(OPFS_FILE_NAME, fetchedEncoded);
 
   await loadOrBuildVectorIndex(loadedPassages);
 
