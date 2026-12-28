@@ -75,7 +75,7 @@ function appendSpendAlert(spendAlerted, day, threshold) {
   if (!spendAlerted[day].includes(String(threshold))) spendAlerted[day].push(String(threshold));
 }
 
-export function evaluateAlerts({ counters, ledger, savant = null, previous, now, config = {} }) {
+export function evaluateAlerts({ counters, ledger, savant = null, searchFastPath = null, previous, now, config = {} }) {
   const sustainedRuns = config.sustainedRuns ?? 2;
   const minBusyDelta = config.minBusyDelta ?? 1;
   const day = ledger?.day ?? new Date(now).toISOString().slice(0, 10);
@@ -153,6 +153,36 @@ export function evaluateAlerts({ counters, ledger, savant = null, previous, now,
         appendSpendAlert(savantSpendAlerted, day, threshold);
       }
     }
+  }
+
+  // Search fast paths (Phase 1): sample-gated so a quiet process or a fresh
+  // deploy (counters reset) cannot trip these on noise.
+  const suggest = searchFastPath?.suggest;
+  if (suggest && Number(suggest.samples) >= 50 && Number(suggest.p95Ms) > 1500) {
+    push({
+      id: 'search-suggest-latency',
+      severity: 'warning',
+      title: 'Suggest p95 latency above 1500ms',
+      message: `Suggest p95 is ${Math.round(Number(suggest.p95Ms))}ms over ${suggest.samples} samples; the literal fast path should be far cheaper.`,
+    });
+  }
+  if (suggest && Number(suggest.requests) >= 200 && Number(suggest.hitRatePct) < 5) {
+    push({
+      id: 'search-suggest-cache-ineffective',
+      severity: 'warning',
+      title: 'Suggest cache hit rate below 5%',
+      message: `${suggest.requests} suggest requests at ${Math.round(Number(suggest.hitRatePct))}% cache hits; check prefix normalization/fingerprint churn.`,
+    });
+  }
+  const fulltext = searchFastPath?.fulltextCache;
+  const fulltextTotal = fulltext ? Number(fulltext.hits ?? 0) + Number(fulltext.misses ?? 0) : 0;
+  if (fulltext && fulltextTotal >= 200 && Number(fulltext.hitRatePct) < 5) {
+    push({
+      id: 'search-fulltext-cache-ineffective',
+      severity: 'warning',
+      title: 'Fulltext search cache hit rate below 5%',
+      message: `${fulltextTotal} fulltext lookups at ${Math.round(Number(fulltext.hitRatePct))}% hits; check cache sizing (SEARCH_CACHE_*) and fingerprint stability.`,
+    });
   }
 
   return { alerts, providerStreak: restarted ? 0 : providerStreak, spendAlerted, savantSpendAlerted };
@@ -241,6 +271,7 @@ Environment:
     counters,
     ledger,
     savant: ops?.data?.savant ?? null,
+    searchFastPath: ops?.data?.searchFastPath ?? null,
     previous,
     now: Date.now(),
     config: { sustainedRuns: dryRun ? 1 : 2 },

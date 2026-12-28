@@ -256,3 +256,25 @@ test('dry-run CLI emits Savant 85% alerts from fixtures', async () => {
   assert.ok(ids.includes('savant-spend-80'));
   assert.deepEqual(payload.state.savantSpendAlerted['2026-12-21'], ['50', '80']);
 });
+
+test('evaluateAlerts emits search-fast-path latency/cache rules only past sample gates', () => {
+  const base = { counters, ledger: { day: '2026-12-21', percent: 0, available: true }, previous: { counters, providerStreak: 0, spendAlerted: {} }, now: Date.now() };
+
+  const noisy = evaluateAlerts({
+    ...base,
+    searchFastPath: { suggest: { requests: 10, samples: 10, p95Ms: 9000, hitRatePct: 0 }, fulltextCache: { hits: 0, misses: 10, hitRatePct: 0 } },
+  });
+  assert.equal(noisy.alerts.filter((a) => a.id.startsWith('search-')).length, 0);
+
+  const bad = evaluateAlerts({
+    ...base,
+    searchFastPath: {
+      suggest: { requests: 300, samples: 300, p95Ms: 2100, hitRatePct: 2 },
+      fulltextCache: { hits: 5, misses: 295, hitRatePct: 2 },
+    },
+  });
+  const ids = bad.alerts.map((a) => a.id);
+  assert.ok(ids.includes('search-suggest-latency'));
+  assert.ok(ids.includes('search-suggest-cache-ineffective'));
+  assert.ok(ids.includes('search-fulltext-cache-ineffective'));
+});

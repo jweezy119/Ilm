@@ -15,6 +15,9 @@ Add exact bypass rules for:
 - `/api/savant/quota`
 - `/api/library`
 - `/api/saved`
+- `/api/search/suggest` — autocomplete is served from the API's server-memory
+  cache only (`Cache-Control: private, no-store`); it must never be edge-cached
+  even though responses are not personalized.
 
 Do not add a broad wildcard bypass for all `/api/*`; public search/passage
 routes should keep their normal cache behavior.
