@@ -49,6 +49,28 @@ export function blendSemanticScores<T extends SemanticHit>(hits: readonly T[], s
     .map(({ hit }) => hit);
 }
 
+/** Pick exactly one device up front. Pure, so the choice is unit-testable. */
+export function pickSemanticDevice(hasAdapter: boolean): 'webgpu' | 'wasm' {
+  return hasAdapter ? 'webgpu' : 'wasm';
+}
+
+/**
+ * Probe for a usable GPU adapter. The probe matters: a *failed* WebGPU
+ * session attempt poisons onnxruntime-web in the same module instance —
+ * a subsequent WASM retry then fails with the WebGPU error (verified live
+ * in Chromium). So we never attempt WebGPU blind; no adapter, no attempt.
+ */
+async function resolveSemanticDevice(): Promise<'webgpu' | 'wasm'> {
+  try {
+    const gpu = (navigator as { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
+    if (!gpu?.requestAdapter) return 'wasm';
+    const adapter = await gpu.requestAdapter();
+    return pickSemanticDevice(Boolean(adapter));
+  } catch {
+    return 'wasm';
+  }
+}
+
 async function loadExtractor(): Promise<FeatureExtractor> {
   if (!extractorPromise) {
     extractorPromise = (async () => {
@@ -57,18 +79,12 @@ async function loadExtractor(): Promise<FeatureExtractor> {
       const mod = (await import(
         /* webpackIgnore: true */ SEMANTIC_CDN_URL as string
       )) as { pipeline: (task: string, model: string, opts: Record<string, unknown>) => Promise<unknown> };
-      const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
+      const device = await resolveSemanticDevice();
       const started = Date.now();
       try {
         return (await mod.pipeline('feature-extraction', SEMANTIC_MODEL, {
           dtype: 'q8',
           device,
-        })) as FeatureExtractor;
-      } catch {
-        // WebGPU unavailable/failed in this browser: WASM is the fallback.
-        return (await mod.pipeline('feature-extraction', SEMANTIC_MODEL, {
-          dtype: 'q8',
-          device: 'wasm',
         })) as FeatureExtractor;
       } finally {
         warmLoadMs = Date.now() - started;

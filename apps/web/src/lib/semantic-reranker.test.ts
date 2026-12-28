@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendSemanticScores } from '@/workers/semantic-reranker';
+import { blendSemanticScores, pickSemanticDevice } from '@/workers/semantic-reranker';
 import { hasSemanticCapability } from './local-sqlite';
 
 describe('blendSemanticScores (pure)', () => {
@@ -22,6 +22,13 @@ describe('blendSemanticScores (pure)', () => {
   it('missing sims default to the discounted score, stable order', () => {
     const out = blendSemanticScores([hit('a', 0.5), hit('b', 0.5)], []);
     expect(out.map((h) => h.passageKey)).toEqual(['a', 'b']);
+  });
+});
+
+describe('pickSemanticDevice', () => {
+  it('uses webgpu only with a probed adapter, wasm otherwise', () => {
+    expect(pickSemanticDevice(true)).toBe('webgpu');
+    expect(pickSemanticDevice(false)).toBe('wasm');
   });
 });
 
