@@ -92,6 +92,7 @@ async function loadExtractor(): Promise<FeatureExtractor> {
     })().catch((error) => {
       extractorPromise = null;
       warmLoadMs = null;
+      console.warn('[semantic] extractor load failed:', error instanceof Error ? error.message : String(error));
       throw error;
     });
   }
@@ -148,7 +149,8 @@ export async function warmupSemanticReranker(): Promise<{ ready: boolean; loadMs
   try {
     await embedTexts(['warmup']);
     return { ready: true, loadMs: warmLoadMs ?? Date.now() - started, modelBytes: await estimateModelBytes() };
-  } catch {
+  } catch (error) {
+    console.warn('[semantic] warmup failed:', error instanceof Error ? error.message : String(error));
     return { ready: false, loadMs: null, modelBytes: await estimateModelBytes() };
   }
 }
