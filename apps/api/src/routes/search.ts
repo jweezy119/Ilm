@@ -173,7 +173,9 @@ app.post('/api/weigh', {
   bodyLimit: 16 * 1024,
 }, async (request: FastifyRequest) => {
   const body = request.body as { input?: string; texts?: string[]; limit?: number; highRigor?: boolean } | undefined;
-  const input = cleanUserText(body?.input, 1000);
+  // Weigh input is a search claim: same length/word/control/surrogate rules as
+  // search. It is not allowed to smuggle control bytes or a 201-word wall.
+  const input = cleanSearchQuery(body?.input, 1000);
   if (input.length < 2) {
     return ok({ input, inputKind: 'statement', overall: 'unknown', traditions: [], source: 'derived', tookMs: 0 });
   }

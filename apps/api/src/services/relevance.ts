@@ -68,13 +68,18 @@ export function passageRelevance(
   const terms = relevanceTerms(query, textId);
   const lexical = normalizeBm25(retrievalScore);
   if (terms.length === 0) {
-    // A corpus-only query ("Quran") has no topical terms. Do not divide by zero
-    // or mute every candidate: let retrieval order decide, and give a semantic
-    // hit a floor so the request does not collapse to silence.
-    return semantic ? Math.max(0.7, lexical) : lexical;
+    // A corpus-only query ("Quran") has no topical terms. Do not divide by zero,
+    // and do not mark every retrieved candidate as addressed just because the
+    // retriever ranked it: require a topical anchor. Silence is honest; a false
+    // "addressed" is not.
+    return 0;
   }
   const coverage = semantic ? Math.max(coverageFor(passage, terms), 0.75) : coverageFor(passage, terms);
-  return Math.min(1, 0.65 * coverage + 0.35 * lexical);
+  const score = Math.min(1, 0.65 * coverage + 0.35 * lexical);
+  // A semantic hit is an explicit expansion from the index, not a lexical
+  // coincidence. The 0.75 bypass is a floor, not a weighted score: it keeps a
+  // paraphrase from being silenced by a missing literal word.
+  return semantic ? Math.max(0.75, score) : score;
 }
 
 export function relevanceFloor(): number {

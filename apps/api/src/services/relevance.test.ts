@@ -1,9 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import type { Passage } from '@ilm/shared';
 import { DEFAULT_RELEVANCE_FLOOR, normalizeBm25, passageRelevance, qualifies, relevanceTerms } from './relevance';
+import { significantTerms } from './typesafe';
+import { matchesAnyReading } from '../lib/script-normalize';
 
 const passage = (translation: string, originalText = ''): Passage =>
   ({ translation, originalText }) as Passage;
+
+describe('script-aware terms', () => {
+  it('keeps short Semitic content words and drops short function words', () => {
+    const terms = significantTerms('רחם رحمة حق رب של מן في');
+    expect(terms.has('רחם')).toBe(true);
+    expect(terms.has('رحمة')).toBe(true);
+    expect(terms.has('حق')).toBe(true);
+    expect(terms.has('رب')).toBe(true);
+    expect(terms.has('של')).toBe(false);
+    expect(terms.has('מן')).toBe(false);
+    expect(terms.has('في')).toBe(false);
+  });
+
+  it('uses exact matching for short Semitic terms and prefix/suffix only for longer ones', () => {
+    expect(matchesAnyReading('אברהם', 'אב')).toBe(false);
+    expect(matchesAnyReading('حقوق', 'حق')).toBe(false);
+    expect(matchesAnyReading('الرحمة', 'رحمة')).toBe(true);
+    expect(matchesAnyReading('רחמים', 'רחמים')).toBe(true);
+  });
+});
 
 describe('relevance floor', () => {
   it('maps BM25 into 0-1 rather than using raw scores', () => {
@@ -45,14 +67,29 @@ describe('relevance floor', () => {
     expect(qualifies('abstain from food', candidate, 12, 'quran', DEFAULT_RELEVANCE_FLOOR, true)).toBe(true);
   });
 
-  it('does not divide by zero or mute a corpus-only query', () => {
-    const candidate = passage('The opening of the scripture.');
-    expect(passageRelevance('Quran', candidate, 12, 'quran')).toBeGreaterThanOrEqual(DEFAULT_RELEVANCE_FLOOR);
-    expect(passageRelevance('Quran', candidate, 0, 'quran', false)).toBe(0);
+  it('uses a normalized 0.75 semantic bypass even with no BM25 overlap', () => {
+    const candidate = passage('The fast is a voluntary abstention from food for a set period.');
+    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true)).toBeCloseTo(0.75);
   });
 
-  it('drops very short non-ASCII terms instead of false-matching inside words', () => {
-    expect(relevanceTerms('שם')).toEqual([]);
-    expect(relevanceTerms('רחמ')).toEqual([]);
+  it('keeps Arabic and Hebrew paraphrases at the same semantic floor', () => {
+    const arabic = passage('الصوم هو صيام من طعام وشراب لفترة');
+    const hebrew = passage('צום הוא הפרה מאוכל ושתייה במשך זמן');
+    expect(passageRelevance('الصوم', arabic, 0, 'quran', true)).toBeCloseTo(0.75);
+    expect(passageRelevance('צום', hebrew, 0, 'quran', true)).toBeCloseTo(0.75);
+  });
+
+  it('does not mark a corpus-only query addressed without a topical term', () => {
+    const candidate = passage('The opening of the scripture.');
+    expect(passageRelevance('Quran', candidate, 12, 'quran')).toBe(0);
+    expect(qualifies('Quran', candidate, 12, 'quran')).toBe(false);
+  });
+
+  it('keeps short Semitic content but drops grammar-only terms', () => {
+    expect(relevanceTerms('של')).toEqual([]);
+    expect(relevanceTerms('من')).toEqual([]);
+    expect(relevanceTerms('في')).toEqual([]);
+    expect(relevanceTerms('רחמ')).toEqual(['רחמ']);
+    expect(relevanceTerms('war tax')).toEqual(['war', 'tax']);
   });
 });

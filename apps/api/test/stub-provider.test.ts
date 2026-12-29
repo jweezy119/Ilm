@@ -159,6 +159,37 @@ describe('stubbed Jev provider / admission harness', () => {
     expect(fake.stats().active).toBe(0);
   });
 
+  it('retries a truncated 12-candidate recommendation chunk without dropping candidates', async () => {
+    const stack = await loadStack({ RECOMMEND_JEV_CHUNK: '8' });
+    const allAnswers = (questions: Array<{ id: string }>) =>
+      Object.fromEntries(questions.map((q) => [q.id, { score: 0.5, probabilities: {}, confidence: 1 }]));
+    const fake = fakeProvider(async (request) => {
+      const questions = request.questions as unknown as Array<{ id: string }>;
+      if (questions.length > 40) {
+        // Simulate a model output limit that keeps the first 8 candidates.
+        const kept = questions.filter((q) => /^c[0-7]\./.test(q.id));
+        return { answers: allAnswers(kept), usage: { input_tokens: 1000 } };
+      }
+      return { answers: allAnswers(questions), usage: { input_tokens: 1000 } };
+    });
+    stack.client.setJevJudge(new stack.client.SdkJudge(fake.client));
+
+    const source = { textId: 'nt', translation: 'God is love', themes: [] } as unknown as Passage;
+    const candidates = Array.from({ length: 12 }, (_, index) => ({
+      textId: 'quran',
+      translation: `God is merciful ${index}`,
+      themes: [],
+    }) as unknown as Passage);
+    const weights = Object.fromEntries(
+      ['thematic', 'linguistic', 'historical', 'narrative', 'theological'].map((d) => [d, 0.2])
+    ) as never;
+
+    const fresh = await stack.typesafe.scoreCandidates(source, candidates, weights);
+
+    expect(fresh).toHaveLength(12);
+    expect(fresh.map((row) => row.candidate.passageKey)).toHaveLength(12);
+  });
+
   it('falls back to derived (null) when the provider returns 5xx/timeout, without 429', async () => {
     const stack = await loadStack({});
     const fake = fakeProvider(async () => {

@@ -28,4 +28,16 @@ describe('per-route Jev cap behavior', () => {
     expect(await ledger.reserveJevCall(100_000, 'recommendations')).not.toBeNull();
     expect(await ledger.reserveJevCall(100_000, 'cross_examine')).not.toBeNull();
   });
+
+  it('applies the sub-cap to cross_examine and weigh too', async () => {
+    for (const route of ['cross_examine', 'weigh'] as const) {
+      let allowed = 0;
+      for (let i = 0; i < 20; i += 1) {
+        if (await ledger.reserveJevCall(100_000, route)) allowed += 1;
+      }
+      expect(allowed).toBeGreaterThan(0);
+      const snapshot = await ledger.getJevBudgetSnapshot({ forceFresh: true });
+      expect(snapshot.routes?.[route]?.refused).toBeGreaterThan(0);
+    }
+  });
 });

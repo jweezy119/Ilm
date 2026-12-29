@@ -16,6 +16,7 @@ import { Passage, CrossRef, CrossRefType, TextId, THEME_TAXONOMY, type ScoreSour
 
 // Re-exported so callers can keep importing the type from the module that uses it.
 export type { ScoreSource };
+import { matchesAnyReading } from '../lib/script-normalize';
 import { judgeOutputCache } from '../lib/corpus-cache';
 import { judgeCacheVersion, normalizeQueryKey } from '../lib/query-normalize';
 import { searchMetrics } from './search-metrics';
@@ -169,14 +170,49 @@ const STOP_WORDS = new Set([
   'shall', 'said', 'say', 'says', 'lord', 'god', 'thou', 'thee', 'ye',
 ]);
 
+const SEMITIC = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+const CJK = /[\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+
+/**
+ * Function words in Semitic scripts. The old blunt >3 cutoff dropped real
+ * content (رب, حق, دين) and kept short function words (של, מן, في); this list
+ * is the narrow exception that still removes grammar while allowing short
+ * content words to reach the matcher.
+ */
+const SEMITIC_STOPWORDS = new Set([
+  // Hebrew
+  'של', 'מן', 'על', 'את', 'לו', 'לה', 'בה', 'בם', 'כם', 'כן', 'זה', 'זו', 'אלה', 'אלו', 'הוא', 'היא', 'הם', 'הן',
+  // Arabic
+  'من', 'في', 'على', 'إلى', 'إلي', 'عن', 'مع', 'ثم', 'هذا', 'ذلك', 'هذه', 'تلك', 'أن', 'إن', 'كان', 'هي', 'هم', 'هو',
+  'فيها', 'عليه', 'إليه', 'كما', 'لكن', 'لأن', 'حتى', 'قبل', 'بعد', 'حول', 'بين', 'بدون', 'فوق', 'تحت', 'لدى',
+]);
+
+/** CJK function words; CJK has no spaces, so this only guards bare grammar tokens. */
+const CJK_STOPWORDS = new Set(['的', '了', '和', '是', '在', '不', '有', '我', '你', '他', '她', '它', '这', '那', '个', '一', '上', '下', '与', '及', '为', '之', '其', '们']);
+
 export function significantTerms(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s']/gu, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length > 3 && !STOP_WORDS.has(w))
-  );
+  const terms = new Set<string>();
+  for (const raw of text.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, ' ').split(/\s+/)) {
+    if (!raw) continue;
+    if (STOP_WORDS.has(raw) || SEMITIC_STOPWORDS.has(raw) || CJK_STOPWORDS.has(raw)) continue;
+    if (SEMITIC.test(raw)) {
+      // Semitic content can be 2-3 letters (אב, בן, رب, حق). Short matches are
+      // exact tokens in matchesAnyReading, not prefix/suffix hits.
+      if (raw.length >= 2) terms.add(raw);
+      continue;
+    }
+    if (CJK.test(raw)) {
+      // CJK is written without spaces; a bare grammar token is stopped above,
+      // and one-character content (佛) is allowed.
+      if (raw.length >= 1) terms.add(raw);
+      continue;
+    }
+    // Latin/other scripts allow 3-letter content (war, tax, east) while the
+    // stopword list removes grammar/function words. The old >3 cutoff dropped
+    // exactly the kind of term the audit said must not be blocked.
+    if (raw.length >= 3) terms.add(raw);
+  }
+  return terms;
 }
 
 export function properNouns(text: string): Set<string> {
@@ -469,31 +505,58 @@ export async function scoreCandidates(
     });
   }
 
-  const chunks: Passage[][] = [];
-  for (let offset = 0; offset < candidates.length; offset += JEV_CHUNK_SIZE) {
-    chunks.push(candidates.slice(offset, offset + JEV_CHUNK_SIZE));
+  async function scoreChunkSet(
+    offset: number,
+    chunk: Passage[]
+  ): Promise<ReturnType<typeof scoreChunk>> {
+    const questions = buildQuestions(offset, chunk);
+    const state: EntryType = {
+      source: passageView(source),
+      candidates: chunk.map(passageView),
+    };
+    let result: Awaited<ReturnType<typeof askJev>> = null;
+    try {
+      result = await askJev(state, questions, feature);
+    } catch (error) {
+      // A full semaphore is an admission decision (429), not a chunk-specific
+      // model failure. Falling back to local scores here would turn saturation
+      // into a silently cheaper answer; only ordinary judge failures degrade.
+      if (error instanceof JevBusyError) throw error;
+      console.warn('[recommendations] Jev chunk failed; using local scores:', (error as Error).message);
+      return scoreChunk(offset, chunk, null);
+    }
+
+    const complete = chunk.every((_, i) =>
+      AFFINITY_DIMENSIONS.every((dim) => Boolean(result?.answers[`c${offset + i}.${dim}`]))
+    );
+    if (complete) return scoreChunk(offset, chunk, result);
+
+    // A truncated answer payload must not silently leave candidates at zero.
+    // Retry the same candidates in half-sized chunks; only a one-candidate
+    // chunk that is still incomplete falls back locally.
+    const missing = chunk.length * AFFINITY_DIMENSIONS.length -
+      Object.keys(result?.answers ?? {}).filter((id) => id.startsWith(`c${offset}.`)).length;
+    console.warn('[recommendations] Jev chunk trimmed; retrying smaller chunks', {
+      feature,
+      candidates: chunk.length,
+      expectedAnswers: chunk.length * AFFINITY_DIMENSIONS.length,
+      presentAnswers: Object.keys(result?.answers ?? {}).filter((id) => id.startsWith(`c${offset}.`)).length,
+      missing,
+    });
+    if (chunk.length === 1) return scoreChunk(offset, chunk, null);
+    const midpoint = Math.ceil(chunk.length / 2);
+    const [left, right] = [chunk.slice(0, midpoint), chunk.slice(midpoint)];
+    const [leftResults, rightResults] = await Promise.all([
+      scoreChunkSet(offset, left),
+      scoreChunkSet(offset + midpoint, right),
+    ]);
+    return [...leftResults, ...rightResults];
   }
 
   const chunkResults = await Promise.all(
-    chunks.map(async (chunk, chunkIndex) => {
-      const offset = chunkIndex * JEV_CHUNK_SIZE;
-      const questions = buildQuestions(offset, chunk);
-      const state: EntryType = {
-        source: passageView(source),
-        candidates: chunk.map(passageView),
-      };
-      let result: Awaited<ReturnType<typeof askJev>> = null;
-      try {
-        result = await askJev(state, questions, feature);
-      } catch (error) {
-        // A full semaphore is an admission decision (429), not a chunk-specific
-        // model failure. Falling back to local scores here would turn saturation
-        // into a silently cheaper answer; only ordinary judge failures degrade.
-        if (error instanceof JevBusyError) throw error;
-        console.warn('[recommendations] Jev chunk failed; using local scores:', (error as Error).message);
-      }
-      return scoreChunk(offset, chunk, result);
-    })
+    Array.from({ length: candidates.length }, (_, index) => index)
+      .filter((index) => index % JEV_CHUNK_SIZE === 0)
+      .map((start) => scoreChunkSet(start, candidates.slice(start, start + JEV_CHUNK_SIZE)))
   );
 
   return chunkResults.flat();
@@ -955,10 +1018,10 @@ const KEYWORD_REGEX_CACHE_LIMIT = 4096;
  */
 export function containsKeyword(haystack: string, keyword: string): boolean {
   if (!keyword) return false;
-  // Arabic/Hebrew/Indic/CJK words carry prefixes, suffixes and script marks;
-  // requiring a full ASCII-style word boundary makes رحمة miss الرحمة.
-  // For non-ASCII terms, substring is the practical orthographic match.
-  if (/\P{ASCII}/u.test(keyword)) return haystack.toLowerCase().includes(keyword.toLowerCase());
+  // Semitic/Indic/CJK words carry prefixes, suffixes and script marks. Use the
+  // reading-aware matcher: short terms are exact tokens, longer terms may match
+  // orthographic prefixes/suffixes (رحمة inside الرحمة, but not حق inside حقوق).
+  if (/\P{ASCII}/u.test(keyword)) return matchesAnyReading(haystack, keyword);
   const cacheKey = keyword.toLowerCase();
   let pattern = keywordRegexCache.get(cacheKey);
   if (!pattern) {

@@ -42,6 +42,8 @@ export async function registerSystemRoutes(app: FastifyInstance): Promise<void> 
  */
 app.get('/health', async () => {
   const judge = getJevJudge();
+  const { costUsd: _layaCostUsd, ...layaPublic } = getLayaStatus();
+  const savant = getSavantClient().health();
 
   return ok({
     status: 'ok',
@@ -68,11 +70,21 @@ app.get('/health', async () => {
     // was judged by the hosted model, by something running locally, or not at all.
     judges: describeJudgeChain(),
     judgeTelemetry: getJudgeTelemetry(),
-    laya: getLayaStatus(),
+    // Public Laya shape: counts/latency only, no per-call cost.
+    laya: layaPublic,
     // Long-context generation is a separate engine from the judge chain. Its
     // budget and circuit are reported here for the same reason Jev's are:
-    // a silent spend stop is worse than a visible one.
-    savant: getSavantClient().health(),
+    // a silent spend stop is worse than a visible one. Exact Savant amounts
+    // stay admin-only; public health exposes exhaustion/refusals only.
+    savant: {
+      configured: savant.configured,
+      model: savant.model,
+      circuit: savant.circuit,
+      consecutiveFailures: savant.consecutiveFailures,
+      inFlight: savant.inFlight,
+      cache: savant.cache,
+      budget: { exhausted: savant.budget.exhausted, refused: savant.budget.refused },
+    },
     // Budget status, deliberately without exact spend/cap: /health is public and
     // the amounts would reveal the reset/exhaustion window. Exact figures stay
     // in /api/admin/ops. The snapshot is cached for one second so platform polls

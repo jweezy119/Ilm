@@ -50,6 +50,7 @@ import type { JevQuestion } from './typesafe-client';
 import { pruneLayaQuestions } from './typesafe-client';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 import { recordWeighMetrics } from './judge-routing';
+import { qualifies, relevanceFloor } from './relevance';
 
 const TEXT_IDS = TextIdSchema.options;
 const DEFAULT_TEXTS = 3;
@@ -333,6 +334,70 @@ async function retrieve(
   return { byText: out, counterSilentTraditions };
 }
 
+export interface WeighCandidate {
+  passage: Passage;
+  retrievalScore: number;
+  semantic: boolean;
+}
+
+/**
+ * Full-query candidates with the score the full query actually earned, plus
+ * per-term candidates that survived the wider retrieval. The floor runs on this
+ * merged, full-query-aware set before any gate/stance question is built, so a
+ * per-term tax hit cannot masquerade as an answer to an Ohio tax question.
+ */
+export function selectWeighCandidates(
+  input: string,
+  perTermCandidates: readonly Passage[],
+  fullCandidates: readonly WeighCandidate[],
+  textId: TextId,
+  floor = relevanceFloor()
+): Passage[] {
+  const merged = new Map<string, WeighCandidate>();
+  for (const candidate of fullCandidates) merged.set(candidate.passage.passageKey, candidate);
+  for (const passage of perTermCandidates) {
+    if (!merged.has(passage.passageKey)) {
+      // Per-term-only passages have no full-query BM25. Keep them only when
+      // full-query lexical coverage clears the floor; semantic expansion is
+      // represented by the full-query pass above.
+      merged.set(passage.passageKey, { passage, retrievalScore: 0, semantic: false });
+    }
+  }
+  return [...merged.values()]
+    .filter((candidate) =>
+      qualifies(input, candidate.passage, candidate.retrievalScore, textId, floor, candidate.semantic)
+    )
+    .map((candidate) => candidate.passage);
+}
+
+async function retrieveFullQuery(
+  input: string,
+  texts: TextId[],
+  perText: number
+): Promise<Partial<Record<TextId, WeighCandidate[]>>> {
+  const out: Partial<Record<TextId, WeighCandidate[]>> = {};
+  await Promise.all(
+    texts.map(async (textId) => {
+      const result = await searchPassages({
+        query: input,
+        intent: 'thematic_study',
+        limit: Math.max(perText, 4),
+        offset: 0,
+        includeScores: true,
+        semantic: false,
+        expand: false,
+        filters: { texts: [textId] },
+      });
+      out[textId] = result.results.map((result_) => ({
+        passage: result_.passage,
+        retrievalScore: result_.score,
+        semantic: result_.semanticScore !== undefined,
+      }));
+    })
+  );
+  return out;
+}
+
 function toEvidence(
   passage: Passage,
   scored: ScoredStance,
@@ -582,7 +647,19 @@ export async function weighInput(input: {
     detectedFigure?.searchAliases ?? [],
     counterSearchTerms
   );
-  const candidatesByText = retrieved.byText;
+  // Score the full query per tradition and floor before the gate/stance
+  // questions. The per-term results remain as extra recall, but a per-term hit
+  // cannot qualify on its own unless full-query coverage clears the floor.
+  const fullByText = await retrieveFullQuery(statement, freshTexts, perText);
+  const candidatesByText: Partial<Record<TextId, Passage[]>> = {};
+  for (const textId of freshTexts) {
+    candidatesByText[textId] = selectWeighCandidates(
+      statement,
+      retrieved.byText[textId] ?? [],
+      fullByText[textId] ?? [],
+      textId
+    );
+  }
 
   // The gate question reads the same candidates whether they were just found
   // or remembered, so both are put in one place.
@@ -736,6 +813,14 @@ export async function weighInput(input: {
       counts: countStances(evidence),
       evidence,
     });
+  }
+
+  // A tradition with no passage clearing the full-query floor is silence, not
+  // an unjudged unknown. Without this row an off-topic query could report
+  // "unknown" and leave the overall verdict ambiguous instead of silent.
+  for (const textId of texts) {
+    if (traditions.some((tradition) => tradition.textId === textId)) continue;
+    traditions.push({ textId, verdict: 'unaddressed', addressed: 0, counts: {}, evidence: [] });
   }
 
   const publicTraditions = traditions.map((tradition) => ({

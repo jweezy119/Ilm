@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CorpusVerdict, WeighPassageStance, WeighTradition } from '@ilm/shared';
-import { localInputKind, overallOf, stanceFromChoice } from '../src/services/weigh';
+import { localInputKind, overallOf, selectWeighCandidates, stanceFromChoice } from '../src/services/weigh';
+import type { Passage } from '@ilm/shared';
+
+const passage = (translation: string, textId: 'quran' | 'nt' = 'quran'): Passage =>
+  ({ translation, originalText: '', textId, book: 'Test', chapter: 1, verse: 1, themes: [], embeddings: [] }) as unknown as Passage;
 
 function tradition(
   verdict: CorpusVerdict,
@@ -64,6 +68,52 @@ describe('overallOf', () => {
     expect(overallOf('statement', [tradition('unaddressed')])).toBe('unaddressed');
     // An undecided verdict with no stance is not evidence of silence.
     expect(overallOf('statement', [tradition('unknown')])).toBe('unknown');
+  });
+});
+
+describe('selectWeighCandidates', () => {
+  it('drops an off-topic full-query hit before the gate', () => {
+    const candidate = passage('One may not set a price with a buyer for the future delivery of produce until the market rate is publicized.');
+    const selected = selectWeighCandidates(
+      'What are the Ohio tax rates?',
+      [],
+      [{ passage: candidate, retrievalScore: 8, semantic: false }],
+      'quran'
+    );
+    expect(selected).toEqual([]);
+  });
+
+  it('drops a stock-market claim on the full query', () => {
+    const candidate = passage('A stock moves with demand, supply, and investor sentiment.');
+    const selected = selectWeighCandidates(
+      'What is the stock market price?',
+      [],
+      [{ passage: candidate, retrievalScore: 8, semantic: false }],
+      'quran'
+    );
+    expect(selected).toEqual([]);
+  });
+
+  it('keeps a real scriptural claim', () => {
+    const candidate = passage('God is merciful to those who repent.');
+    const selected = selectWeighCandidates(
+      'Is God merciful?',
+      [],
+      [{ passage: candidate, retrievalScore: 12, semantic: false }],
+      'quran'
+    );
+    expect(selected).toEqual([candidate]);
+  });
+
+  it('uses full-query semantic expansion to keep a paraphrase', () => {
+    const candidate = passage('The fast is a voluntary abstention from food for a set period.');
+    const selected = selectWeighCandidates(
+      'abstain from food',
+      [],
+      [{ passage: candidate, retrievalScore: 12, semantic: true }],
+      'quran'
+    );
+    expect(selected).toEqual([candidate]);
   });
 });
 

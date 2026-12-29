@@ -275,6 +275,8 @@ export function expandForIndex(input: string): string {
  * Both sides are read in every form on purpose, so a vocalised Uthmani spelling
  * in the corpus and a plain one from the reader still meet.
  */
+const CJK_SHORT = /[\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+
 export function matchesAnyReading(text: string, term: string): boolean {
   const haystacks = searchReadings(text).filter((r) => r.length > 0);
   if (haystacks.length === 0) return false;
@@ -284,6 +286,14 @@ export function matchesAnyReading(text: string, term: string): boolean {
   const lowered = haystacks.map((r) => r.toLowerCase());
   return needles.some((needle) => {
     const n = needle.toLowerCase();
+    // Three characters or fewer are exact orthographic tokens. Prefix/suffix
+    // matching is for longer Semitic terms, where orthographic affixes are
+    // expected (رحمة inside الرحمة) and a 3-char hit like حق inside حقوق is
+    // not the same word. CJK has no spaces, so its exact form is the substring.
+    if (n.length <= 3 && !CJK_SHORT.test(n)) {
+      const tokens = (h: string) => h.split(/[\s\p{P}]+/u).filter(Boolean);
+      return lowered.some((h) => tokens(h).includes(n));
+    }
     return lowered.some((h) => h.includes(n));
   });
 }
