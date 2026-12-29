@@ -27,6 +27,7 @@ describe('judge latency', () => {
   it('is surfaced in the health response', () => {
     const health = readRouteSources();
     expect(health).toContain('latency: judgeLatency()');
-    expect(health).toContain('spentUsd:');
+    expect(health).toContain('publicJevBudgetSnapshot');
+    expect(health).not.toContain('budget: await getJevBudgetSnapshot()');
   });
 });

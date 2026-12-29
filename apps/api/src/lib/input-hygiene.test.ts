@@ -19,4 +19,9 @@ describe('search input hygiene', () => {
     expect(cleanSearchQuery('  الرحمن   بِسْمِ اللَّهِ  ')).toBe('الرحمن بِسْمِ اللَّهِ');
     expect(cleanSearchQuery('  કર્મ   佛陀  ').normalize('NFD')).toBe('કર્મ 佛陀'.normalize('NFD'));
   });
+
+  it('preserves legitimate bidi marks used by RTL copies', () => {
+    expect(cleanSearchQuery('mercy\u200Eful')).toBe('mercy\u200Eful');
+    expect(cleanSearchQuery('mercy\u200Fful')).toBe('mercy\u200Fful');
+  });
 });

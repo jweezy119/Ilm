@@ -925,6 +925,15 @@ export function getJudgeTelemetry(): JudgeTelemetryEntry[] {
   }));
 }
 
+/** Last budget/provider/empty fallback reason, without any spend amounts. */
+export function getLastFallbackReason(): string | null {
+  for (const entry of getJudgeTelemetry()) {
+    const telemetry = entry.telemetry as { lastFallbackReason?: string } | undefined;
+    if (telemetry?.lastFallbackReason) return telemetry.lastFallbackReason;
+  }
+  return null;
+}
+
 export interface LayaStatus {
   enabled: boolean;
   allowed: boolean;

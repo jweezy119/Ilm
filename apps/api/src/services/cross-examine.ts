@@ -12,7 +12,7 @@ import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
 import { LruCache } from '../lib/corpus-cache';
 import { getManifestFingerprint } from '../lib/corpus-fingerprint';
-import { qualifies } from './relevance';
+import { qualifies, relevanceFloor } from './relevance';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
 const TEXT_IDS = TextIdSchema.options;
@@ -181,10 +181,11 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
         .map((hit) => ({
           passage: byKey.get(hit.document.passageKey),
           retrievalScore: hit.score,
+          semantic: hit.document.matchedIn === 'semantic',
         }))
-        .filter((c): c is { passage: Passage; retrievalScore: number } => Boolean(c.passage));
+        .filter((c): c is { passage: Passage; retrievalScore: number; semantic: boolean } => Boolean(c.passage));
       const qualified = scored.filter((candidate) =>
-        qualifies(query, candidate.passage, candidate.retrievalScore, textId)
+        qualifies(query, candidate.passage, candidate.retrievalScore, textId, relevanceFloor(), candidate.semantic)
       );
       if (qualified.length === 0) {
         resultsByCorpus[textId] = {

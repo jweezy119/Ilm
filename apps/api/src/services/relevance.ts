@@ -62,11 +62,18 @@ export function passageRelevance(
   query: string,
   passage: Pick<Passage, 'translation' | 'originalText'>,
   retrievalScore = 0,
-  textId?: string
+  textId?: string,
+  semantic = false
 ): number {
   const terms = relevanceTerms(query, textId);
-  const coverage = coverageFor(passage, terms);
   const lexical = normalizeBm25(retrievalScore);
+  if (terms.length === 0) {
+    // A corpus-only query ("Quran") has no topical terms. Do not divide by zero
+    // or mute every candidate: let retrieval order decide, and give a semantic
+    // hit a floor so the request does not collapse to silence.
+    return semantic ? Math.max(0.7, lexical) : lexical;
+  }
+  const coverage = semantic ? Math.max(coverageFor(passage, terms), 0.75) : coverageFor(passage, terms);
   return Math.min(1, 0.65 * coverage + 0.35 * lexical);
 }
 
@@ -75,6 +82,13 @@ export function relevanceFloor(): number {
   return Number.isFinite(configured) ? Math.min(1, Math.max(0, configured)) : DEFAULT_RELEVANCE_FLOOR;
 }
 
-export function qualifies(query: string, passage: Passage, retrievalScore = 0, textId?: string, floor = relevanceFloor()): boolean {
-  return passageRelevance(query, passage, retrievalScore, textId) >= floor;
+export function qualifies(
+  query: string,
+  passage: Passage,
+  retrievalScore = 0,
+  textId?: string,
+  floor = relevanceFloor(),
+  semantic = false
+): boolean {
+  return passageRelevance(query, passage, retrievalScore, textId, semantic) >= floor;
 }

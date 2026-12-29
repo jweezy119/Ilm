@@ -9,8 +9,8 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, requireAdmin } from './shared';
 import { boundedString } from '../lib/security';
-import { getJevJudge, describeJudgeChain, getJudgeTelemetry, judgeLatency, getLayaStatus } from '../services/typesafe-client';
-import { getJevBudgetSnapshot } from '../services/jev-ledger';
+import { getJevJudge, describeJudgeChain, getJudgeTelemetry, getLastFallbackReason, judgeLatency, getLayaStatus } from '../services/typesafe-client';
+import { getJevBudgetSnapshot, publicJevBudgetSnapshot } from '../services/jev-ledger';
 import { getSavantClient } from '../services/savant';
 import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
@@ -73,9 +73,12 @@ app.get('/health', async () => {
     // budget and circuit are reported here for the same reason Jev's are:
     // a silent spend stop is worse than a visible one.
     savant: getSavantClient().health(),
-    // What this process has spent on the hosted judge, and the ceiling it will
-    // not pass. Surfaced so a budget stop is visible rather than silent.
-    budget: await getJevBudgetSnapshot(),
+    // Budget status, deliberately without exact spend/cap: /health is public and
+    // the amounts would reveal the reset/exhaustion window. Exact figures stay
+    // in /api/admin/ops. The snapshot is cached for one second so platform polls
+    // cannot turn every health check into a DB round trip.
+    budget: publicJevBudgetSnapshot(await getJevBudgetSnapshot()),
+    lastFallbackReason: getLastFallbackReason(),
     ha: getHaReadiness(),
     /*
      * How often the corpus is being answered without the database.

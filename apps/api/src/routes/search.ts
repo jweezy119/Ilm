@@ -97,7 +97,7 @@ app.post('/api/search', {
 
 app.get('/api/search/suggest', async (request: FastifyRequest<{ Querystring: { q?: string; limit?: string } }>, reply: FastifyReply) => {
   const startedAt = Date.now();
-  const q = cleanUserText(request.query.q, 500);
+  const q = cleanSearchQuery(request.query.q, 500);
   // Autocomplete is capped at ten suggestions so a client cannot use it as a
   // paginated passage enumerator; 120/min anonymous and 600/min licensed.
   const limit = clampInt(request.query.limit, 1, 10, 5);

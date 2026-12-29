@@ -318,7 +318,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
     const snapshot = await safe('observability', () => getObservabilitySnapshot());
     const jev = await safe('jev-metrics', () => getJevMetrics());
     const jevEvents = await safe('jev-events', () => getJevEvents(20));
-    const budget = await safe('jev-budget', () => getJevBudgetSnapshot());
+    const budget = await safe('jev-budget', () => getJevBudgetSnapshot({ forceFresh: true }));
     const ledger = await safe('ledger', async () => {
       const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
         SELECT spent_cents, limit_cents
@@ -636,6 +636,8 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             limitUsd: budgetValue.limitUsd,
             exhausted: budgetValue.exhausted,
             refused: budgetValue.refused,
+            // Per-route refusals separate a route sub-cap from the global cap.
+            routes: budgetValue.routes,
           }
         : null,
       budgetError: budget.ok ? null : budget.error,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { routeBudgetAvailable } from './jev-ledger';
+import { judgeBudget, publicJevBudgetSnapshot, routeBudgetAvailable } from './jev-ledger';
+
+describe('public budget view', () => {
+  it('exposes only exhaustion and refusal counts', () => {
+    expect(Object.keys(publicJevBudgetSnapshot(judgeBudget())).sort()).toEqual(['exhausted', 'refused']);
+  });
+});
 
 describe('per-route Jev sub-cap', () => {
   it('allows a route below its daily sub-cap', () => {

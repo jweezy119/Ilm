@@ -54,7 +54,7 @@ function routeDayKey(route: string): string {
 }
 
 function routeSnapshot(route: string): RouteUsage {
-  return routeUsage.get(route) ?? { spentCents: 0, refused: 0 };
+  return routeUsage.get(routeDayKey(route)) ?? { spentCents: 0, refused: 0 };
 }
 
 /** Pure route-cap predicate, exported so the sub-cap behavior is testable. */
@@ -314,8 +314,32 @@ export function judgeBudget(): JudgeBudgetSnapshot {
   };
 }
 
-export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
-  if (isMemory()) return judgeBudget();
+let budgetCache: { value: JudgeBudgetSnapshot; expiresAt: number } | null = null;
+const BUDGET_CACHE_MS = 1_000;
+
+/**
+ * Public-safe budget view. Exact spend/cap are internal: /health is polled by
+ * platform and browsers, and the exact figures reveal the reset/exhaustion
+ * window. Ops keeps the full ledger snapshot behind the admin token.
+ */
+export function publicJevBudgetSnapshot(snapshot: JudgeBudgetSnapshot): {
+  exhausted: boolean;
+  refused: number;
+} {
+  return { exhausted: snapshot.exhausted, refused: snapshot.refused };
+}
+
+export async function getJevBudgetSnapshot(
+  options: { forceFresh?: boolean } = {}
+): Promise<JudgeBudgetSnapshot> {
+  if (!options.forceFresh && budgetCache && Date.now() < budgetCache.expiresAt) {
+    return budgetCache.value;
+  }
+  if (isMemory()) {
+    const value = judgeBudget();
+    if (!options.forceFresh) budgetCache = { value, expiresAt: Date.now() + BUDGET_CACHE_MS };
+    return value;
+  }
   try {
     const rows = await Promise.race([
       prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
@@ -331,7 +355,7 @@ export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
     const row = rows[0]!;
     const spentCents = Number(row.spent_cents);
     const limitCents = Number(row.limit_cents);
-    return {
+    const value: JudgeBudgetSnapshot = {
       spentUsd: Number((spentCents / 100).toFixed(6)),
       spentCents,
       limitUsd: limitCents > 0 ? Number((limitCents / 100).toFixed(6)) : null,
@@ -339,9 +363,13 @@ export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
       refused,
       routes: routeSnapshots(),
     };
+    if (!options.forceFresh) budgetCache = { value, expiresAt: Date.now() + BUDGET_CACHE_MS };
+    return value;
   } catch (error) {
     console.error('[jev-budget] could not read ledger', error);
-    return judgeBudget();
+    const value = judgeBudget();
+    if (!options.forceFresh) budgetCache = { value, expiresAt: Date.now() + BUDGET_CACHE_MS };
+    return value;
   }
 }
 
@@ -351,5 +379,6 @@ export function resetJudgeBudget(): void {
   memoryRows.clear();
   routeUsage.clear();
   alertedThresholds.clear();
+  budgetCache = null;
   refused = 0;
 }
