@@ -150,9 +150,12 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
   }
 }
 
-async function runCrossExamine(query: string): Promise<CrossExaminationResponse> {
+export async function runCrossExamine(query: string): Promise<CrossExaminationResponse> {
   const candidatesByCorpus: Partial<Record<TextId, Passage[]>> = {};
   const orderByCorpus: Partial<Record<TextId, string[]>> = {};
+  // Declared before the retrieval pool: an off-topic query must still produce
+  // an honest silent matrix, not a TDZ error when every corpus has no candidates.
+  const resultsByCorpus: Partial<CrossExaminationResponse['resultsByCorpus']> = {};
 
   // 1. Fetch top candidates per corpus with a 3-worker concurrency pool so we
   // never exhaust Fly Managed Postgres / pgbouncer's 3-connection pool.
@@ -246,8 +249,6 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
       });
     });
   }
-
-  const resultsByCorpus: Partial<CrossExaminationResponse['resultsByCorpus']> = {};
 
   // 3. Single Jev batch call
   let source: CrossExaminationResponse['source'] = 'derived';
