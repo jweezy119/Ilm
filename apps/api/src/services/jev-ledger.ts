@@ -257,12 +257,16 @@ export function judgeBudget(): JudgeBudgetSnapshot {
 export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
   if (isMemory()) return judgeBudget();
   try {
-    const rows = await prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
-      SELECT spent_cents, limit_cents
-      FROM ai_spend_ledger
-      WHERE day = ${dayKey()} AND currency = ${CURRENCY}
-      LIMIT 1
-    `;
+    const rows = await Promise.race([
+      prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+        SELECT spent_cents, limit_cents
+        FROM ai_spend_ledger
+        WHERE day = ${dayKey()} AND currency = ${CURRENCY}
+        LIMIT 1
+      `,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+    ]);
+  if (!rows) throw new Error('budget ledger query timed out');
     if (rows.length === 0) return judgeBudget();
     const row = rows[0]!;
     const spentCents = Number(row.spent_cents);

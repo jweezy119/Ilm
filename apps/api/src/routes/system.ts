@@ -9,7 +9,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, requireAdmin } from './shared';
 import { boundedString } from '../lib/security';
-import { getJevJudge, describeJudgeChain, judgeLatency, getLayaStatus } from '../services/typesafe-client';
+import { getJevJudge, describeJudgeChain, getJudgeTelemetry, judgeLatency, getLayaStatus } from '../services/typesafe-client';
 import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getSavantClient } from '../services/savant';
 import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
@@ -67,6 +67,7 @@ app.get('/health', async () => {
     // Every engine in the order it is tried, so a reader can see whether a result
     // was judged by the hosted model, by something running locally, or not at all.
     judges: describeJudgeChain(),
+    judgeTelemetry: getJudgeTelemetry(),
     laya: getLayaStatus(),
     // Long-context generation is a separate engine from the judge chain. Its
     // budget and circuit are reported here for the same reason Jev's are:
