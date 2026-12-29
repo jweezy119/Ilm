@@ -142,8 +142,9 @@ app.post('/api/search/intent', {
 app.post('/api/cross-examine', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
   bodyLimit: 16 * 1024,
-}, async (request: FastifyRequest) => {
-  const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
+}, async (request: FastifyRequest, reply: FastifyReply) => {
+  const query = cleanUserText((request.body as { query?: string })?.query, 500);
+  reply.header('Cache-Control', 'private, no-store');
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   const result = await crossExamine(query);
   void recordProductUsage({ surface: 'cross_examine', category: 'total', key: 'cross_examine' });
@@ -154,6 +155,7 @@ app.get('/api/cross-examine', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
 }, async (request: FastifyRequest, reply: FastifyReply) => {
   const query = cleanUserText((request.query as { q?: string } | undefined)?.q, 500);
+  reply.header('Cache-Control', 'private, no-store');
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   void recordProductUsage({ surface: 'cross_examine', category: 'total', key: 'cross_examine' });
   return ok(await crossExamine(query));

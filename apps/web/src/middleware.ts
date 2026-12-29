@@ -128,10 +128,10 @@ export default function middleware(request: NextRequest) {
   // The same applies to copy pages whose metadata or body restates corpus
   // counts (/pricing, /developers, /verify), otherwise a future correction
   // could stay on the CDN for a year.
-  const isCopyPage = (pathname: string) => {
-    const locale = pathname.match(/^\/(en|ar|he)(?=\/|$)/)?.[1];
-    if (!locale) return false;
-    const rest = pathname.slice(locale.length + 1) || '/';
+  const locale = request.nextUrl.pathname.match(/^\/(en|ar|he)(?=\/|$)/)?.[1];
+  const rest = locale ? request.nextUrl.pathname.slice(locale.length + 1) || '/' : null;
+  const isCopyPage = () => {
+    if (!rest) return false;
     return (
       rest === '/' ||
       ['/pricing', '/developers', '/verify'].some(
@@ -139,9 +139,11 @@ export default function middleware(request: NextRequest) {
       )
     );
   };
-  if (isCopyPage(request.nextUrl.pathname)) {
+  if (isCopyPage()) {
     response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60');
   }
+  // Ask answers are per-query and must not be shared through caches.
+  if (rest === '/ask') response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }
 

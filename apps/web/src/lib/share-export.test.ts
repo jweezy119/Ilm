@@ -124,10 +124,11 @@ describe('share-export', () => {
       'https://yadailm.org/en/brief?q=creation',
     );
     expect(md).toContain('# Research brief: "creation of light"');
-    expect(md).toContain('| Torah (Pentateuch) | addressed |');
-    expect(md).toContain('| Talmud (Babylonian) | unaddressed |');
-    expect(md).toContain('## Not assessed');
-    expect(md).toContain('no candidates returned; not a model-judged silence.');
+    expect(md).toContain('| Torah (Pentateuch) | addressed | judge_decisive | jev | 1 | Genesis 1:3 | 94% |');
+    expect(md).toContain('| Talmud (Babylonian) | unknown | judge_non_decisive | jev | 1 | Berakhot 1:1 | 20% |');
+    expect(md).toContain('## Silent or not assessed');
+    expect(md).toContain('not_assessed (policy_skipped)');
+    expect(md).toContain('not a model-judged silence unless the reason is no_passages_returned.');
     expect((md.match(/^\| /gm) ?? []).length).toBeGreaterThanOrEqual(11);
   });
 

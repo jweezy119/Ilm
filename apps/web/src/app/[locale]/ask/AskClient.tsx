@@ -20,7 +20,7 @@ import {
 import { TRADITION_FAMILIES } from '@ilm/shared/constants';
 import { CORPUS_MANIFEST } from '@ilm/shared';
 import type { CrossExaminationResponse, TextId, TraditionFamily } from '@ilm/shared';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, isRateLimitError } from '@/lib/api';
 import { Page, PageHeader, Empty } from '@/components/Shell';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { SupportBanner } from '@/components/SupportBanner';
@@ -28,6 +28,7 @@ import { SupportBanner } from '@/components/SupportBanner';
 const traditions = CORPUS_MANIFEST.traditionsCount;
 import { ScoreExplainer } from '@/components/ScoreExplainer';
 import { SourceBadge } from '@/components/SourceBadge';
+import { CoverageStrip } from '@/components/CoverageStrip';
 import { SaveButton } from '@/components/SaveButton';
 import { CopyQuoteButton } from '@/components/CopyQuoteButton';
 import { AddToJourney } from '@/components/AddToJourney';
@@ -77,6 +78,7 @@ function AskInner() {
   const [result, setResult] = useState<CrossExaminationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rateLimited, setRateLimited] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [launchingJourney, setLaunchingJourney] = useState(false);
   const [familyFilter, setFamilyFilter] = useState<'all' | TraditionFamily>('all');
@@ -91,6 +93,7 @@ function AskInner() {
     const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
+    setRateLimited(false);
     try {
       const data = await api.crossExamine(trimmed);
       if (seq !== seqRef.current) return;
@@ -98,7 +101,9 @@ function AskInner() {
     } catch (caught) {
       if (seq !== seqRef.current) return;
       setResult(null);
-      setError(caught instanceof ApiError ? caught.message : t('failed'));
+      const limited = isRateLimitError(caught);
+      setRateLimited(limited);
+      setError(limited ? t('rateLimited') : caught instanceof ApiError ? caught.message : t('failed'));
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
@@ -150,11 +155,6 @@ function AskInner() {
     const allowed = new Set<string>(TRADITION_FAMILIES[familyFilter].texts);
     return all.filter(([textId]) => allowed.has(textId));
   }, [result, familyFilter]);
-
-  const silentCorpora = useMemo(
-    () => corpusEntries.filter(([, c]) => c.verdict === 'unaddressed').map(([id]) => id as TextId),
-    [corpusEntries]
-  );
 
   const startJourneyFromAsk = useCallback(async () => {
     if (!result || launchingJourney) return;
@@ -299,7 +299,16 @@ function AskInner() {
       {error ? (
         <p className="mb-6 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          {error}
+          <span>{error}</span>
+          {rateLimited ? (
+            <button
+              type="button"
+              onClick={() => void run(urlQuery)}
+              className="ml-2 rounded-md border border-current px-2 py-0.5 text-xs font-medium"
+            >
+              {t('retry')}
+            </button>
+          ) : null}
         </p>
       ) : null}
 
@@ -355,33 +364,7 @@ function AskInner() {
               </div>
             </div>
 
-            {corpusEntries.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {corpusEntries.map(([textId, corpus]) => (
-                  <a
-                    key={textId}
-                    href={`#corpus-${textId}`}
-                    className={cn(
-                      'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:opacity-90',
-                      VERDICT_BADGE[corpus.verdict] ?? VERDICT_BADGE.unknown
-                    )}
-                  >
-                    <span>{getTextLabel(textId as TextId)}</span>
-                    <span className="uppercase tracking-wider opacity-80">
-                      {t(VERDICT_KEY[corpus.verdict] ?? 'verdictUnknown')}
-                    </span>
-                  </a>
-                ))}
-              </div>
-            ) : null}
-
-            {silentCorpora.length > 0 ? (
-              <p className="mt-3 border-t border-line/60 pt-2.5 text-xs text-fg-muted">
-                <strong className="font-medium text-fg">Silence Test:</strong>{' '}
-                {silentCorpora.map((id) => getTextLabel(id, true)).join(', ')}{' '}
-                {silentCorpora.length === 1 ? 'was' : 'were'} judged <span className="font-mono">unaddressed</span> — Ilm reports silence honestly instead of forcing a weak match.
-              </p>
-            ) : null}
+            <CoverageStrip result={result} />
           </section>
 
           {corpusEntries.length === 0 ? (

@@ -2,38 +2,53 @@
 
 import { useTranslations } from "next-intl";
 import { cn, getTextChipClass, getTextLabel } from "@/lib/utils";
-import { coverageEntries, type CoverageStatus } from "@/lib/briefCoverage";
-import type { CrossExaminationResponse, TextId } from "@ilm/shared";
+import {
+  coverageCounts,
+  coverageEntries,
+  type CoverageReason,
+  type CoverageState,
+} from "@/lib/briefCoverage";
+import type { CrossExaminationResponse } from "@ilm/shared";
 
-const STATUS_STYLE: Record<CoverageStatus, string> = {
+const STATUS_STYLE: Record<CoverageState, string> = {
   addressed:
     "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   partial:
     "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  unaddressed: "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-300",
+  silent: "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-300",
   unknown: "border-line bg-panel text-fg-muted",
   not_assessed: "border-line bg-panel text-fg-faint",
 };
 
-const STATUS_KEY: Record<CoverageStatus, string> = {
+const STATUS_KEY: Record<CoverageState, string> = {
   addressed: "statusAddressed",
   partial: "statusPartial",
-  unaddressed: "statusUnaddressed",
-  unknown: "statusUnknown",
-  not_assessed: "statusNotAssessed",
+  silent: "stateSilent",
+  unknown: "stateUnknown",
+  not_assessed: "stateNotAssessed",
 };
+
+const REASON_KEY: Record<CoverageReason, string> = {
+  judge_decisive: "reasonJudgeDecisive",
+  no_passages_returned: "reasonNoPassagesReturned",
+  judge_non_decisive: "reasonJudgeNonDecisive",
+  judge_error: "reasonJudgeError",
+  budget_exhausted: "reasonBudgetExhausted",
+  timeout: "reasonTimeout",
+  policy_skipped: "reasonPolicySkipped",
+  busy: "reasonBusy",
+};
+
+const PROVENANCE_KEY = {
+  jev: "provenanceJev",
+  laya: "provenanceLaya",
+  derived: "provenanceDerived",
+} as const;
 
 export function CoverageMap({ result }: { result: CrossExaminationResponse }) {
   const t = useTranslations("brief");
   const entries = coverageEntries(result);
-  const counts = entries.reduce<Record<CoverageStatus, number>>(
-    (acc, entry) => {
-      acc[entry.status] += 1;
-      return acc;
-    },
-    { addressed: 0, partial: 0, unaddressed: 0, unknown: 0, not_assessed: 0 },
-  );
-  const assessed = entries.length - counts.not_assessed;
+  const counts = coverageCounts(result);
 
   return (
     <section>
@@ -41,9 +56,12 @@ export function CoverageMap({ result }: { result: CrossExaminationResponse }) {
         <div>
           <h2 className="text-sm font-semibold">{t("coverage")}</h2>
           <p className="mt-1 text-xs text-fg-muted">
-            {t("scopeSummary", {
-              assessed,
+            {t("coverageSummary", {
               total: entries.length,
+              addressed: counts.addressed,
+              partial: counts.partial,
+              silent: counts.silent,
+              unknown: counts.unknown,
               notAssessed: counts.not_assessed,
             })}
           </p>
@@ -64,8 +82,8 @@ export function CoverageMap({ result }: { result: CrossExaminationResponse }) {
           />
           <span
             className="bg-red-400"
-            style={{ width: `${(counts.unaddressed / entries.length) * 100}%` }}
-            title={t("statusUnaddressed")}
+            style={{ width: `${(counts.silent / entries.length) * 100}%` }}
+            title={t("stateSilent")}
           />
           <span
             className="bg-fg-faint/40"
@@ -83,61 +101,67 @@ export function CoverageMap({ result }: { result: CrossExaminationResponse }) {
       </div>
 
       <ol className="grid gap-2">
-        {entries.map(({ textId, corpus, status }) => {
-          if (!corpus || corpus.passages.length === 0) {
+        {entries.map((entry) => {
+          const top = entry.corpus?.passages[0];
+          if (!entry.corpus || entry.passageCount === 0) {
             return (
-              <li key={textId}>
+              <li key={entry.textId}>
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2"
-                  title={t("noCandidatesHint")}
+                  title={t(REASON_KEY[entry.reason])}
                 >
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className={getTextChipClass(textId as TextId)}>
-                      {getTextLabel(textId as TextId)}
+                    <span className={getTextChipClass(entry.textId)}>
+                      {getTextLabel(entry.textId)}
                     </span>
                     <span
                       className={cn(
                         "rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                        STATUS_STYLE[status],
+                        STATUS_STYLE[entry.state],
                       )}
                     >
-                      {t(STATUS_KEY[status])}
+                      {t(STATUS_KEY[entry.state])}
                     </span>
                   </span>
-                  <span className="text-xs text-fg-muted">
-                    {t("noCandidates")}
+                  <span className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                    <code className="font-mono text-[10px] text-fg-faint">
+                      {entry.reason}
+                    </code>
+                    <span>{t(PROVENANCE_KEY[entry.provenance])}</span>
+                    <span>{t("noCandidates")}</span>
                   </span>
                 </div>
               </li>
             );
           }
 
-          const top = corpus.passages[0];
           return (
-            <li key={textId}>
+            <li key={entry.textId}>
               <a
-                href={`#evidence-${textId}`}
+                href={`#evidence-${entry.textId}`}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 transition-colors hover:bg-panel"
               >
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className={getTextChipClass(textId as TextId)}>
-                    {getTextLabel(textId as TextId)}
+                  <span className={getTextChipClass(entry.textId)}>
+                    {getTextLabel(entry.textId)}
                   </span>
                   <span
                     className={cn(
                       "rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                      STATUS_STYLE[status],
+                      STATUS_STYLE[entry.state],
                     )}
                   >
-                    {t(STATUS_KEY[status])}
+                    {t(STATUS_KEY[entry.state])}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-                  <span>
-                    {t("passages", { count: corpus.passages.length })}
-                  </span>
+                  <code className="font-mono text-[10px] text-fg-faint">
+                    {entry.reason}
+                  </code>
+                  <span>{t(PROVENANCE_KEY[entry.provenance])}</span>
+                  <span>{t("passages", { count: entry.passageCount })}</span>
                   <span className="font-mono text-[11px] text-fg-faint">
-                    {top.passage.book} {top.passage.chapter}:{top.passage.verse}
+                    {top?.passage.book} {top?.passage.chapter}:{top?.passage.verse}
                   </span>
                 </span>
               </a>

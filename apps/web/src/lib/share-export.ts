@@ -103,16 +103,16 @@ export function briefToMarkdown(
   lines.push(`- **Source:** \`${result.source}\``);
   if (shareUrl) lines.push(`- **Reproduce:** ${shareUrl}`);
   lines.push(
-    `- **Coverage:** ${entries.filter((entry) => entry.corpus).length} of ${entries.length} corpora assessed`,
+    `- **Coverage:** ${entries.length} traditions checked · ${entries.filter((entry) => entry.state === 'addressed').length} addressed · ${entries.filter((entry) => entry.state === 'partial').length} partial · ${entries.filter((entry) => entry.state === 'silent').length} silent · ${entries.filter((entry) => entry.state === 'unknown').length} unknown · ${entries.filter((entry) => entry.state === 'not_assessed').length} not assessed`,
   );
   lines.push('');
 
-  lines.push('| Corpus | Status | Passages | Top passage | Relevance |');
-  lines.push('| --- | --- | --- | --- | --- |');
-  for (const { textId, corpus, status } of entries) {
+  lines.push('| Corpus | State | Reason | Source | Passages | Top passage | Relevance |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+  for (const { textId, corpus, state, reason, provenance, passageCount } of entries) {
     const top = corpus?.passages[0];
     lines.push(
-      `| ${getTextLabel(textId as TextId)} | ${status} | ${corpus?.passages.length ?? 0} | ${
+      `| ${getTextLabel(textId as TextId)} | ${state} | ${reason} | ${provenance} | ${passageCount} | ${
         top ? `${top.passage.book} ${top.passage.chapter}:${top.passage.verse}` : '—'
       } | ${top ? percent(top.score) : '—'} |`,
     );
@@ -135,12 +135,12 @@ export function briefToMarkdown(
     }
   }
 
-  const silent = entries.filter((entry) => entry.status === 'not_assessed');
-  if (silent.length > 0) {
-    lines.push('## Not assessed');
+  const gaps = entries.filter((entry) => entry.state === 'not_assessed' || entry.state === 'silent');
+  if (gaps.length > 0) {
+    lines.push('## Silent or not assessed');
     lines.push('');
-    for (const { textId } of silent) {
-      lines.push(`- ${getTextLabel(textId as TextId)}: no candidates returned; not a model-judged silence.`);
+    for (const { textId, state, reason, provenance } of gaps) {
+      lines.push(`- ${getTextLabel(textId as TextId)}: ${state} (${reason}), provenance \`${provenance}\`; not a model-judged silence unless the reason is no_passages_returned.`);
     }
     lines.push('');
   }

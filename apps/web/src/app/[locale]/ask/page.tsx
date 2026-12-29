@@ -6,6 +6,9 @@ import { AskClient } from './AskClient';
 const traditions = CORPUS_MANIFEST.traditionsCount;
 const texts = CORPUS_MANIFEST.textsCount;
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function generateMetadata({
   params,
   searchParams,

@@ -11,6 +11,7 @@ import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } 
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
 import { LruCache } from '../lib/corpus-cache';
+import { getManifestFingerprint } from '../lib/corpus-fingerprint';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
 const TEXT_IDS = TextIdSchema.options;
@@ -32,18 +33,36 @@ function normalizeCrossExamineKey(query: string): string {
   return query.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function judgeScope(): string {
+  const policy = process.env.JUDGE_POLICY ?? process.env.JUDGE_MODE ?? 'jev_first';
+  const model = process.env.JUDGE_MODEL_VERSION ?? process.env.TYPESAFE_MODEL ?? 'default';
+  return `${policy}:${model}`;
+}
+
+/**
+ * The in-process cache and the persisted memory key both include the corpus
+ * fingerprint and the judge policy/model. Otherwise a re-ingest or a policy
+ * change could serve a previous judge's verdicts under a new one.
+ */
+function cacheScope(): string {
+  return `${getManifestFingerprint()}:${judgeScope()}`;
+}
+
 export async function crossExamine(query: string): Promise<CrossExaminationResponse> {
   const normalized = normalizeCrossExamineKey(query);
+  const scope = cacheScope();
+  const cacheKey = `${scope}:${normalized}`;
+  const memoryKey = cacheKey;
   if (!normalized) {
     return { query: query.trim(), resultsByCorpus: {}, source: 'derived' };
   }
 
-  const cachedHit = crossExamineCache.get(normalized);
+  const cachedHit = crossExamineCache.get(cacheKey);
   if (cachedHit) {
     return { ...cachedHit, query: query.trim() };
   }
 
-  const pending = inFlightCrossExamine.get(normalized);
+  const pending = inFlightCrossExamine.get(cacheKey);
   if (pending) {
     const res = await pending;
     return { ...res, query: query.trim() };
@@ -51,7 +70,7 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
 
   // Check persistent Central Brain memory in Postgres so restarts never wipe
   // previously judged cross-examinations.
-  const remembered = await recallQueryMemory(normalized, { requireNeural: true });
+  const remembered = await recallQueryMemory(memoryKey, { requireNeural: true });
   if (remembered && remembered.passages.length > 0) {
     const hydrated = await getPassagesByKeys(remembered.passages.map((p) => p.passageKey));
     const byKey = new Map(hydrated.map((p) => [p.passageKey, p]));
@@ -81,14 +100,14 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
         resultsByCorpus: rememberedByCorpus as CrossExaminationResponse['resultsByCorpus'],
         source: remembered.source,
       };
-      crossExamineCache.set(normalized, response);
+      crossExamineCache.set(cacheKey, response);
       return response;
     }
   }
 
   const work = runCrossExamine(query.trim()).then((res) => {
     if (Object.keys(res.resultsByCorpus).length > 0) {
-      crossExamineCache.set(normalized, res);
+      crossExamineCache.set(cacheKey, res);
 
       // Persist neural judgments asynchronously into the Central Brain.
       const corpusVerdicts: Partial<Record<TextId, CorpusVerdict>> = {};
@@ -112,7 +131,7 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
       }
 
       void rememberQueryJudgments({
-        query: query.trim(),
+        query: memoryKey,
         verdict: overallVerdict,
         corpusVerdicts,
         source: res.source,

@@ -46,6 +46,7 @@ const FILES = [
   'src/components/ReadingRoomShelf.tsx',
   'src/components/ReadingRoomBrowser.tsx',
   'src/components/CoverageMap.tsx',
+  'src/components/CoverageStrip.tsx',
   'src/app/[locale]/brief/BriefClient.tsx',
   // The legal pages use getTranslations on the server; this guard only parses
   // client-side useTranslations bindings.

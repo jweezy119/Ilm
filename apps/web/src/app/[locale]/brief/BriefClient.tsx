@@ -39,6 +39,20 @@ const VERDICT_KEY: Record<CorpusVerdict, string> = {
   unknown: "statusUnknown",
 };
 
+const STATE_KEY: Record<string, string> = {
+  addressed: "stateAddressed",
+  partial: "statePartial",
+  silent: "stateSilent",
+  unknown: "stateUnknown",
+  not_assessed: "stateNotAssessed",
+};
+
+const PROVENANCE_KEY = {
+  jev: "provenanceJev",
+  laya: "provenanceLaya",
+  derived: "provenanceDerived",
+} as const;
+
 export function BriefClient() {
   const t = useTranslations("brief");
   const searchParams = useSearchParams();
@@ -281,30 +295,37 @@ export function BriefClient() {
               <p className="text-sm text-fg-muted">{t("note")}</p>
               <ul className="mt-3 space-y-1 text-sm">
                 {entries
-                  .filter((entry) => entry.status === "not_assessed")
-                  .map(({ textId, status }) => (
-                    <li key={textId} className="text-fg-muted">
-                      {getTextLabel(textId)} —{" "}
+                  .filter(
+                    (entry) =>
+                      entry.state === "not_assessed" || entry.state === "silent",
+                  )
+                  .map((entry) => (
+                    <li key={entry.textId} className="text-fg-muted">
+                      {getTextLabel(entry.textId)} —{" "}
                       <span className="text-fg-faint">
-                        {t(
-                          VERDICT_KEY[status as CorpusVerdict] ??
-                            "statusUnknown",
-                        )}
+                        {t(STATE_KEY[entry.state])}
                       </span>
-                      . {t("noCandidatesHint")}
+                      <code className="mx-1 rounded border border-line/70 px-1 py-0.5 font-mono text-[10px]">
+                        {entry.reason}
+                      </code>
+                      <span className="text-fg-faint">
+                        {t(PROVENANCE_KEY[entry.provenance])}
+                      </span>
+                      .{" "}
+                      {entry.state === "not_assessed"
+                        ? t("notAssessedHint")
+                        : t("noCandidatesHint")}
                     </li>
                   ))}
               </ul>
               <p className="mt-3 text-xs text-fg-faint">
-                {
-                  entries.filter(
+                {t("notAnsweredSummary", {
+                  count: entries.filter(
                     (entry) =>
-                      entry.status === "unaddressed" ||
-                      entry.status === "unknown",
-                  ).length
-                }{" "}
-                of {entries.length} texts are unaddressed or unknown;
-                “addressed” is not “true.”
+                      entry.state === "not_assessed" || entry.state === "silent",
+                  ).length,
+                  total: entries.length,
+                })}
               </p>
             </div>
           </section>

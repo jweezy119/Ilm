@@ -1411,6 +1411,8 @@ export const CrossExaminationResponseSchema = z.object({
   // shape the response actually has.
   resultsByCorpus: z.partialRecord(TextIdSchema, z.object({
     verdict: CorpusVerdictSchema,
+    /** Optional per-corpus provenance; absent means the response-level source. */
+    source: ScoreSourceSchema.optional(),
     passages: z.array(SearchResultSchema),
   })),
   source: ScoreSourceSchema,
