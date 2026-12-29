@@ -451,7 +451,11 @@ function ScoreBreakdownPanel({
             <div className="flex items-center justify-between gap-2">
               <dt className="text-fg-faint">{t('calcMethodLabel')}</dt>
               <dd className="font-mono text-fg">
-                {scoring.method === 'jev_choice_noul' ? t('calcMethodJev') : t('calcMethodDerived')}
+                {scoring.method === 'jev_choice_noul'
+                  ? t('calcMethodJev')
+                  : scoring.method === 'laya_choice_noul'
+                    ? t('calcMethodLaya')
+                    : t('calcMethodDerived')}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">

@@ -1081,6 +1081,7 @@
     "calcMentionSum": "وزن الذكر",
     "calcMethodLabel": "المنهج",
     "calcMethodJev": "بوابة المدونة (Noul) + تصنيف كل آية",
+    "calcMethodLaya": "Laya (محلي) · بوابة الكوربت + اختيار لكل مقطع",
     "calcMethodDerived": "تطابق لفظي حتمي (مشتق)",
     "calcExaminedLabel": "نطاق الشواهد",
     "calcExaminedValue": "{passages} آية · {traditions} تقاليد متناولة",

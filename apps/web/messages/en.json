@@ -1081,6 +1081,7 @@
     "calcMentionSum": "Mention weight",
     "calcMethodLabel": "Method",
     "calcMethodJev": "Corpus gate (Noul) + per-passage choice",
+    "calcMethodLaya": "Laya (local) · corpus gate + per-passage choice",
     "calcMethodDerived": "Deterministic term overlap (derived)",
     "calcExaminedLabel": "Evidence scope",
     "calcExaminedValue": "{passages} passages · {traditions} traditions addressed",

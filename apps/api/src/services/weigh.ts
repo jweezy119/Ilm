@@ -427,7 +427,12 @@ export function buildScoringBreakdown(
         : 'corpus_addressed_gate';
 
   return {
-    method: isNeural ? 'jev_choice_noul' : 'derived_lexical_overlap',
+    method:
+      source === 'jev'
+        ? 'jev_choice_noul'
+        : source === 'laya'
+          ? 'laya_choice_noul'
+          : 'derived_lexical_overlap',
     supportTotal: round3(supportTotal),
     contradictTotal: round3(contradictTotal),
     qualifyTotal: round3(qualifyTotal),

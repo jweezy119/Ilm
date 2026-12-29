@@ -1478,7 +1478,7 @@ export const WeighEvidenceSchema = z.object({
 export type WeighEvidence = z.infer<typeof WeighEvidenceSchema>;
 
 export const WeighScoringBreakdownSchema = z.object({
-  method: z.enum(['jev_choice_noul', 'derived_lexical_overlap']),
+  method: z.enum(['jev_choice_noul', 'laya_choice_noul', 'derived_lexical_overlap']),
   supportTotal: z.number().nonnegative(),
   contradictTotal: z.number().nonnegative(),
   qualifyTotal: z.number().nonnegative(),

@@ -1081,6 +1081,7 @@
     "calcMentionSum": "משקל אזכור",
     "calcMethodLabel": "שיטה",
     "calcMethodJev": "שער קורפוס (Noul) + סיווג לכל קטע",
+    "calcMethodLaya": "Laya (מקומי) · שער הקורפוס + בחירה לכל קטע",
     "calcMethodDerived": "חפיפת מונחים דטרמיניסטית (נגזר)",
     "calcExaminedLabel": "היקף הראיות",
     "calcExaminedValue": "{passages} קטעים · {traditions} מסורות דנו",

@@ -34,6 +34,7 @@ const REQUIRED_WEIGH_KEYS = [
   'calcMentionSum',
   'calcMethodLabel',
   'calcMethodJev',
+  'calcMethodLaya',
   'calcMethodDerived',
   'calcExaminedLabel',
   'calcExaminedValue',

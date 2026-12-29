@@ -83,6 +83,10 @@ describe('weigh figure detection, scoring breakdown & schema compatibility', () 
     expect(breakdown.passagesExamined).toBe(3);
     expect(breakdown.traditionsAddressed).toBe(2);
 
+    const laya = buildScoringBreakdown('statement', traditions, 'laya');
+    expect(laya.method).toBe('laya_choice_noul');
+    expect(laya.formula).toBe('support_vs_contradict_sum');
+
     const derived = buildScoringBreakdown('statement', traditions, 'derived');
     expect(derived.method).toBe('derived_lexical_overlap');
     expect(derived.formula).toBe('literal_term_overlap');
