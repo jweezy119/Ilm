@@ -111,7 +111,10 @@ describe('relevance benchmark: 10 queries x 11 corpora', () => {
     }
     for (const query of OFF_TOPIC) {
       expect(rows.filter((row) => row.query === query).every((row) => row.bucket === 'silent')).toBe(true);
-      expect(rows.filter((row) => row.query === query).every((row) => row.reason === 'no_relevant_passages')).toBe(true);
+      // An off-topic query may retrieve zero raw rows (no_passages_returned)
+      // or retrieve rows that all clear the floor failure (no_relevant_passages).
+      // Either is honest silence; it must not be addressed/partial.
+      expect(rows.filter((row) => row.query === query).every((row) => ['no_relevant_passages', 'no_passages_returned'].includes(row.reason))).toBe(true);
     }
     for (const query of REAL) {
       expect(rows.some((row) => row.query === query && row.bucket === 'addressed_or_partial')).toBe(true);
