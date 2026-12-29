@@ -1,4 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// The benchmark must exercise the compact engine, not the default Postgres
+// engine. vi.hoisted runs before the test file's imports are evaluated.
+vi.hoisted(() => {
+  process.env.SEARCH_ENGINE = 'compact';
+});
 import type { Passage, TextId } from '@ilm/shared';
 import { CompactBm25Index } from '../src/search/compact-bm25';
 import { setCompactIndexForTests } from '../src/search/compact';
