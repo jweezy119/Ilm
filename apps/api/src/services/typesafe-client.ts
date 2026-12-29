@@ -538,7 +538,14 @@ export class JevFirstJudge implements JevJudge {
     questionsSaved: 0,
     lowConfidenceEscalated: 0,
     highRigorEscalated: 0,
+    fallbackUnavailable: 0,
+    fallbackEmpty: 0,
+    fallbackBudget: 0,
+    fallbackProvider: 0,
+    fallbackLayaError: 0,
+    fallbackOther: 0,
   };
+  lastFallbackReason?: string;
 
   constructor(
     private readonly primary: JevJudge,
@@ -566,6 +573,7 @@ export class JevFirstJudge implements JevJudge {
   get telemetry(): JudgeTelemetrySnapshot {
     return {
       ...this.stats,
+      lastFallbackReason: this.lastFallbackReason,
       escalationRate: 0,
       jevCallsAvoided: 0,
     };
@@ -581,6 +589,12 @@ export class JevFirstJudge implements JevJudge {
 
     if (!this.primary.available) {
       this.stats.layaFallbacks += 1;
+      this.stats.fallbackUnavailable += 1;
+      this.lastFallbackReason = 'unavailable';
+      console.warn('[judge] Jev unavailable; falling back to Laya', {
+        reason: this.primary.reason,
+        questions: questions.length,
+      });
       return this.fallbackForQuestions(state, questions, options);
     }
 
@@ -588,6 +602,11 @@ export class JevFirstJudge implements JevJudge {
       const verdict = await this.primary.ask(state, questions, options);
       if (Object.keys(verdict.answers).length === 0) {
         this.stats.layaFallbacks += 1;
+        this.stats.fallbackEmpty += 1;
+        this.lastFallbackReason = 'empty';
+        console.warn('[judge] Jev returned no answers; falling back to Laya', {
+          questions: questions.length,
+        });
         return this.fallbackForQuestions(state, questions, options);
       }
       this.stats.jevCalls += 1;
@@ -596,6 +615,21 @@ export class JevFirstJudge implements JevJudge {
       // A saturated Jev gate is the caller's 429; do not silently spend Laya.
       if (error instanceof JevBusyError) throw error;
       this.stats.layaFallbacks += 1;
+      if (error instanceof JevBudgetExhaustedError) {
+        this.stats.fallbackBudget += 1;
+        this.lastFallbackReason = 'budget';
+      } else if (error instanceof JevProviderError) {
+        this.stats.fallbackProvider += 1;
+        this.lastFallbackReason = 'provider';
+      } else {
+        this.stats.fallbackOther += 1;
+        this.lastFallbackReason = 'other';
+      }
+      console.warn('[judge] Jev failed; falling back to Laya', {
+        name: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : String(error),
+        questions: questions.length,
+      });
       return this.fallbackForQuestions(state, questions, options);
     }
   }
@@ -605,17 +639,28 @@ export class JevFirstJudge implements JevJudge {
    * and cap the batch at 8, then give the sidecar 2–5 s rather than the
    * 30 s large-batch budget. A timeout falls through to local/derived.
    */
-  private fallbackForQuestions(
+  private async fallbackForQuestions(
     state: EntryType,
     questions: JevQuestion[],
     options?: JudgeAskOptions
   ): Promise<JevVerdict> {
     const pruned = pruneLayaQuestions(questions);
     this.stats.questionsSaved += questions.length - pruned.questions.length;
-    return this.fallback.ask(state, pruned.questions, {
-      ...options,
-      fallbackTimeoutMs: this.fallbackTimeoutMs,
-    });
+    try {
+      return await this.fallback.ask(state, pruned.questions, {
+        ...options,
+        fallbackTimeoutMs: this.fallbackTimeoutMs,
+      });
+    } catch (error) {
+      this.stats.fallbackLayaError += 1;
+      this.lastFallbackReason = 'laya_error';
+      console.warn('[judge] Laya fallback failed', {
+        name: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : String(error),
+        questions: pruned.questions.length,
+      });
+      throw error;
+    }
   }
 
   async verify(): Promise<{ model: string }> {

@@ -9,7 +9,8 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PassageKeySchema } from './schemas';
 import { ok, fail, requireAdmin } from './shared';
 import { boundedString } from '../lib/security';
-import { getJevJudge, describeJudgeChain, judgeBudget, judgeLatency, getLayaStatus } from '../services/typesafe-client';
+import { getJevJudge, describeJudgeChain, judgeLatency, getLayaStatus } from '../services/typesafe-client';
+import { getJevBudgetSnapshot } from '../services/jev-ledger';
 import { getSavantClient } from '../services/savant';
 import { isIndexReady, engineName, compactIndexStats } from '../search/engine';
 import { isPackStorageEnabled } from '../lib/pack-store';
@@ -73,12 +74,7 @@ app.get('/health', async () => {
     savant: getSavantClient().health(),
     // What this process has spent on the hosted judge, and the ceiling it will
     // not pass. Surfaced so a budget stop is visible rather than silent.
-    budget: {
-      spentUsd: Number(judgeBudget().spentUsd.toFixed(6)),
-      limitUsd: judgeBudget().limitUsd,
-      exhausted: judgeBudget().exhausted,
-      refused: judgeBudget().refused,
-    },
+    budget: await getJevBudgetSnapshot(),
     ha: getHaReadiness(),
     /*
      * How often the corpus is being answered without the database.

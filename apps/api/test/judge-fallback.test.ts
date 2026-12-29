@@ -205,13 +205,16 @@ describe('Jev-first interactive fallback', () => {
       throw new JevBudgetExhaustedError('Jev budget reached');
     });
     const laya = fakeJudge('laya', (questions) => answers(questions));
-    setJevJudge(new JevFirstJudge(jev, laya));
+    const judge = new JevFirstJudge(jev, laya);
+    setJevJudge(judge);
 
     const result = await askJev(state, makeQuestions(), 'weigh', { publicSource: true });
 
     expect(result?.source).toBe('laya');
     expect(laya.calls).toHaveLength(1);
     expect(laya.calls[0]!.questions.length).toBeLessThanOrEqual(8);
+    expect(judge.telemetry.fallbackBudget).toBe(1);
+    expect(judge.telemetry.lastFallbackReason).toBe('budget');
   });
 
   it('labels a local-only public chain as derived, while internal callers keep local', async () => {
