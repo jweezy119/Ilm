@@ -12,6 +12,7 @@ import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
 import { LruCache } from '../lib/corpus-cache';
 import { getManifestFingerprint } from '../lib/corpus-fingerprint';
+import { qualifies } from './relevance';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 
 const TEXT_IDS = TextIdSchema.options;
@@ -170,11 +171,31 @@ async function runCrossExamine(query: string): Promise<CrossExaminationResponse>
         filters: { texts: [textId] },
       };
       const result = await runFullText(query, searchQuery);
-      const keys = result.hits.slice(0, RERANK_LIMIT).map((h) => h.document.passageKey);
-      const passages = await getPassagesByKeys(keys);
-      candidatesByCorpus[textId] = keys
-        .map((k) => passages.find((p) => p.passageKey === k))
-        .filter(Boolean) as Passage[];
+      const hits = result.hits.slice(0, RERANK_LIMIT);
+      const passages = await getPassagesByKeys(hits.map((h) => h.document.passageKey));
+      const byKey = new Map(passages.map((p) => [p.passageKey, p]));
+      // Retrieval returns candidates, not answers. A tax/hadith hit is not a
+      // qualified candidate for an Ohio tax question: the judge must never see
+      // it, and coverage must not count it. Drop before judging.
+      const scored = hits
+        .map((hit) => ({
+          passage: byKey.get(hit.document.passageKey),
+          retrievalScore: hit.score,
+        }))
+        .filter((c): c is { passage: Passage; retrievalScore: number } => Boolean(c.passage));
+      const qualified = scored.filter((candidate) =>
+        qualifies(query, candidate.passage, candidate.retrievalScore, textId)
+      );
+      if (qualified.length === 0) {
+        resultsByCorpus[textId] = {
+          verdict: 'unaddressed',
+          source: 'derived',
+          silentReason: 'no_relevant_passages',
+          passages: [],
+        };
+        continue;
+      }
+      candidatesByCorpus[textId] = qualified.map((candidate) => candidate.passage);
       orderByCorpus[textId] = candidatesByCorpus[textId].map((p) => p.passageKey);
     }
   };

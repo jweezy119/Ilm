@@ -806,6 +806,7 @@
         "passageCount": "{count} مقاطع",
         "reasonJudgeDecisive": "حكم حاسم",
         "reasonNoPassagesReturned": "لم تُرجع مقاطع",
+        "reasonNoRelevantPassages": "لا توجد فصول ذات صلة",
         "reasonJudgeNonDecisive": "الحكم غير حاسم",
         "reasonJudgeError": "خطأ في الحكم",
         "reasonBudgetExhausted": "انتهى الميزانية",

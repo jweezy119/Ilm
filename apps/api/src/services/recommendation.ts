@@ -28,6 +28,7 @@ import { NotFoundError } from '../lib/errors';
 import { searchIndex } from '../search/engine';
 import { getPackStoreIfEnabled } from '../lib/pack-store';
 import { LruCache } from '../lib/corpus-cache';
+import { getManifestFingerprint } from '../lib/corpus-fingerprint';
 import { JevBusyError } from './jev-gate';
 
 const ALL_TEXTS: TextId[] = ['quran', 'torah', 'talmud', 'ot', 'nt'];
@@ -413,8 +414,12 @@ function sharedTermSample(translation: string): string[] {
  * and filters; they are not personalized, so caching by that key is safe. The
  * TTL is short because a weight or corpus change should be visible quickly.
  */
+// Five minutes: recommendations are deterministic for a passage/weights/filters
+// tuple, and a longer TTL keeps repeated reader scrolls off Jev without making
+// a stale answer obvious. The corpus fingerprint prevents a re-ingest from
+// serving recommendations for passages that no longer exist.
 const recommendationCache = new LruCache<unknown>({
-  ttlMs: 60_000,
+  ttlMs: 300_000,
   max: 500,
 });
 
@@ -426,6 +431,7 @@ export function normalizeRecommendationLocale(locale?: string): string {
 export function recommendationCacheKey(request: RecommendationRequest): string {
   const weights = normalizeWeights(request.weights);
   return JSON.stringify({
+    corpus: getManifestFingerprint(),
     passageKey: request.passageKey ?? request.passageId,
     locale: normalizeRecommendationLocale(request.locale),
     weights,

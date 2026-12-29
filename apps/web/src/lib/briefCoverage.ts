@@ -5,6 +5,7 @@ export type CoverageState = "addressed" | "partial" | "silent" | "unknown" | "no
 export type CoverageReason =
   | "judge_decisive"
   | "no_passages_returned"
+  | "no_relevant_passages"
   | "judge_non_decisive"
   | "judge_error"
   | "budget_exhausted"
@@ -52,10 +53,17 @@ function classify(
   };
 
   if (!corpus || passageCount === 0) {
-    // A silent corpus is one where the full-text layer returned no candidates
-    // at all. A negative verdict with zero passages is the same condition.
+    // A silent corpus has no judgeable passages. The reason distinguishes an
+    // empty retrieval from a retrieval that returned candidates but none that
+    // cleared the relevance floor; both are honest silence, not a judge error.
+    const silentReason = (corpus as { silentReason?: CoverageReason } | undefined)?.silentReason;
     if (corpus?.verdict === "unaddressed") {
-      return { ...base, state: "silent", reason: "no_passages_returned", status: "silent" };
+      return {
+        ...base,
+        state: "silent",
+        reason: silentReason === "no_relevant_passages" ? "no_relevant_passages" : "no_passages_returned",
+        status: "silent",
+      };
     }
     // No candidates is not a model verdict. It is explicitly not assessed.
     return { ...base, state: "not_assessed", reason: "policy_skipped", status: "not_assessed" };

@@ -27,6 +27,12 @@ const CURRENCY = 'USD';
 const LEDGER_BACKEND = (process.env.JEV_LEDGER_BACKEND ?? (process.env.DATABASE_URL ? 'postgres' : 'memory')).toLowerCase();
 const DAILY_LIMIT_USD = Number(process.env.JEV_DAILY_LIMIT_USD ?? process.env.JEV_BUDGET_USD ?? 0);
 const LIMIT_CENTS = Number.isFinite(DAILY_LIMIT_USD) && DAILY_LIMIT_USD > 0 ? Math.round(DAILY_LIMIT_USD * 100) : 0;
+// Per-route daily sub-cap. Recommendations fan out one request per chunk and
+// cross-examine asks a full batch; without a route cap either can consume the
+// whole daily ledger and starve weigh/ask. The default is 25% of a $2 cap.
+const ROUTE_LIMIT_CENTS = Math.round(
+  (Number(process.env.JEV_ROUTE_CAP_USD ?? 0.5) || 0.5) * 100
+);
 
 interface LedgerRow {
   spentCents: number;
@@ -40,6 +46,31 @@ let mirror: LedgerRow = { spentCents: 0, limitCents: LIMIT_CENTS };
 const memoryRows = new Map<string, LedgerRow>();
 const alertedThresholds = new Set<number>();
 let refused = 0;
+interface RouteUsage { spentCents: number; refused: number }
+const routeUsage = new Map<string, RouteUsage>();
+
+function routeDayKey(route: string): string {
+  return `${dayKey()}:${route}`;
+}
+
+function routeSnapshot(route: string): RouteUsage {
+  return routeUsage.get(route) ?? { spentCents: 0, refused: 0 };
+}
+
+/** Pure route-cap predicate, exported so the sub-cap behavior is testable. */
+export function routeBudgetAvailable(
+  spentCents: number,
+  estimatedCents: number,
+  limitCents: number = ROUTE_LIMIT_CENTS
+): boolean {
+  return limitCents <= 0 || spentCents + estimatedCents <= limitCents;
+}
+
+function recordRouteRefused(route: string): void {
+  const key = routeDayKey(route);
+  const row = routeSnapshot(route);
+  routeUsage.set(key, { spentCents: row.spentCents, refused: row.refused + 1 });
+}
 
 function dayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -94,9 +125,20 @@ export interface JevReservation {
  * Reserve estimated spend before a provider call. Returns null when the shared
  * daily cap is exhausted or the ledger is unavailable.
  */
-export async function reserveJevCall(estimatedInputTokens = 0): Promise<JevReservation | null> {
+export async function reserveJevCall(estimatedInputTokens = 0, route = 'other'): Promise<JevReservation | null> {
   const day = dayKey();
   const estimatedCents = centsForTokens(estimatedInputTokens);
+  const routeKey = routeDayKey(route);
+  const routeRow = routeSnapshot(route);
+  // An unset global budget means unlimited; the route sub-cap only applies to a
+  // finite daily cap, otherwise local development would be limited by a default.
+  const routeLimit = LIMIT_CENTS > 0 ? ROUTE_LIMIT_CENTS : 0;
+  if (!routeBudgetAvailable(routeRow.spentCents, estimatedCents, routeLimit)) {
+    recordRouteRefused(route);
+    refused += 1;
+    recordJevBudgetExhausted();
+    return null;
+  }
 
   if (isMemory()) {
     const row = readRow(day);
@@ -107,6 +149,7 @@ export async function reserveJevCall(estimatedInputTokens = 0): Promise<JevReser
     }
     const next = { spentCents: row.spentCents + estimatedCents, limitCents: row.limitCents };
     writeRow(day, next);
+    routeUsage.set(routeKey, { spentCents: routeRow.spentCents + estimatedCents, refused: routeRow.refused });
     checkAlerts(day, next);
     return { estimatedCents, day, currency: CURRENCY };
   }
@@ -131,6 +174,7 @@ export async function reserveJevCall(estimatedInputTokens = 0): Promise<JevReser
     }
     const row = rows[0]!;
     writeRow(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
+    routeUsage.set(routeKey, { spentCents: routeRow.spentCents + estimatedCents, refused: routeRow.refused });
     checkAlerts(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
     return { estimatedCents, day, currency: CURRENCY };
   } catch (error) {
@@ -242,6 +286,21 @@ export interface JudgeBudgetSnapshot {
   limitUsd: number | null;
   exhausted: boolean;
   refused: number;
+  /** Per-route in-memory usage for the current UTC day. */
+  routes?: Record<string, { spentUsd: number; limitUsd: number | null; refused: number }>;
+}
+
+function routeSnapshots(): NonNullable<JudgeBudgetSnapshot['routes']> {
+  const out: NonNullable<JudgeBudgetSnapshot['routes']> = {};
+  for (const [key, row] of routeUsage) {
+    const route = key.slice(key.indexOf(':') + 1);
+    out[route] = {
+      spentUsd: Number(((row.spentCents / 100).toFixed(6))),
+      limitUsd: LIMIT_CENTS > 0 && ROUTE_LIMIT_CENTS > 0 ? Number(((ROUTE_LIMIT_CENTS / 100).toFixed(6))) : null,
+      refused: row.refused,
+    };
+  }
+  return out;
 }
 
 export function judgeBudget(): JudgeBudgetSnapshot {
@@ -251,6 +310,7 @@ export function judgeBudget(): JudgeBudgetSnapshot {
     limitUsd: mirror.limitCents > 0 ? Number((mirror.limitCents / 100).toFixed(6)) : null,
     exhausted: mirror.limitCents > 0 && mirror.spentCents >= mirror.limitCents,
     refused,
+    routes: routeSnapshots(),
   };
 }
 
@@ -277,6 +337,7 @@ export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
       limitUsd: limitCents > 0 ? Number((limitCents / 100).toFixed(6)) : null,
       exhausted: limitCents > 0 && spentCents >= limitCents,
       refused,
+      routes: routeSnapshots(),
     };
   } catch (error) {
     console.error('[jev-budget] could not read ledger', error);
@@ -288,6 +349,7 @@ export async function getJevBudgetSnapshot(): Promise<JudgeBudgetSnapshot> {
 export function resetJudgeBudget(): void {
   mirror = { spentCents: 0, limitCents: LIMIT_CENTS };
   memoryRows.clear();
+  routeUsage.clear();
   alertedThresholds.clear();
   refused = 0;
 }

@@ -10,7 +10,7 @@ import { TextId, TextIdSchema } from '@ilm/shared';
 import { TEXT_TRADITION_ID } from '@ilm/shared/constants';
 import { SearchBodySchema } from './schemas';
 import { ok, fail, parse, headerValue } from './shared';
-import { boundedString, clampInt, cleanUserText, isSafeTtsLang, safeDecodeParam } from '../lib/security';
+import { boundedString, clampInt, cleanSearchQuery, cleanUserText, isSafeTtsLang, safeDecodeParam } from '../lib/security';
 import { HttpError } from '../lib/errors';
 import { apiDailyQuotaPreHandler } from '../lib/quotas';
 import { jevGuard } from '../lib/jev-guard';
@@ -45,7 +45,7 @@ app.post('/api/search', {
   bodyLimit: 32 * 1024,
 }, async (request: FastifyRequest, reply: FastifyReply) => {
   const body = parse(SearchBodySchema, request.body);
-  body.query = cleanUserText(body.query, 500);
+  body.query = cleanSearchQuery(body.query, 500);
   if (!body.query) throw new HttpError(400, 'INVALID_INPUT', 'Query is required');
   if (body.filters) {
     if (body.filters.books) body.filters.books = body.filters.books.map((book) => cleanUserText(book, 100));
@@ -131,7 +131,7 @@ app.post('/api/search/intent', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
   bodyLimit: 16 * 1024,
 }, async (request: FastifyRequest) => {
-  const query = cleanUserText((request.body as { query?: string } | undefined)?.query, 500);
+  const query = cleanSearchQuery((request.body as { query?: string } | undefined)?.query, 500);
   if (query.length < 3) return ok({ intent: 'unknown', confidence: 0, source: 'derived' });
   const intent = await classifySearchIntent(query);
   void recordProductUsage({ surface: 'search', category: 'total', key: 'intent' });
@@ -143,7 +143,7 @@ app.post('/api/cross-examine', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
   bodyLimit: 16 * 1024,
 }, async (request: FastifyRequest, reply: FastifyReply) => {
-  const query = cleanUserText((request.body as { query?: string })?.query, 500);
+  const query = cleanSearchQuery((request.body as { query?: string })?.query, 500);
   reply.header('Cache-Control', 'private, no-store');
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   const result = await crossExamine(query);
@@ -154,7 +154,7 @@ app.post('/api/cross-examine', {
 app.get('/api/cross-examine', {
   preHandler: [apiDailyQuotaPreHandler, turnstilePreHandler, jevGuard],
 }, async (request: FastifyRequest, reply: FastifyReply) => {
-  const query = cleanUserText((request.query as { q?: string } | undefined)?.q, 500);
+  const query = cleanSearchQuery((request.query as { q?: string } | undefined)?.q, 500);
   reply.header('Cache-Control', 'private, no-store');
   if (query.length < 2) return ok({ query, resultsByCorpus: {}, source: 'derived' });
   void recordProductUsage({ surface: 'cross_examine', category: 'total', key: 'cross_examine' });

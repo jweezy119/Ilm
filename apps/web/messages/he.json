@@ -806,6 +806,7 @@
     "passageCount": "{count} קטעים",
     "reasonJudgeDecisive": "החלטה חדירה",
     "reasonNoPassagesReturned": "לא הוחזרו קטעים",
+    "reasonNoRelevantPassages": "אין קטעים רלוונטיים",
     "reasonJudgeNonDecisive": "המחקר לא החזיר החלטה חדירה",
     "reasonJudgeError": "שגיאה במחקר",
     "reasonBudgetExhausted": "התקציב נרדם",

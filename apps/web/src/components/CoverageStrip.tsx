@@ -25,6 +25,7 @@ const STATE_KEY: Record<CoverageState, string> = {
 const REASON_KEY: Record<CoverageReason, string> = {
   judge_decisive: "reasonJudgeDecisive",
   no_passages_returned: "reasonNoPassagesReturned",
+  no_relevant_passages: "reasonNoRelevantPassages",
   judge_non_decisive: "reasonJudgeNonDecisive",
   judge_error: "reasonJudgeError",
   budget_exhausted: "reasonBudgetExhausted",

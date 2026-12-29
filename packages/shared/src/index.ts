@@ -1413,6 +1413,8 @@ export const CrossExaminationResponseSchema = z.object({
     verdict: CorpusVerdictSchema,
     /** Optional per-corpus provenance; absent means the response-level source. */
     source: ScoreSourceSchema.optional(),
+    /** Why a corpus has no judgeable passages, when it is silent for that reason. */
+    silentReason: z.enum(['no_relevant_passages', 'no_passages_returned']).optional(),
     passages: z.array(SearchResultSchema),
   })),
   source: ScoreSourceSchema,

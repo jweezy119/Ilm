@@ -84,7 +84,28 @@ export function cleanUserText(value: unknown, max: number): string {
   if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(raw)) {
     throw new HttpError(400, 'INVALID_INPUT', 'Control characters are not allowed in this field');
   }
+  // Lone surrogates survive JSON transport in some clients and break index
+  // normalization/encoding later. Reject rather than let one bad query 500.
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(raw)) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Query contains an unpaired surrogate');
+  }
   return raw.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Search queries are short; cap words as well as characters so a wall of tokens cannot become a giant judge prompt. */
+const MAX_QUERY_WORDS = 200;
+
+/**
+ * Clean a search query with both length and word-count limits. Keeps
+ * diacritics/Indic/CJK marks: NFKC folds compatibility forms but does not strip
+ * them, and the whitespace collapse is safe for Arabic/Hebrew/Indic scripts.
+ */
+export function cleanSearchQuery(value: unknown, max = 500): string {
+  const cleaned = cleanUserText(value, max);
+  if (cleaned.split(/\s+/).filter(Boolean).length > MAX_QUERY_WORDS) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Query has too many words');
+  }
+  return cleaned;
 }
 
 /**

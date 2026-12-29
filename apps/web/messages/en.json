@@ -848,7 +848,8 @@
     "copied": "Copied",
     "copyFailed": "Could not copy Markdown.",
     "query": "Query",
-    "failed": "Could not reach the API. Try again."
+    "failed": "Could not reach the API. Try again.",
+    "reasonNoRelevantPassages": "no relevant passages"
   },
   "share": {
     "open": "Share",

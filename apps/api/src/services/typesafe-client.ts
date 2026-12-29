@@ -317,7 +317,11 @@ export class SdkJudge implements JevJudge {
 
   constructor(private readonly client: TypeSafeClient) {}
 
-  async ask(state: EntryType, questions: JevQuestion[]): Promise<JevVerdict> {
+  async ask(
+    state: EntryType,
+    questions: JevQuestion[],
+    options?: JudgeAskOptions
+  ): Promise<JevVerdict> {
     if (questions.length === 0) return { answers: {}, source: this.id };
 
     const payload: Record<string, ReturnType<typeof choice> | ReturnType<typeof noul> | ReturnType<typeof score>> = {};
@@ -353,7 +357,7 @@ export class SdkJudge implements JevJudge {
     let providerStarted = false;
     const startedAt = Date.now();
     try {
-      reservation = await reserveJevCall(estimatedInputTokens);
+      reservation = await reserveJevCall(estimatedInputTokens, options?.feature ?? 'other');
       if (!reservation) {
         recordJevBudgetExhausted();
         throw new JevBudgetExhaustedError(

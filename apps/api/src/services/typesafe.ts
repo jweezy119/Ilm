@@ -409,7 +409,10 @@ export async function scoreAffinity(
  * Questions inside a chunk share one state; chunks run in parallel to keep
  * latency near one call, and any chunk that fails falls back locally.
  */
-const JEV_CHUNK_SIZE = Math.max(1, Number(process.env.RECOMMEND_JEV_CHUNK ?? 4));
+// 4 candidates = 20 score questions; 8 = 40 questions. Twelve would be 60
+// questions and has historically hit the model output limit, so 8 is the safe
+// one-call/shortlist balance. The recommendation path uses the same constant.
+const JEV_CHUNK_SIZE = Math.max(1, Number(process.env.RECOMMEND_JEV_CHUNK ?? 8));
 
 export async function scoreCandidates(
   source: Passage,
@@ -952,14 +955,17 @@ const KEYWORD_REGEX_CACHE_LIMIT = 4096;
  */
 export function containsKeyword(haystack: string, keyword: string): boolean {
   if (!keyword) return false;
+  // Arabic/Hebrew/Indic/CJK words carry prefixes, suffixes and script marks;
+  // requiring a full ASCII-style word boundary makes رحمة miss الرحمة.
+  // For non-ASCII terms, substring is the practical orthographic match.
+  if (/\P{ASCII}/u.test(keyword)) return haystack.toLowerCase().includes(keyword.toLowerCase());
   const cacheKey = keyword.toLowerCase();
   let pattern = keywordRegexCache.get(cacheKey);
   if (!pattern) {
     const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // \\b does not behave for keywords that start or end in punctuation.
-    const left = /^[a-z0-9]/i.test(keyword) ? '\\b' : '';
-    const right = /[a-z0-9]$/i.test(keyword) ? '\\b' : '';
-    pattern = new RegExp(`${left}${escaped}${right}`, 'i');
+    // \\b is ASCII-only, so Arabic/Hebrew/Indic/CJK terms would never match.
+    // Use Unicode letter/number boundaries instead.
+    pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu');
     if (keywordRegexCache.size >= KEYWORD_REGEX_CACHE_LIMIT) {
       keywordRegexCache.clear();
     }

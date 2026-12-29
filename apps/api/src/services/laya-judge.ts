@@ -525,7 +525,9 @@ export class LayaJudge implements JevJudge {
     } catch (error) {
       console.error('[laya] call failed', {
         message: error instanceof Error ? error.message : String(error),
+        feature: options?.feature ?? 'other',
         questions: layaQuestions.length,
+        timeoutMs: requestTimeoutMs,
         consecutiveFailures: this.consecutiveFailures + 1,
         circuitOpen: Date.now() < this.circuitOpenUntil,
         sidecarConfigured: Boolean(this.url || this.runner),
