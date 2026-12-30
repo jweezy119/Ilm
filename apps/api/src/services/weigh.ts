@@ -718,19 +718,15 @@ export async function weighInput(input: {
   // never shadow the enriched reasoning + counter-evidence shape.
   // v3: retrieval/qualification shared with cross-examine; old weigh memory
   // must not feed stale candidate sets into a parity check.
+  // Parity: never read weigh memory. Cross-examine is computed fresh, so
+  // reusing weigh memory would let request order change candidates/verdicts.
+  // (Writes below are intentionally unused for now; shared memory would need a
+  // parity-aware path before it is re-enabled.)
+  type WeighMemory = NonNullable<Awaited<ReturnType<typeof recallQueryMemory>>>;
   const memoryKey = `weigh:v3:${statement}`;
-  const remembered = await recallQueryMemory(memoryKey, { textIds: texts, requireNeural: true });
-  const rememberedByText = new Map<TextId, NonNullable<typeof remembered>['passages']>();
-  for (const row of remembered?.passages ?? []) {
-    const textId = row.textId as TextId;
-    rememberedByText.set(textId, [...(rememberedByText.get(textId) ?? []), row]);
-  }
-
-  const rememberedPassages = new Map(
-    (
-      await getPassagesByKeys([...rememberedByText.values()].flat().map((row) => row.passageKey))
-    ).map((passage) => [passage.passageKey, passage])
-  );
+  const remembered: WeighMemory | null = null;
+  const rememberedByText = new Map<TextId, WeighMemory['passages']>();
+  const rememberedPassages = new Map<string, Passage>();
 
   const detectedFigure = detectFigureInInput(statement);
   const figurePromise: Promise<WeighFigureBreakdown | undefined> = detectedFigure
@@ -759,7 +755,7 @@ export async function weighInput(input: {
       ? counterTermsForInput(statement, claimStructure)
       : [];
 
-  const freshTexts = texts.filter((textId) => !rememberedByText.has(textId));
+  const freshTexts = [...texts];
   const retrieved = await retrieveWeighCandidatesDetailed(
     statement,
     freshTexts,
@@ -852,10 +848,8 @@ export async function weighInput(input: {
     let verdict: CorpusVerdict =
       gate !== undefined
         ? verdictFromSilence(clamp01(1 - addressed))
-        : rememberedByText.has(textId)
-          ? (remembered?.corpusVerdicts[textId] ?? 'unknown')
-          : 'unknown';
-    const source: ScoreSource = judged?.source ?? remembered?.source ?? 'derived';
+        : 'unknown';
+    const source: ScoreSource = judged?.source ?? 'derived';
     let evidence: WeighEvidence[];
 
     const recalled = rememberedByText.get(textId);
