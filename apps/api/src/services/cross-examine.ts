@@ -13,7 +13,7 @@ import { retrieveWeighCandidatesDetailed } from './weigh';
 import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
-import { LruCache } from '../lib/corpus-cache';
+import { clearVerdictCache, getVerdict, setVerdict, verdictCacheKey } from './verdict-cache';
 import { getManifestFingerprint } from '../lib/corpus-fingerprint';
 import { qualifies, relevanceFloor } from './relevance';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
@@ -21,15 +21,10 @@ import { recallQueryMemory, rememberQueryJudgments } from './brain';
 const TEXT_IDS = TextIdSchema.options;
 const RERANK_LIMIT = 5;
 
-const FIFTEEN_MINUTES = 15 * 60_000;
-const crossExamineCache = new LruCache<CrossExaminationResponse>({
-  ttlMs: Number(process.env.CROSS_EXAMINE_CACHE_TTL_MS ?? FIFTEEN_MINUTES),
-  max: 256,
-});
 const inFlightCrossExamine = new Map<string, Promise<CrossExaminationResponse>>();
 
 export function clearCrossExamineCache(): void {
-  crossExamineCache.clear();
+  clearVerdictCache();
   inFlightCrossExamine.clear();
 }
 
@@ -56,16 +51,21 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
   const normalized = normalizeCrossExamineKey(query);
   const scope = cacheScope();
   const cacheKey = `${scope}:${normalized}`;
+  const sharedKey = verdictCacheKey({
+    mode: 'cross-examine',
+    query: normalized,
+    texts: TEXT_IDS,
+    retrievalVersion: 'v3',
+  });
+  const cachedHit = getVerdict<CrossExaminationResponse>(sharedKey);
+  if (cachedHit) {
+    return { ...cachedHit, query: query.trim() };
+  }
   // v3: retrieval now shares weigh's theme/per-term path; old persisted
   // cross-examine results (including the 1/10 dharma response) must not leak.
   const memoryKey = `cross_examine:v3:${cacheKey}`;
   if (!normalized) {
     return { query: query.trim(), resultsByCorpus: {}, source: 'derived' };
-  }
-
-  const cachedHit = crossExamineCache.get(cacheKey);
-  if (cachedHit) {
-    return { ...cachedHit, query: query.trim() };
   }
 
   const pending = inFlightCrossExamine.get(cacheKey);
@@ -118,14 +118,14 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
         method: judgeMethodForSource(remembered.source),
         provenance: remembered.source,
       };
-      crossExamineCache.set(cacheKey, response);
+      setVerdict(sharedKey, response);
       return response;
     }
   }
 
   const work = runCrossExamine(query.trim()).then((res) => {
     if (Object.keys(res.resultsByCorpus).length > 0) {
-      crossExamineCache.set(cacheKey, res);
+      setVerdict(sharedKey, res);
 
       // Persist neural judgments asynchronously into the Central Brain.
       const corpusVerdicts: Partial<Record<TextId, CorpusVerdict>> = {};

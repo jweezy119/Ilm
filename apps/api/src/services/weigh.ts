@@ -50,6 +50,7 @@ import {
 import type { JevQuestion } from './typesafe-client';
 import { pruneLayaQuestions } from './typesafe-client';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
+import { getVerdict, setVerdict, verdictCacheKey } from './verdict-cache';
 import { recordWeighMetrics } from './judge-routing';
 import { qualifies, relevanceFloor } from './relevance';
 import { getJevBudgetSnapshot } from './jev-ledger';
@@ -703,6 +704,17 @@ export async function weighInput(input: {
     return budgetExhaustedWeighResponse(statement, texts, localInputKind(statement), startedAt);
   }
 
+  const cacheKey = verdictCacheKey({
+    mode: 'weigh',
+    query: input.input,
+    texts,
+    limit: perText,
+    highRigor: input.highRigor,
+    retrievalVersion: 'v3',
+  });
+  const cached = getVerdict<WeighResponse>(cacheKey);
+  if (cached) return cached;
+
   const { kind } = await classifyInput(statement);
 
   /*
@@ -974,7 +986,7 @@ export async function weighInput(input: {
     ),
   });
 
-  return {
+  const response: WeighResponse = {
     input: statement,
     inputKind: kind,
     overall,
@@ -986,4 +998,8 @@ export async function weighInput(input: {
     reasoning,
     ...(figureBreakdown ? { figureBreakdown } : {}),
   };
+  // A hit must not charge the ledger or call Jev. Do not cache derived
+  // fallbacks: they depend on budget/provider state and would poison later hits.
+  if (source !== 'derived') setVerdict(cacheKey, response);
+  return response;
 }
