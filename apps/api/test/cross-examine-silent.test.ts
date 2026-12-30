@@ -7,6 +7,17 @@ vi.mock('../src/services/search', () => ({
 vi.mock('../src/services/passage', () => ({
   getPassagesByKeys: vi.fn(async () => []),
 }));
+vi.mock('../src/services/typesafe', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/typesafe')>();
+  return {
+    ...actual,
+    expandQueryTheme: vi.fn(async () => ({
+      theme: null,
+      confidence: 0,
+      source: 'derived' as const,
+    })),
+  };
+});
 
 import { runCrossExamine } from '../src/services/cross-examine';
 

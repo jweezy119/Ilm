@@ -21,6 +21,9 @@ describe.skipIf(!run)('Jev route ledger persists across restarts', () => {
 
   it('hydrates today’s route usage/refusals from SQL and still enforces the cap', async () => {
     if (!ledger) throw new Error('ledger unavailable');
+    const today = new Date().toISOString().slice(0, 10);
+    await prisma.$executeRaw`DELETE FROM ai_spend_ledger WHERE day = ${today}`;
+    await prisma.$executeRaw`DELETE FROM jev_route_ledger WHERE day = ${today}`;
     await prisma.$executeRaw`DELETE FROM jev_route_ledger WHERE route = ${route}`;
     ledger.resetJudgeBudget();
 

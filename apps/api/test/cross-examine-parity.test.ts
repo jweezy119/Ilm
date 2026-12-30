@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Passage, SearchQuery } from '@ilm/shared';
+
+const mocks = vi.hoisted(() => ({
+  searchPassages: vi.fn(),
+  askJev: vi.fn(),
+  expandQueryTheme: vi.fn(),
+}));
+
+vi.mock('../src/services/search', () => ({ searchPassages: mocks.searchPassages }));
+vi.mock('../src/services/passage', () => ({
+  getPassagesByKeys: vi.fn(async () => []),
+  prisma: {},
+}));
+vi.mock('../src/services/typesafe', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/typesafe')>();
+  return {
+    ...actual,
+    askJev: mocks.askJev,
+    expandQueryTheme: mocks.expandQueryTheme,
+  };
+});
+
+import { runCrossExamine } from '../src/services/cross-examine';
+
+function passage(textId: Passage['textId'], translation: string): Passage {
+  return {
+    passageKey: `${textId}:Parity:1:1`,
+    textId,
+    book: 'Test',
+    chapter: 1,
+    verse: 1,
+    translation,
+    originalText: '',
+    language: 'en',
+    verseOrder: 1,
+    themes: [],
+    embeddings: [],
+    density: 0.5,
+  } as unknown as Passage;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.expandQueryTheme.mockResolvedValue({
+    theme: 'righteousness',
+    confidence: 0.9,
+    source: 'jev',
+  });
+  mocks.searchPassages.mockImplementation(async (request: SearchQuery) => {
+    const textId = request.filters?.texts?.[0];
+    // The full query does not hit Torah, but the theme term "duty" does.
+    if (textId === 'torah') {
+      return request.query === 'dharma'
+        ? { results: [] }
+        : {
+            results: [
+              {
+                passage: passage('torah', 'Duty is right conduct.'),
+                score: 20,
+                semanticScore: undefined,
+                widenedVia: undefined,
+                matchMode: 'exact',
+              },
+            ],
+          };
+    }
+    return { results: [] };
+  });
+  mocks.askJev.mockImplementation(async (_state, questions) => {
+    const answers: Record<string, unknown> = {};
+    for (const question of questions as Array<{ id: string }>) {
+      answers[question.id] = { value: 0.9, probabilities: {}, confidence: 1 };
+    }
+    return { answers, source: 'jev' };
+  });
+});
+
+describe('cross-examine/weigh retrieval parity', () => {
+  it('uses theme/per-term candidates, not full-query-only recall', async () => {
+    const result = await runCrossExamine('dharma');
+    const torah = result.resultsByCorpus.torah;
+    expect(torah).toBeDefined();
+    expect(['addressed', 'partial']).toContain(torah!.verdict);
+    expect(torah!.passages.length).toBeGreaterThan(0);
+    expect(torah!.source).toBe('jev');
+  });
+});

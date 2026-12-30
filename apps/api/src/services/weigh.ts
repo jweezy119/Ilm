@@ -20,6 +20,7 @@ import {
   ScoreSource,
   WeighEvidence,
   WeighEvidenceCalculation,
+  SearchResult,
   WeighFigureBreakdown,
   WeighInputKind,
   WeighOverall,
@@ -194,8 +195,10 @@ async function retrieve(
 ): Promise<{
   byText: Partial<Record<TextId, Passage[]>>;
   counterSilentTraditions: TextId[];
+  widenedViaByText: Partial<Record<TextId, Map<string, NonNullable<SearchResult['widenedVia']>>>>;
 }> {
   const out: Partial<Record<TextId, Passage[]>> = {};
+  const widenedViaByText: Partial<Record<TextId, Map<string, NonNullable<SearchResult['widenedVia']>>>> = {};
   const counterSilentTraditions: TextId[] = [];
   /*
    * Widen with the theme the input reaches for, when the judge is confident.
@@ -224,6 +227,8 @@ async function retrieve(
         const picked: Passage[] = [];
         const overflow: Passage[] = [];
         const seen = new Set<string>();
+        const widenedVia = widenedViaByText[textId] ?? new Map<string, NonNullable<SearchResult['widenedVia']>>();
+        widenedViaByText[textId] = widenedVia;
         let topConfirmingScore = 0;
 
         /*
@@ -252,6 +257,7 @@ async function retrieve(
           for (const hit of result.results) {
             if (seen.has(hit.passage.passageKey)) continue;
             seen.add(hit.passage.passageKey);
+            if (hit.widenedVia) widenedVia.set(hit.passage.passageKey, hit.widenedVia);
             if (hit.score > topConfirmingScore) topConfirmingScore = hit.score;
             if (picked.length < confirmBudget) {
               picked.push(hit.passage);
@@ -281,6 +287,7 @@ async function retrieve(
               if (seen.has(cHit.passage.passageKey)) continue;
               if (passesCounterRelevanceFloor(cHit.score, topConfirmingScore)) {
                 seen.add(cHit.passage.passageKey);
+                if (cHit.widenedVia) widenedVia.set(cHit.passage.passageKey, cHit.widenedVia);
                 picked.push(cHit.passage);
                 counterAdded = true;
                 break;
@@ -335,13 +342,59 @@ async function retrieve(
     await Promise.all(Array.from({ length: Math.min(SEARCH_WORKERS, missing.length) }, worker));
   }
 
-  return { byText: out, counterSilentTraditions };
+  return { byText: out, counterSilentTraditions, widenedViaByText };
 }
 
 export interface WeighCandidate {
   passage: Passage;
   retrievalScore: number;
   semantic: boolean;
+  widenedVia?: NonNullable<SearchResult['widenedVia']>;
+}
+
+export interface WeighedCandidate {
+  passage: Passage;
+  widenedVia?: NonNullable<SearchResult['widenedVia']>;
+}
+
+export interface WeighedCandidateSet {
+  byText: Partial<Record<TextId, WeighedCandidate[]>>;
+  counterSilentTraditions: TextId[];
+}
+
+/**
+ * The single retrieval path shared by weigh and cross-examine: per-term/theme
+ * recall plus the full query, merged through the same floor/qualification gate.
+ * Returning widenedVia preserves concept provenance on the shared candidates.
+ */
+export async function retrieveWeighCandidatesDetailed(
+  input: string,
+  texts: TextId[],
+  perText: number,
+  extraTerms: readonly string[] = [],
+  counterTerms: readonly string[] = []
+): Promise<WeighedCandidateSet> {
+  const retrieved = await retrieve(input, texts, perText, extraTerms, counterTerms);
+  const fullByText = await retrieveFullQuery(input, texts, perText);
+  const byText: Partial<Record<TextId, WeighedCandidate[]>> = {};
+  for (const textId of texts) {
+    const selected = selectWeighCandidates(
+      input,
+      retrieved.byText[textId] ?? [],
+      fullByText[textId] ?? [],
+      textId
+    );
+    const widened = new Map<string, NonNullable<SearchResult['widenedVia']>>();
+    for (const candidate of fullByText[textId] ?? []) {
+      if (candidate.widenedVia) widened.set(candidate.passage.passageKey, candidate.widenedVia);
+    }
+    for (const passage of retrieved.byText[textId] ?? []) {
+      const via = retrieved.widenedViaByText[textId]?.get(passage.passageKey);
+      if (via) widened.set(passage.passageKey, via);
+    }
+    byText[textId] = selected.map((passage) => ({ passage, widenedVia: widened.get(passage.passageKey) }));
+  }
+  return { byText, counterSilentTraditions: retrieved.counterSilentTraditions };
 }
 
 /**
@@ -397,6 +450,7 @@ async function retrieveFullQuery(
         passage: result_.passage,
         retrievalScore: result_.score,
         semantic: result_.semanticScore !== undefined,
+        widenedVia: result_.widenedVia,
       }));
     })
   );
@@ -704,25 +758,16 @@ export async function weighInput(input: {
       : [];
 
   const freshTexts = texts.filter((textId) => !rememberedByText.has(textId));
-  const retrieved = await retrieve(
+  const retrieved = await retrieveWeighCandidatesDetailed(
     statement,
     freshTexts,
     perText,
     detectedFigure?.searchAliases ?? [],
     counterSearchTerms
   );
-  // Score the full query per tradition and floor before the gate/stance
-  // questions. The per-term results remain as extra recall, but a per-term hit
-  // cannot qualify on its own unless full-query coverage clears the floor.
-  const fullByText = await retrieveFullQuery(statement, freshTexts, perText);
   const candidatesByText: Partial<Record<TextId, Passage[]>> = {};
   for (const textId of freshTexts) {
-    candidatesByText[textId] = selectWeighCandidates(
-      statement,
-      retrieved.byText[textId] ?? [],
-      fullByText[textId] ?? [],
-      textId
-    );
+    candidatesByText[textId] = (retrieved.byText[textId] ?? []).map((candidate) => candidate.passage);
   }
 
   // The gate question reads the same candidates whether they were just found

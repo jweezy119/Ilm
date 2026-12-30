@@ -9,7 +9,7 @@ import {
   judgeMethodForSource,
   type ScoreSource
 } from '@ilm/shared';
-import { searchPassages } from './search';
+import { retrieveWeighCandidatesDetailed } from './weigh';
 import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
@@ -176,63 +176,31 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
   // an honest silent matrix, not a TDZ error when every corpus has no candidates.
   const resultsByCorpus: Partial<CrossExaminationResponse['resultsByCorpus']> = {};
 
-  // 1. Fetch top candidates per corpus with a 3-worker concurrency pool so we
-  // never exhaust Fly Managed Postgres / pgbouncer's 3-connection pool.
-  const queue = [...TEXT_IDS];
-  const worker = async () => {
-    while (queue.length > 0) {
-      const textId = queue.shift();
-      if (!textId) break;
-      const searchQuery: SearchQuery = {
-        query,
-        limit: RERANK_LIMIT,
-        offset: 0,
-        includeScores: false,
-        semantic: false,
-        expand: false,
-        filters: { texts: [textId] },
+  // 1. Use the same retrieval/qualification path as /api/weigh: theme/per-term
+  // recall merged with the full query, then the shared floor. This prevents
+  // cross-examine from silently using a stricter full-query-only candidate set.
+  const candidateSet = await retrieveWeighCandidatesDetailed(query, [...TEXT_IDS], 3);
+  for (const textId of TEXT_IDS) {
+    const candidates = candidateSet.byText[textId] ?? [];
+    if (candidates.length === 0) {
+      resultsByCorpus[textId] = {
+        verdict: 'unaddressed',
+        source: 'derived',
+        provenance: 'derived',
+        method: judgeMethodForSource('derived'),
+        silentReason: 'no_relevant_passages',
+        passages: [],
       };
-      const result = await searchPassages({
-        ...searchQuery,
-        semantic: false,
-        expand: true,
-        conceptualOnly: true,
-      });
-      // Retrieval returns candidates, not answers. A tax/hadith hit is not a
-      // qualified candidate for an Ohio tax question: the judge must never see
-      // it, and coverage must not count it. Drop before judging.
-      const scored = result.results
-        .slice(0, RERANK_LIMIT)
-        .map((result_) => ({
-          passage: result_.passage,
-          retrievalScore: result_.score,
-          semantic: result_.semanticScore !== undefined,
-          widenedVia: result_.widenedVia,
-        }));
-      const qualified = scored.filter((candidate) =>
-        qualifies(query, candidate.passage, candidate.retrievalScore, textId, relevanceFloor(), candidate.semantic)
-      );
-      if (qualified.length === 0) {
-        resultsByCorpus[textId] = {
-          verdict: 'unaddressed',
-          source: 'derived',
-          provenance: 'derived',
-          method: judgeMethodForSource('derived'),
-          silentReason: 'no_relevant_passages',
-          passages: [],
-        };
-        continue;
-      }
-      candidatesByCorpus[textId] = qualified.map((candidate) => candidate.passage);
-      orderByCorpus[textId] = candidatesByCorpus[textId].map((p) => p.passageKey);
-      widenedViaByCorpus[textId] = new Map(
-        qualified.flatMap((candidate) =>
-          candidate.widenedVia ? [[candidate.passage.passageKey, candidate.widenedVia] as const] : []
-        )
-      );
+      continue;
     }
-  };
-  await Promise.all([worker(), worker(), worker()]);
+    candidatesByCorpus[textId] = candidates.map((candidate) => candidate.passage);
+    orderByCorpus[textId] = candidatesByCorpus[textId].map((p) => p.passageKey);
+    widenedViaByCorpus[textId] = new Map(
+      candidates.flatMap((candidate) =>
+        candidate.widenedVia ? [[candidate.passage.passageKey, candidate.widenedVia] as const] : []
+      )
+    );
+  }
 
   // 2. Construct batched Jev questions
   const questions: JevQuestion[] = [];
