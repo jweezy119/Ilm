@@ -109,6 +109,32 @@ describe('cross-examination silence on absent claims', () => {
     expect(result.resultsByCorpus.gita!.method).toBe('jev_choice_noul');
   });
 
+  it('preserves concept provenance on cross-examine passages', async () => {
+    mocks.searchPassages.mockImplementation(async (request: SearchQuery) => {
+      const textId = request.filters?.texts?.[0];
+      if (textId === 'quran') {
+        return {
+          results: [
+            {
+              passage: passage('quran', 'Dharma is duty and right conduct.'),
+              score: 20,
+              semanticScore: undefined,
+              widenedVia: { kind: 'concept', term: 'duty' },
+              matchMode: 'exact',
+            },
+          ],
+        };
+      }
+      return { results: [] };
+    });
+    const result = await runCrossExamine('What is the concept of dharma in Hinduism?');
+    const quran = result.resultsByCorpus.quran;
+    expect(quran).toBeDefined();
+    expect(['addressed', 'partial']).toContain(quran!.verdict);
+    expect(quran!.passages.length).toBeGreaterThan(0);
+    expect(quran!.passages[0]!.widenedVia).toEqual({ kind: 'concept', term: 'duty' });
+  });
+
   it('returns a fully silent matrix for a Guru Granth Sahib claim outside the 11-text corpus', async () => {
     candidatesFor('What does Guru Granth Sahib say about equality?');
     const result = await runCrossExamine('What does Guru Granth Sahib say about equality?');

@@ -4,6 +4,7 @@ import {
   TextId,
   CorpusVerdict,
   CrossExaminationResponse,
+  type SearchResult,
   TextIdSchema,
   judgeMethodForSource,
   type ScoreSource
@@ -167,6 +168,10 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
 export async function runCrossExamine(query: string): Promise<CrossExaminationResponse> {
   const candidatesByCorpus: Partial<Record<TextId, Passage[]>> = {};
   const orderByCorpus: Partial<Record<TextId, string[]>> = {};
+  // Preserve the retrieval provenance (concept/theme/xlingual) on each returned
+  // passage. Without this, Ask shows the corpus verdict but silently drops the
+  // reason the passage was widened.
+  const widenedViaByCorpus: Partial<Record<TextId, Map<string, NonNullable<SearchResult['widenedVia']>>>> = {};
   // Declared before the retrieval pool: an off-topic query must still produce
   // an honest silent matrix, not a TDZ error when every corpus has no candidates.
   const resultsByCorpus: Partial<CrossExaminationResponse['resultsByCorpus']> = {};
@@ -202,6 +207,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
           passage: result_.passage,
           retrievalScore: result_.score,
           semantic: result_.semanticScore !== undefined,
+          widenedVia: result_.widenedVia,
         }));
       const qualified = scored.filter((candidate) =>
         qualifies(query, candidate.passage, candidate.retrievalScore, textId, relevanceFloor(), candidate.semantic)
@@ -219,6 +225,11 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
       }
       candidatesByCorpus[textId] = qualified.map((candidate) => candidate.passage);
       orderByCorpus[textId] = candidatesByCorpus[textId].map((p) => p.passageKey);
+      widenedViaByCorpus[textId] = new Map(
+        qualified.flatMap((candidate) =>
+          candidate.widenedVia ? [[candidate.passage.passageKey, candidate.widenedVia] as const] : []
+        )
+      );
     }
   };
   await Promise.all([worker(), worker(), worker()]);
@@ -298,7 +309,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
             score: relevance[p.passageKey],
             matchedFields: [],
             highlights: {},
-            widenedVia: undefined,
+            widenedVia: widenedViaByCorpus[textId]?.get(p.passageKey),
             matchMode: 'exact'
           })).sort((a: any, b: any) => b.score - a.score)
         };
