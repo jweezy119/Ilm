@@ -32,8 +32,7 @@ describe('deterministic verdict cache key', () => {
   it('includes policy/model/prompt/concept/fingerprint in the scope', () => {
     const base = { mode: 'weigh' as const, query: 'dharma', texts: ['quran'] as const, limit: 2 };
     const before = verdictCacheKey(base);
-    vi.stubEnv('JUDGE_POLICY', 'laya_first');
-    expect(verdictCacheKey(base)).not.toBe(before);
+    vi.stubEnv('JUDGE_POLICY', 'policy-b');    expect(verdictCacheKey(base)).not.toBe(before);
     vi.stubEnv('JUDGE_MODEL_VERSION', 'judge-b');
     expect(verdictCacheKey(base)).not.toBe(before);
     vi.stubEnv('JUDGE_PROMPT_VERSION', 'prompt-b');
