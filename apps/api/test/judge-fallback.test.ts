@@ -10,6 +10,7 @@ import {
   pruneLayaQuestions,
 } from '../src/services/typesafe-client';
 import { JevBusyError } from '../src/services/jev-gate';
+import { LayaJudge } from '../src/services/laya-judge';
 import { askJev } from '../src/services/typesafe';
 import { highRigorRequested } from '../src/services/weigh';
 
@@ -107,6 +108,83 @@ describe('Jev-first interactive fallback', () => {
     expect(result?.source).toBe('jev');
     const telemetryAfter = chain.telemetry[0]?.telemetry as { lastFallbackReason?: string } | undefined;
     expect(telemetryAfter?.lastFallbackReason).toBeUndefined();
+  });
+
+  it('does not fall through to Laya when weigh disables budget fallback', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevBudgetExhaustedError('Jev budget reached');
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', {
+      publicSource: true,
+      budgetFallback: false,
+      fallbackTimeoutMs: 1500,
+    });
+
+    expect(result).toBeNull();
+    expect(laya.calls).toHaveLength(0);
+  });
+
+  it('uses a 1.5s bounded Laya timeout on a provider error while budget remains', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevProviderError('Jev provider request failed', new Error('500'));
+    });
+    const laya = fakeJudge('laya', (questions, options) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const result = await askJev(state, makeQuestions(), 'weigh', {
+      publicSource: true,
+      budgetFallback: false,
+      fallbackTimeoutMs: 1500,
+    });
+
+    expect(result?.source).toBe('laya');
+    expect(laya.calls).toHaveLength(1);
+    expect(laya.calls[0]!.options?.fallbackTimeoutMs).toBe(1500);
+  });
+
+  it('keeps Jev busy 429 when weigh disables budget fallback', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevBusyError();
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    await expect(
+      askJev(state, makeQuestions(), 'weigh', {
+        publicSource: true,
+        budgetFallback: false,
+        fallbackTimeoutMs: 1500,
+      })
+    ).rejects.toMatchObject({ statusCode: 429, code: 'JEV_BUSY' });
+    expect(laya.calls).toHaveLength(0);
+  });
+
+  it('bounds a real Laya timeout to the interactive 150ms budget', async () => {
+    const jev = fakeJudge('jev', () => {
+      throw new JevProviderError('Jev provider request failed', new Error('500'));
+    });
+    const laya = new LayaJudge({
+      enabled: true,
+      timeoutMs: 150,
+      cacheEnabled: false,
+      runner: () => new Promise(() => undefined),
+    });
+    setJevJudge(new JevFirstJudge(jev, laya));
+
+    const started = Date.now();
+    const result = await askJev(state, makeQuestions(2), 'weigh', {
+      publicSource: true,
+      budgetFallback: false,
+      fallbackTimeoutMs: 150,
+    });
+    const elapsed = Date.now() - started;
+
+    expect(result).toBeNull();
+    expect(elapsed).toBeGreaterThanOrEqual(140);
+    expect(elapsed).toBeLessThan(1000);
   });
 
   it('falls back to Laya on a provider error with a pruned 8-question batch and short budget', async () => {
