@@ -89,6 +89,26 @@ describe('Jev-first interactive fallback', () => {
     expect(laya.calls).toHaveLength(0);
   });
 
+  it('clears a prior budget fallback after a successful Jev call', async () => {
+    let fail = true;
+    const jev = fakeJudge('jev', (questions) => {
+      if (fail) throw new JevBudgetExhaustedError();
+      return answers(questions);
+    });
+    const laya = fakeJudge('laya', (questions) => answers(questions));
+    const chain = new ChainedJudge([new JevFirstJudge(jev, laya)]);
+
+    await chain.ask(state, makeQuestions(1), {});
+    const telemetry = chain.telemetry[0]?.telemetry as { lastFallbackReason?: string } | undefined;
+    expect(telemetry?.lastFallbackReason).toBe('budget');
+
+    fail = false;
+    const result = await chain.ask(state, makeQuestions(1), {});
+    expect(result?.source).toBe('jev');
+    const telemetryAfter = chain.telemetry[0]?.telemetry as { lastFallbackReason?: string } | undefined;
+    expect(telemetryAfter?.lastFallbackReason).toBeUndefined();
+  });
+
   it('falls back to Laya on a provider error with a pruned 8-question batch and short budget', async () => {
     const jev = fakeJudge('jev', () => {
       throw new JevProviderError('Jev provider request failed', new Error('500'));

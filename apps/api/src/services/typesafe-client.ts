@@ -614,6 +614,10 @@ export class JevFirstJudge implements JevJudge {
         return this.fallbackForQuestions(state, questions, options);
       }
       this.stats.jevCalls += 1;
+      // A successful Jev call must not leave a prior budget/provider fallback
+      // label in telemetry; /health would otherwise look like a silent fallback
+      // even though the current call was served by Jev.
+      this.lastFallbackReason = undefined;
       return verdict;
     } catch (error) {
       // A saturated Jev gate is the caller's 429; do not silently spend Laya.
