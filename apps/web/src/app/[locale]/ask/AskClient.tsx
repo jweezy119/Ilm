@@ -398,7 +398,7 @@ function AskInner() {
                   </header>
 
                   <ol className="flex-1 space-y-4">
-                    {corpus.passages.slice(0, 3).map(({ passage, score }) => {
+                    {corpus.passages.slice(0, 3).map(({ passage, score, widenedVia }) => {
                       const href = `/passage/${passage.passageKey.split(':').map(encodeURIComponent).join('/')}`;
                       const inTray = has(passage.passageKey);
                       return (
@@ -412,6 +412,14 @@ function AskInner() {
                               {passage.book} {passage.chapter}:{passage.verse}
                             </Link>
                             <div className="flex items-center gap-1.5">
+                              {widenedVia?.kind === 'concept' ? (
+                                <span
+                                  className="rounded border border-line px-1.5 py-0.5 text-[10px] text-fg-muted"
+                                  title="Curated conceptual widening; displayed text is unchanged."
+                                >
+                                  concept: {widenedVia.term}
+                                </span>
+                              ) : null}
                               <span className="font-mono text-[11px] text-fg-faint">
                                 {percent(score)}
                               </span>
