@@ -132,6 +132,13 @@ export interface JudgeAskOptions {
    * does not, the chain moves to derived.
    */
   fallbackTimeoutMs?: number;
+  /**
+   * When false, a Jev budget refusal must not silently fall through to Laya.
+   * Used by interactive /api/weigh so an exhausted ledger returns derived
+   * immediately instead of waiting for the sidecar. Provider errors still fall
+   * back when budget remains.
+   */
+  budgetFallback?: boolean;
 }
 
 export interface JudgeTelemetrySnapshot {
@@ -622,6 +629,10 @@ export class JevFirstJudge implements JevJudge {
     } catch (error) {
       // A saturated Jev gate is the caller's 429; do not silently spend Laya.
       if (error instanceof JevBusyError) throw error;
+      if (error instanceof JevBudgetExhaustedError && options?.budgetFallback === false) {
+        // Interactive weigh wants a fast derived result, not a sidecar wait.
+        throw error;
+      }
       this.stats.layaFallbacks += 1;
       if (error instanceof JevBudgetExhaustedError) {
         this.stats.fallbackBudget += 1;
@@ -657,7 +668,7 @@ export class JevFirstJudge implements JevJudge {
     try {
       return await this.fallback.ask(state, pruned.questions, {
         ...options,
-        fallbackTimeoutMs: this.fallbackTimeoutMs,
+        fallbackTimeoutMs: options?.fallbackTimeoutMs ?? this.fallbackTimeoutMs,
       });
     } catch (error) {
       this.stats.fallbackLayaError += 1;

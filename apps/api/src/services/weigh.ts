@@ -51,6 +51,7 @@ import { pruneLayaQuestions } from './typesafe-client';
 import { recallQueryMemory, rememberQueryJudgments } from './brain';
 import { recordWeighMetrics } from './judge-routing';
 import { qualifies, relevanceFloor } from './relevance';
+import { getJevBudgetSnapshot } from './jev-ledger';
 
 const TEXT_IDS = TextIdSchema.options;
 const DEFAULT_TEXTS = 3;
@@ -596,6 +597,37 @@ export function highRigorRequested(
   return requested && identity.kind === 'key';
 }
 
+/**
+ * Canonical degraded response used when the daily Jev ledger is already
+ * exhausted. It skips retrieval, Laya, and any judge call so an interactive
+ * weigh cannot inherit a 5s sidecar timeout.
+ */
+function budgetExhaustedWeighResponse(
+  statement: string,
+  texts: TextId[],
+  kind: WeighInputKind,
+  startedAt: number
+): WeighResponse {
+  const traditions: WeighTradition[] = texts.map((textId) => ({
+    textId,
+    verdict: 'unknown',
+    addressed: 0,
+    counts: {},
+    evidence: [],
+  }));
+  const scoring = buildScoringBreakdown(kind, traditions, 'derived');
+  return {
+    input: statement,
+    inputKind: kind,
+    overall: overallOf(kind, traditions),
+    traditions,
+    source: 'derived',
+    ...weighResponseContract('derived', scoring),
+    tookMs: Date.now() - startedAt,
+    scoring,
+  };
+}
+
 export async function weighInput(input: {
   input: string;
   texts?: TextId[];
@@ -606,6 +638,16 @@ export async function weighInput(input: {
   const statement = input.input.trim();
   const texts = input.texts && input.texts.length > 0 ? input.texts : [...TEXT_IDS];
   const perText = input.limit ?? DEFAULT_TEXTS;
+
+  /**
+   * Interactive weigh must not pay for a 5s Laya fallback when the daily Jev
+   * ledger is already exhausted. Check the SQL ledger (hydrated after restart)
+   * before retrieval or judge calls and return a canonical derived response.
+   */
+  const budget = await getJevBudgetSnapshot({ forceFresh: true });
+  if (budget.exhausted) {
+    return budgetExhaustedWeighResponse(statement, texts, localInputKind(statement), startedAt);
+  }
 
   const { kind } = await classifyInput(statement);
 
@@ -746,6 +788,11 @@ export async function weighInput(input: {
     judged = await askJev({ input: statement }, pruned.questions, 'weigh', {
       highRigor: input.highRigor,
       publicSource: true,
+      // Never wait on a 5s Laya fallback in interactive weigh. If Jev is
+      // over budget, propagate the budget error so askJev returns null and we
+      // use the derived path; a provider error still gets a 1.5s Laya attempt.
+      budgetFallback: false,
+      fallbackTimeoutMs: 1500,
     });
   }
 

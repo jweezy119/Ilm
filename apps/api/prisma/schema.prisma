@@ -647,6 +647,23 @@ model AiSpendLedger {
   @@map("ai_spend_ledger")
 }
 
+// Per-route Jev spend/refusals for the current UTC day. The global ledger is
+// one row per day/currency; this is the keyed-by-day:route companion so route
+// caps survive process restarts. Refusals are incremented transactionally with
+// the same key so /ops can show them after a deploy/restart.
+model AiJevRouteLedger {
+  id         String   @id @default(cuid())
+  day        String   // YYYY-MM-DD UTC
+  route      String
+  spentCents Int      @default(0) @map("spent_cents")
+  refused    Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([day, route])
+  @@map("jev_route_ledger")
+}
+
 // Per-key daily budget for expensive API routes (not MCP). 0 on the license
 // means unlimited; the counter row exists only while a cap is configured.
 model ApiQuotaDaily {

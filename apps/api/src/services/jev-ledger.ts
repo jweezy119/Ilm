@@ -47,6 +47,7 @@ const memoryRows = new Map<string, LedgerRow>();
 const alertedThresholds = new Set<number>();
 let refused = 0;
 interface RouteUsage { spentCents: number; refused: number }
+interface RouteLedgerRow { route: string; spentCents: number; refused: number }
 const routeUsage = new Map<string, RouteUsage>();
 
 function routeDayKey(route: string): string {
@@ -66,10 +67,50 @@ export function routeBudgetAvailable(
   return limitCents <= 0 || spentCents + estimatedCents <= limitCents;
 }
 
-function recordRouteRefused(route: string): void {
+async function recordRouteRefused(route: string): Promise<void> {
   const key = routeDayKey(route);
   const row = routeSnapshot(route);
-  routeUsage.set(key, { spentCents: row.spentCents, refused: row.refused + 1 });
+  if (isMemory()) {
+    routeUsage.set(key, { spentCents: row.spentCents, refused: row.refused + 1 });
+    return;
+  }
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO jev_route_ledger (id, day, route, spent_cents, refused, created_at, updated_at)
+      VALUES (${randomUUID()}, ${dayKey()}, ${route}, 0, 1, now(), now())
+      ON CONFLICT (day, route) DO UPDATE
+      SET refused = jev_route_ledger.refused + 1,
+          updated_at = now()
+    `;
+  } catch (error) {
+    console.error('[jev-budget] could not persist route refusal', error);
+  }
+}
+
+/**
+ * Add this call's estimate to the route row, atomically enforcing the route
+ * sub-cap. Returns false when the route is over its cap. The global ledger is
+ * reserved first; on false the caller releases that reservation so a route
+ * refusal cannot bill the global cap.
+ */
+async function recordRouteSpend(route: string, estimatedCents: number): Promise<boolean> {
+  if (isMemory()) return true;
+  if (LIMIT_CENTS <= 0 || ROUTE_LIMIT_CENTS <= 0) return true;
+  try {
+    const rows = await prisma.$queryRaw<Array<{ spent_cents: number }>>`
+      INSERT INTO jev_route_ledger (id, day, route, spent_cents, refused, created_at, updated_at)
+      VALUES (${randomUUID()}, ${dayKey()}, ${route}, ${estimatedCents}, 0, now(), now())
+      ON CONFLICT (day, route) DO UPDATE
+      SET spent_cents = jev_route_ledger.spent_cents + EXCLUDED.spent_cents,
+          updated_at = now()
+      WHERE jev_route_ledger.spent_cents + EXCLUDED.spent_cents <= ${ROUTE_LIMIT_CENTS}
+      RETURNING spent_cents
+    `;
+    return rows.length > 0;
+  } catch (error) {
+    console.error('[jev-budget] could not persist route spend', error);
+    return false;
+  }
 }
 
 function dayKey(): string {
@@ -134,7 +175,7 @@ export async function reserveJevCall(estimatedInputTokens = 0, route = 'other'):
   // finite daily cap, otherwise local development would be limited by a default.
   const routeLimit = LIMIT_CENTS > 0 ? ROUTE_LIMIT_CENTS : 0;
   if (!routeBudgetAvailable(routeRow.spentCents, estimatedCents, routeLimit)) {
-    recordRouteRefused(route);
+    await recordRouteRefused(route);
     refused += 1;
     recordJevBudgetExhausted();
     return null;
@@ -173,6 +214,19 @@ export async function reserveJevCall(estimatedInputTokens = 0, route = 'other'):
       return null;
     }
     const row = rows[0]!;
+    // Reserve globally first, then atomically enforce the route cap. If the
+    // route refuses, release the global reservation so the failed attempt does
+    // not spend the daily ledger.
+    if (routeLimit > 0) {
+      const routeSpend = await recordRouteSpend(route, estimatedCents);
+      if (!routeSpend) {
+        await releaseJevCall({ estimatedCents, day, currency: CURRENCY });
+        await recordRouteRefused(route);
+        refused += 1;
+        recordJevBudgetExhausted();
+        return null;
+      }
+    }
     writeRow(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
     routeUsage.set(routeKey, { spentCents: routeRow.spentCents + estimatedCents, refused: routeRow.refused });
     checkAlerts(day, { spentCents: Number(row.spent_cents), limitCents: Number(row.limit_cents) });
@@ -286,21 +340,31 @@ export interface JudgeBudgetSnapshot {
   limitUsd: number | null;
   exhausted: boolean;
   refused: number;
-  /** Per-route in-memory usage for the current UTC day. */
+  /**
+   * Per-route usage for the current UTC day. Hydrated from SQL in getJevBudgetSnapshot
+   * so /ops survives restarts; memory is only a same-process convenience cache.
+   */
   routes?: Record<string, { spentUsd: number; limitUsd: number | null; refused: number }>;
 }
 
-function routeSnapshots(): NonNullable<JudgeBudgetSnapshot['routes']> {
+function routeSnapshots(rows: Iterable<RouteLedgerRow> = routeUsageValues()): NonNullable<JudgeBudgetSnapshot['routes']> {
   const out: NonNullable<JudgeBudgetSnapshot['routes']> = {};
-  for (const [key, row] of routeUsage) {
-    const route = key.slice(key.indexOf(':') + 1);
-    out[route] = {
+  for (const row of rows) {
+    out[row.route] = {
       spentUsd: Number(((row.spentCents / 100).toFixed(6))),
       limitUsd: LIMIT_CENTS > 0 && ROUTE_LIMIT_CENTS > 0 ? Number(((ROUTE_LIMIT_CENTS / 100).toFixed(6))) : null,
       refused: row.refused,
     };
   }
   return out;
+}
+
+function routeUsageValues(): RouteLedgerRow[] {
+  return [...routeUsage.entries()].map(([key, row]) => ({
+    route: key.slice(key.indexOf(':') + 1),
+    spentCents: row.spentCents,
+    refused: row.refused,
+  }));
 }
 
 export function judgeBudget(): JudgeBudgetSnapshot {
@@ -341,17 +405,34 @@ export async function getJevBudgetSnapshot(
     return value;
   }
   try {
-    const rows = await Promise.race([
-      prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
-        SELECT spent_cents, limit_cents
-        FROM ai_spend_ledger
-        WHERE day = ${dayKey()} AND currency = ${CURRENCY}
-        LIMIT 1
-      `,
+    const result = await Promise.race([
+      Promise.all([
+        prisma.$queryRaw<Array<{ spent_cents: number; limit_cents: number }>>`
+          SELECT spent_cents, limit_cents
+          FROM ai_spend_ledger
+          WHERE day = ${dayKey()} AND currency = ${CURRENCY}
+          LIMIT 1
+        `,
+        prisma.$queryRaw<Array<{ route: string; spent_cents: number; refused: number }>>`
+          SELECT route, spent_cents, refused
+          FROM jev_route_ledger
+          WHERE day = ${dayKey()}
+        `,
+      ]),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
     ]);
-  if (!rows) throw new Error('budget ledger query timed out');
-    if (rows.length === 0) return judgeBudget();
+  if (!result) throw new Error('budget ledger query timed out');
+    const [rows, routeRows] = result;
+    const normalizedRouteRows: RouteLedgerRow[] = routeRows.map((row) => ({
+      route: row.route,
+      spentCents: Number(row.spent_cents),
+      refused: Number(row.refused),
+    }));
+    if (rows.length === 0) {
+      const fallback = judgeBudget();
+      fallback.routes = routeSnapshots(normalizedRouteRows);
+      return fallback;
+    }
     const row = rows[0]!;
     const spentCents = Number(row.spent_cents);
     const limitCents = Number(row.limit_cents);
@@ -361,7 +442,7 @@ export async function getJevBudgetSnapshot(
       limitUsd: limitCents > 0 ? Number((limitCents / 100).toFixed(6)) : null,
       exhausted: limitCents > 0 && spentCents >= limitCents,
       refused,
-      routes: routeSnapshots(),
+      routes: routeSnapshots(normalizedRouteRows),
     };
     if (!options.forceFresh) budgetCache = { value, expiresAt: Date.now() + BUDGET_CACHE_MS };
     return value;
