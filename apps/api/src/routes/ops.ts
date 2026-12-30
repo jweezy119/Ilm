@@ -18,6 +18,7 @@ import { getSavantDailyUsage, getSavantDailyByScope, getSavantRecentEvents } fro
 import { getLayaStatus, getJudgeTelemetry, type LayaStatus } from '../services/typesafe-client';
 import { getLayaMetrics } from '../services/laya-metrics';
 import { getJudgeRoutingMetrics, type JudgeRoutingMetrics } from '../services/judge-routing';
+import { getVerdictCacheStats } from '../services/verdict-cache';
 import { getSearchFastPathMetrics } from '../services/search-metrics';
 import { getManifestFingerprint } from '../lib/corpus-fingerprint';
 import {
@@ -663,6 +664,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       judgeTelemetry,
       // Counts/timings only — no queries, no identifiers (see search-metrics.ts).
       searchFastPath: { ...getSearchFastPathMetrics(), manifestFingerprint: getManifestFingerprint() },
+      verdictCache: getVerdictCacheStats(),
       layaError: layaStatus.ok ? null : layaStatus.error,
       events,
       quotas: quotas.ok

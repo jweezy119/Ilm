@@ -176,6 +176,29 @@ process-local failure counter, records the feature/outcome and both the requeste
 and clamped values in the log, and surfaces `usageLedger` on `/api/ops/overview`
 (plus a recent event and an `/ops` card) instead of being dropped silently.
 
+### Jev route caps and UTC rollover
+
+Route caps are not only process memory. `reserveJevCall` reserves the shared
+daily row first, then atomically increments `jev_route_ledger` for
+`(day, route)`; a route refusal releases the global reservation and increments
+the route row's `refused` count. `getJevBudgetSnapshot` hydrates `budget.routes`
+from that table, so `/ops` keeps route usage/refusals after an API restart.
+
+The daily row is keyed by UTC day. A new day inserts a fresh `ai_spend_ledger`
+row using the current `JEV_DAILY_LIMIT_USD`; day:route rows are keyed by the
+same UTC day, so yesterday's route data cannot leak into today's caps. The
+production variable is `JEV_DAILY_LIMIT_USD`; `JEV_BUDGET_USD` is only a legacy
+fallback and should not be set alongside it. The env value is the default for a
+new day row, while `ai_spend_ledger.limit_cents` is the cap actually used for
+the existing row: changing the env alone does not raise a row created under the
+old cap. For a mid-day temporary bump, update both the env and the current
+day's `limit_cents`; for a normal rollover, the new row picks up the env value.
+
+After UTC reset, verify: new day `spent_cents ~ 0`, `limit_cents = 200` for the
+default `2.00` cap; route rows for the new day start empty; `/health` and `/ops`
+read the new day; a small reserve succeeds and the route cap still enforces.
+Do not reset the ledger manually without approval.
+
 The 22003 traced to cumulative `latency_ms_sum` overflow after `SdkJudge`
 started its latency timer outside the Jev gate/reservation, so it recorded
 epoch milliseconds instead of duration. That producer is fixed. Migration 30
