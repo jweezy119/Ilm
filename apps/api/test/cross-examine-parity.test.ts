@@ -85,4 +85,65 @@ describe('cross-examine/weigh retrieval parity', () => {
     expect(torah!.passages.length).toBeGreaterThan(0);
     expect(torah!.source).toBe('jev');
   });
+
+  it('does the same for compassion', async () => {
+    mocks.expandQueryTheme.mockResolvedValue({
+      theme: 'compassion',
+      confidence: 0.9,
+      source: 'jev',
+    });
+    mocks.searchPassages.mockImplementation(async (request: SearchQuery) => {
+      const textId = request.filters?.texts?.[0];
+      if (textId === 'torah') {
+        return request.query === 'compassion'
+          ? { results: [] }
+          : {
+              results: [
+                {
+                  passage: passage('torah', 'Compassion means kindness.'),
+                  score: 20,
+                  semanticScore: undefined,
+                  widenedVia: undefined,
+                  matchMode: 'exact',
+                },
+              ],
+            };
+      }
+      return { results: [] };
+    });
+    const result = await runCrossExamine('compassion');
+    const torah = result.resultsByCorpus.torah;
+    expect(torah).toBeDefined();
+    expect(['addressed', 'partial']).toContain(torah!.verdict);
+    expect(torah!.passages.length).toBeGreaterThan(0);
+  });
+
+  it('keeps an off-topic Ohio tax query from being falsely addressed', async () => {
+    mocks.searchPassages.mockImplementation(async (request: SearchQuery) => {
+      const textId = request.filters?.texts?.[0];
+      return {
+        results: [
+          {
+            passage: passage(textId as Passage['textId'], 'Ohio sales tax rate is 7 percent.'),
+            score: 20,
+            semanticScore: undefined,
+            widenedVia: undefined,
+            matchMode: 'exact',
+          },
+        ],
+      };
+    });
+    mocks.askJev.mockImplementation(async (_state, questions) => {
+      const answers: Record<string, unknown> = {};
+      for (const question of questions as Array<{ id: string }>) {
+        answers[question.id] = { value: 0, probabilities: {}, confidence: 1 };
+      }
+      return { answers, source: 'jev' };
+    });
+    const result = await runCrossExamine('Ohio tax rates');
+    for (const entry of Object.values(result.resultsByCorpus)) {
+      expect(entry.verdict).toBe('unaddressed');
+    }
+    expect(['derived', 'jev']).toContain(result.source);
+  });
 });

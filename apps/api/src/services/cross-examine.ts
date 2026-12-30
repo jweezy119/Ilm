@@ -56,7 +56,9 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
   const normalized = normalizeCrossExamineKey(query);
   const scope = cacheScope();
   const cacheKey = `${scope}:${normalized}`;
-  const memoryKey = cacheKey;
+  // v3: retrieval now shares weigh's theme/per-term path; old persisted
+  // cross-examine results (including the 1/10 dharma response) must not leak.
+  const memoryKey = `cross_examine:v3:${cacheKey}`;
   if (!normalized) {
     return { query: query.trim(), resultsByCorpus: {}, source: 'derived' };
   }

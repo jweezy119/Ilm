@@ -716,7 +716,9 @@ export async function weighInput(input: {
    */
   // R5: Bumped cache key version (`weigh:v2:`) so pre-reasoning cached responses
   // never shadow the enriched reasoning + counter-evidence shape.
-  const memoryKey = `weigh:v2:${statement}`;
+  // v3: retrieval/qualification shared with cross-examine; old weigh memory
+  // must not feed stale candidate sets into a parity check.
+  const memoryKey = `weigh:v3:${statement}`;
   const remembered = await recallQueryMemory(memoryKey, { textIds: texts, requireNeural: true });
   const rememberedByText = new Map<TextId, NonNullable<typeof remembered>['passages']>();
   for (const row of remembered?.passages ?? []) {
