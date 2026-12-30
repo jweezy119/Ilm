@@ -97,8 +97,8 @@ export interface IndexSearchResult {
    * that was not found by the words the reader typed can say so. A literal search
    * leaves both empty, which is the common case and needs no explanation.
    */
-  provenance?: Map<string, { kind: 'theme' | 'xlingual'; term: string; language?: string }>;
-  widenedTerms?: Array<{ kind: 'theme' | 'xlingual'; term: string; language?: string; hits: number; novel: number }>;
+  provenance?: Map<string, { kind: 'theme' | 'xlingual' | 'concept'; term: string; language?: string }>;
+  widenedTerms?: Array<{ kind: 'theme' | 'xlingual' | 'concept'; term: string; language?: string; hits: number; novel: number }>;
   hits: IndexHit[];
   count: number;
   elapsedMs: number;

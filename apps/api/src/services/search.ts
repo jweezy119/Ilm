@@ -72,16 +72,21 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
    * than for the slower of the two. The rerank further down still waits for the
    * candidates, because it scores them.
    */
-  const intentPromise = query.intent
-    ? Promise.resolve({ intent: query.intent as SearchIntent, confidence: 1, probabilities: {}, source: 'derived' as const })
-    : // Local classification is not a degraded path: it is the same shape, labelled
-      // as derived, and it costs nothing. The judge is consulted when there is
-      // budget for it and skipped when there is not.
-      (judgeLeft() ? classifySearchIntent(query.query) : Promise.resolve(localIntent(query.query)));
+  const intentPromise =
+    query.intent
+      ? Promise.resolve({ intent: query.intent as SearchIntent, confidence: 1, probabilities: {}, source: 'derived' as const })
+      : query.conceptualOnly
+        ? // Internal per-corpus paths only need the literal/concept expansion;
+          // do not spend a Jev intent call on every corpus.
+          Promise.resolve(localIntent(query.query))
+        : // Local classification is not a degraded path: it is the same shape, labelled
+          // as derived, and it costs nothing. The judge is consulted when there is
+          // budget for it and skipped when there is not.
+          (judgeLeft() ? classifySearchIntent(query.query) : Promise.resolve(localIntent(query.query)));
 
   // Run full-text, intent, and Central Brain memory recall concurrently.
   const brainMemoryPromise =
-    query.semantic === false
+    query.conceptualOnly || query.semantic === false
       ? Promise.resolve(null)
       : recallQueryMemory(query.query, {
           textIds: query.filters?.texts,
@@ -113,7 +118,15 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
   const shouldWiden = firstPass.count < THIN_RECALL || !reachedOriginal;
 
   let expansion: QueryExpansion = { theme: null, confidence: 0, source: 'derived' };
-  if (query.expand !== false && shouldWiden) {
+  if (query.conceptualOnly) {
+    // Internal paths (weigh/cross-examine) need deterministic concept widening
+    // without spending a Jev expansion call on every corpus.
+    const staticExp = staticExpansionForQuery(query.query);
+    if (staticExp) {
+      expansion = staticExp;
+      searchMetrics.recordStaticExpansion();
+    }
+  } else if (query.expand !== false && shouldWiden) {
     /*
      * The widening is the single most expensive thing a search does — it reached
      * the judge on nearly every query, because "did we reach the original text"
@@ -137,7 +150,10 @@ export async function searchPassages(query: SearchQuery): Promise<SearchResponse
     }
   }
 
-  let indexResult = expansion.theme ? await runExpanded(query.query, query, expansion.theme, firstPass) : firstPass;
+  const conceptTerms = expansion.conceptualTerms ?? [];
+  let indexResult = expansion.theme || conceptTerms.length > 0
+    ? await runExpanded(query.query, query, expansion.theme, firstPass, conceptTerms)
+    : firstPass;
 
   // Deterministic Modern <-> Classical concept bridge when literal recall is thin
   // (e.g. "burnout" -> weary/rest/burden, "mindfulness" -> heedful/watchful/remembrance).
@@ -623,10 +639,12 @@ export async function runFullText(term: string, query: SearchQuery) {
 async function runExpanded(
   term: string,
   query: SearchQuery,
-  theme: string,
-  literalPass: Awaited<ReturnType<typeof runFullText>>
+  theme: string | null,
+  literalPass: Awaited<ReturnType<typeof runFullText>>,
+  conceptualTerms: string[] = []
 ) {
-  const terms = themeSearchTerms(theme);
+  const themeTerms = theme ? themeSearchTerms(theme) : [];
+  const searchTerms = [...themeTerms, ...conceptualTerms];
   const widenedTerms: WidenedTerm[] = [];
 
   const candidates: PassageDoc[] = [];
@@ -678,21 +696,25 @@ async function runExpanded(
     else widenedTerms.push({ ...via, hits, novel });
   };
 
-  const themeTerms = terms.slice(0, 3);
   // The theme's English terms and its cross-lingual terms are independent
   // lookups. Issuing them one at a time multiplied the database round trips by
   // the number of terms; they now go out together. The merge below keeps the
   // original order, so the resulting candidate list is unchanged.
   const [themeHitLists, xlingual] = await Promise.all([
-    Promise.all(themeTerms.map((themeTerm) => searchFor(themeTerm))),
-    xlingualTermsForTheme(theme),
+    Promise.all(searchTerms.map((searchTerm) => searchFor(searchTerm))),
+    theme ? Promise.resolve(xlingualTermsForTheme(theme)) : Promise.resolve([]),
   ]);
   const xlingualHitLists = await Promise.all(xlingual.map((x) => searchFor(x.term)));
 
-  for (let i = 0; i < themeTerms.length; i += 1) {
-    const themeTerm = themeTerms[i];
+  for (let i = 0; i < searchTerms.length; i += 1) {
+    const searchTerm = searchTerms[i];
     const hits = themeHitLists[i].hits;
-    const label: WidenedLabel = { kind: 'theme', term: themeTerm };
+    const isTheme = i < themeTerms.length;
+    const label: WidenedLabel = {
+      kind: isTheme ? 'theme' : 'concept',
+      term: searchTerm,
+      ...(isTheme ? {} : { language: 'english' }),
+    };
     record({ ...label, hits: 0, novel: 0 }, hits.length, add(hits, label));
   }
 

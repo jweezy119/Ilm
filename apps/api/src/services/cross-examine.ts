@@ -8,7 +8,7 @@ import {
   judgeMethodForSource,
   type ScoreSource
 } from '@ilm/shared';
-import { runFullText } from './search';
+import { searchPassages } from './search';
 import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } from './typesafe';
 import type { JevQuestion } from './typesafe-client';
 import { getPassagesByKeys } from './passage';
@@ -87,6 +87,7 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
       rememberedByCorpus[textId] = {
         verdict: remembered.corpusVerdicts[textId] ?? remembered.verdict ?? 'unknown',
         source: remembered.source,
+        provenance: remembered.source,
         method: judgeMethodForSource(remembered.source),
         passages: entries.map((e) => ({
           passage: byKey.get(e.passageKey)!,
@@ -99,11 +100,20 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
       };
     }
 
-    if (Object.keys(rememberedByCorpus).length > 0) {
+    // A partial memory hit is not a valid cross-examination: the contract is a
+    // full 11-corpus matrix with one method/provenance per row. Incomplete
+    // persistence (for example from an older build that stored only some corpora)
+    // must be recomputed, not served as a truncated or unprovanced answer.
+    if (
+      Object.keys(rememberedByCorpus).length === TEXT_IDS.length &&
+      TEXT_IDS.every((textId) => rememberedByCorpus[textId])
+    ) {
       const response: CrossExaminationResponse = {
         query: query.trim(),
         resultsByCorpus: rememberedByCorpus as CrossExaminationResponse['resultsByCorpus'],
         source: remembered.source,
+        method: judgeMethodForSource(remembered.source),
+        provenance: remembered.source,
       };
       crossExamineCache.set(cacheKey, response);
       return response;
@@ -177,20 +187,22 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
         expand: false,
         filters: { texts: [textId] },
       };
-      const result = await runFullText(query, searchQuery);
-      const hits = result.hits.slice(0, RERANK_LIMIT);
-      const passages = await getPassagesByKeys(hits.map((h) => h.document.passageKey));
-      const byKey = new Map(passages.map((p) => [p.passageKey, p]));
+      const result = await searchPassages({
+        ...searchQuery,
+        semantic: false,
+        expand: true,
+        conceptualOnly: true,
+      });
       // Retrieval returns candidates, not answers. A tax/hadith hit is not a
       // qualified candidate for an Ohio tax question: the judge must never see
       // it, and coverage must not count it. Drop before judging.
-      const scored = hits
-        .map((hit) => ({
-          passage: byKey.get(hit.document.passageKey),
-          retrievalScore: hit.score,
-          semantic: hit.document.matchedIn === 'semantic',
-        }))
-        .filter((c): c is { passage: Passage; retrievalScore: number; semantic: boolean } => Boolean(c.passage));
+      const scored = result.results
+        .slice(0, RERANK_LIMIT)
+        .map((result_) => ({
+          passage: result_.passage,
+          retrievalScore: result_.score,
+          semantic: result_.semanticScore !== undefined,
+        }));
       const qualified = scored.filter((candidate) =>
         qualifies(query, candidate.passage, candidate.retrievalScore, textId, relevanceFloor(), candidate.semantic)
       );
@@ -198,6 +210,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
         resultsByCorpus[textId] = {
           verdict: 'unaddressed',
           source: 'derived',
+          provenance: 'derived',
           method: judgeMethodForSource('derived'),
           silentReason: 'no_relevant_passages',
           passages: [],
@@ -278,6 +291,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
         resultsByCorpus[textId] = {
           verdict,
           source: result.source,
+          provenance: result.source,
           method: judgeMethodForSource(result.source),
           passages: candidates.map((p: any) => ({
             passage: p,
@@ -309,6 +323,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
           // exists not to make.
           verdict: 'unknown',
           source: 'derived',
+          provenance: 'derived',
           method: judgeMethodForSource('derived'),
           passages: scored
             .sort((a, b) => b.score - a.score)
@@ -328,6 +343,8 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
   return {
     query,
     resultsByCorpus: resultsByCorpus as CrossExaminationResponse['resultsByCorpus'],
-    source
+    source,
+    method: judgeMethodForSource(source),
+    provenance: source
   };
 }

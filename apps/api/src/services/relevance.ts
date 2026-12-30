@@ -22,6 +22,7 @@ import type { Passage } from '@ilm/shared';
 import { TextIdSchema } from '@ilm/shared';
 import { matchesAnyReading } from '../lib/script-normalize';
 import { significantTerms } from './typesafe';
+import { conceptualExpansionForQuery } from './concept-map';
 
 const TEXT_NAMES = new Set<string>(TextIdSchema.options);
 export const DEFAULT_RELEVANCE_FLOOR = 0.65;
@@ -58,12 +59,22 @@ export function normalizeBm25(score: number): number {
  * passage that contains the reader's distinctive terms is the strongest
  * deterministic signal; BM25 breaks ties between passages with equal coverage.
  */
+const SEMANTIC_PASS_THRESHOLD = 0.60;
+const CONCEPT_PASS_SCORE = 0.65;
+
+/** Embedding cosines are already 0-1; BM25 scores are normalized by the caller. */
+function normalizeSemanticScore(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
 export function passageRelevance(
   query: string,
   passage: Pick<Passage, 'translation' | 'originalText'>,
   retrievalScore = 0,
   textId?: string,
-  semantic = false
+  semantic = false,
+  semanticScore?: number
 ): number {
   const terms = relevanceTerms(query, textId);
   const lexical = normalizeBm25(retrievalScore);
@@ -74,12 +85,42 @@ export function passageRelevance(
     // "addressed" is not.
     return 0;
   }
-  const coverage = semantic ? Math.max(coverageFor(passage, terms), 0.75) : coverageFor(passage, terms);
+
+  /*
+   * A conceptual anchor can clear the floor on its own: "dharma" is evidence
+   * for "duty"/"righteousness", and "compassion" for "mercy"/"raḥma"/"eleos"/
+   * "karuṇā". The variants are not displayed or substituted; they are only
+   * evidence names, so the passage and its translation remain verbatim.
+   */
+  const concept = conceptualExpansionForQuery(query);
+  const conceptHit = concept.terms.some((term) => matchesAnyReading(`${passage.translation} ${passage.originalText ?? ''}`, term));
+  const anchorCoverage = coverageFor(passage, terms);
+  const coverage = Math.max(anchorCoverage, conceptHit ? 0.9 : 0);
   const score = Math.min(1, 0.65 * coverage + 0.35 * lexical);
-  // A semantic hit is an explicit expansion from the index, not a lexical
-  // coincidence. The 0.75 bypass is a floor, not a weighted score: it keeps a
-  // paraphrase from being silenced by a missing literal word.
-  return semantic ? Math.max(0.75, score) : score;
+
+  if (!semantic && !conceptHit) return score;
+
+  /*
+   * Semantic candidates are allowed a calibrated bypass at 0.60, not the old
+   * 0.75. The value is a cosine (or an equivalent normalized retrieval score)
+   * in 0-1; 0.60 is deliberately below the floor so a semantic paraphrase can
+   * reach the judge without every lexical neighbor being promoted. The bypass
+   * still requires a real semantic score; it is not a blanket "semantic means
+   * relevant" flag.
+   */
+  const semanticValue = semantic ? normalizeSemanticScore(semanticScore ?? lexical) : 0;
+  /*
+   * A semantic bypass is allowed for a concept-anchored query or a short
+   * two-term query. A three+ term off-topic query ("Ohio tax rates") must not
+   * be rescued by a high cosine merely because the retriever found a related
+   * passage; that is exactly the false-positive the floor exists to prevent.
+   */
+  const semanticBypass = semantic && semanticValue >= 0.55 && (conceptHit || terms.length <= 2);
+  if (semanticBypass) {
+    return Math.max(score, semanticValue, SEMANTIC_PASS_THRESHOLD, conceptHit ? CONCEPT_PASS_SCORE : 0);
+  }
+  if (conceptHit) return Math.max(score, CONCEPT_PASS_SCORE);
+  return score;
 }
 
 export function relevanceFloor(): number {
@@ -93,7 +134,12 @@ export function qualifies(
   retrievalScore = 0,
   textId?: string,
   floor = relevanceFloor(),
-  semantic = false
+  semantic = false,
+  semanticScore?: number
 ): boolean {
-  return passageRelevance(query, passage, retrievalScore, textId, semantic) >= floor;
+  const score = passageRelevance(query, passage, retrievalScore, textId, semantic, semanticScore);
+  // Semantic bypasses are calibrated at 0.60; they must not be silently held to
+  // the stricter lexical floor (or promoted past a weak cosine).
+  const threshold = semantic ? Math.min(floor, SEMANTIC_PASS_THRESHOLD) : floor;
+  return score >= threshold;
 }

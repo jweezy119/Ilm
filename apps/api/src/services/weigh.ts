@@ -243,7 +243,8 @@ async function retrieve(
             offset: 0,
             includeScores: true,
             semantic: false,
-            expand: false,
+            expand: true,
+            conceptualOnly: true,
             filters: { texts: [textId] },
           });
 
@@ -271,7 +272,8 @@ async function retrieve(
               offset: 0,
               includeScores: true,
               semantic: false,
-              expand: false,
+              expand: true,
+              conceptualOnly: true,
               filters: { texts: [textId] },
             });
             for (const cHit of cResult.results) {
@@ -321,7 +323,8 @@ async function retrieve(
           offset: 0,
           includeScores: false,
           semantic: false,
-          expand: false,
+          expand: true,
+          conceptualOnly: true,
           filters: { texts: [textId] },
         });
         out[textId] = result.results.map((r) => r.passage);
@@ -385,7 +388,8 @@ async function retrieveFullQuery(
         offset: 0,
         includeScores: true,
         semantic: false,
-        expand: false,
+        expand: true,
+        conceptualOnly: true,
         filters: { texts: [textId] },
       });
       out[textId] = result.results.map((result_) => ({
@@ -541,7 +545,17 @@ export function weighResponseContract(
   source: ScoreSource,
   scoring: WeighScoringBreakdown
 ): { method: WeighScoringBreakdown['method']; provenance: ScoreSource } {
-  return { method: scoring.method, provenance: source };
+  // Canonical shape: the top-level method is derived from the top-level source,
+  // never copied from a stale scoring row. `local` is not a public source; it
+  // surfaces as derived.
+  const provenance: ScoreSource = source === 'local' ? 'derived' : source;
+  const method: WeighScoringBreakdown['method'] =
+    provenance === 'jev'
+      ? 'jev_choice_noul'
+      : provenance === 'laya'
+        ? 'laya_choice_noul'
+        : 'derived_lexical_overlap';
+  return { method, provenance };
 }
 
 function overallSource(traditions: WeighTradition[]): ScoreSource {

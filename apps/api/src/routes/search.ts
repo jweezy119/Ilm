@@ -177,7 +177,16 @@ app.post('/api/weigh', {
   // search. It is not allowed to smuggle control bytes or a 201-word wall.
   const input = cleanSearchQuery(body?.input, 1000);
   if (input.length < 2) {
-    return ok({ input, inputKind: 'statement', overall: 'unknown', traditions: [], source: 'derived', tookMs: 0 });
+    return ok({
+      input,
+      inputKind: 'statement',
+      overall: 'unknown',
+      traditions: [],
+      source: 'derived',
+      method: 'derived_lexical_overlap',
+      provenance: 'derived',
+      tookMs: 0,
+    });
   }
 
   const texts = Array.isArray(body?.texts)

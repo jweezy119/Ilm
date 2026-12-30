@@ -188,7 +188,7 @@ function dedupeInflections(terms: XlingualTerm[]): XlingualTerm[] {
  */
 /** The per-result label: which term reached this passage. Carries no counts. */
 export interface WidenedLabel {
-  kind: 'theme' | 'xlingual';
+  kind: 'theme' | 'xlingual' | 'concept';
   term: string;
   language?: string;
 }

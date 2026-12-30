@@ -3,6 +3,7 @@ import type { Passage } from '@ilm/shared';
 import { DEFAULT_RELEVANCE_FLOOR, normalizeBm25, passageRelevance, qualifies, relevanceTerms } from './relevance';
 import { significantTerms } from './typesafe';
 import { matchesAnyReading } from '../lib/script-normalize';
+import { CONCEPT_MAP_VERSION, conceptualExpansionForQuery } from './concept-map';
 
 const passage = (translation: string, originalText = ''): Passage =>
   ({ translation, originalText }) as Passage;
@@ -63,20 +64,73 @@ describe('relevance floor', () => {
   it('keeps a semantic paraphrase candidate from being silenced', () => {
     const candidate = passage('The fast is a voluntary abstention from food for a set period.');
     expect(passageRelevance('abstain from food', candidate, 12, 'quran', false)).toBeLessThan(DEFAULT_RELEVANCE_FLOOR);
-    expect(passageRelevance('abstain from food', candidate, 12, 'quran', true)).toBeGreaterThanOrEqual(DEFAULT_RELEVANCE_FLOOR);
+    expect(passageRelevance('abstain from food', candidate, 12, 'quran', true)).toBeGreaterThanOrEqual(0.60);
     expect(qualifies('abstain from food', candidate, 12, 'quran', DEFAULT_RELEVANCE_FLOOR, true)).toBe(true);
   });
 
-  it('uses a normalized 0.75 semantic bypass even with no BM25 overlap', () => {
+  it('uses a calibrated 0.60 semantic bypass even with no BM25 overlap', () => {
     const candidate = passage('The fast is a voluntary abstention from food for a set period.');
-    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true)).toBeCloseTo(0.75);
+    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true, 0.60)).toBeCloseTo(0.60);
+    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true, 0.55)).toBeCloseTo(0.60);
+    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true, 0.50)).toBeLessThan(DEFAULT_RELEVANCE_FLOOR);
+    expect(passageRelevance('abstain from food', candidate, 0, 'quran', true, 0.62)).toBeCloseTo(0.62);
   });
 
-  it('keeps Arabic and Hebrew paraphrases at the same semantic floor', () => {
+  it('passes a semantic paraphrase when its normalized score clears 0.55-0.65', () => {
+    const candidate = passage('The fast is a voluntary abstention from food for a set period.');
+    expect(qualifies('abstain from food', candidate, 0, 'quran', DEFAULT_RELEVANCE_FLOOR, true, 0.55)).toBe(true);
+    expect(qualifies('abstain from food', candidate, 0, 'quran', DEFAULT_RELEVANCE_FLOOR, true, 0.54)).toBe(false);
+  });
+
+  it('keeps Arabic and Hebrew paraphrases at the calibrated semantic floor', () => {
     const arabic = passage('الصوم هو صيام من طعام وشراب لفترة');
     const hebrew = passage('צום הוא הפרה מאוכל ושתייה במשך זמן');
-    expect(passageRelevance('الصوم', arabic, 0, 'quran', true)).toBeCloseTo(0.75);
-    expect(passageRelevance('צום', hebrew, 0, 'quran', true)).toBeCloseTo(0.75);
+    expect(passageRelevance('الصوم', arabic, 0, 'quran', true, 0.60)).toBeGreaterThanOrEqual(0.60);
+    expect(passageRelevance('צום', hebrew, 0, 'quran', true, 0.60)).toBeGreaterThanOrEqual(0.60);
+  });
+
+  it('adds versioned conceptual variants without changing displayed text', () => {
+    expect(CONCEPT_MAP_VERSION).toMatch(/^concept-map-v/);
+    expect(conceptualExpansionForQuery('dharma').terms).toEqual(
+      expect.arrayContaining(['dhamma', 'duty', 'righteousness'])
+    );
+    expect(conceptualExpansionForQuery('compassion').terms).toEqual(
+      expect.arrayContaining(['mercy', 'raḥma', 'eleos', 'karuṇā'])
+    );
+    expect(conceptualExpansionForQuery('mercy').terms).toEqual(
+      expect.arrayContaining(['compassion', 'rahma', 'eleos'])
+    );
+    expect(conceptualExpansionForQuery('repentance').terms).toEqual(
+      expect.arrayContaining(['metanoia', 'tawba'])
+    );
+    expect(conceptualExpansionForQuery('רחמים').terms).toEqual(
+      expect.arrayContaining(['mercy', 'compassion'])
+    );
+    expect(conceptualExpansionForQuery('رحمة').terms).toEqual(
+      expect.arrayContaining(['mercy', 'compassion'])
+    );
+  });
+
+  it('passes a dharma candidate through duty/righteousness variants', () => {
+    const candidate = passage('The concept of dharma in Hinduism is duty, right conduct, and cosmic order.');
+    expect(passageRelevance('dharma', candidate, 0)).toBeCloseTo(0.65);
+    expect(qualifies('dharma', candidate, 0)).toBe(true);
+    expect(qualifies('dhamma', candidate, 0)).toBe(true);
+    expect(qualifies('duty', candidate, 0)).toBe(true);
+    expect(qualifies('righteousness', candidate, 0)).toBe(true);
+  });
+
+  it('passes a compassion candidate through mercy/rahma/eleos/karuna variants', () => {
+    const candidate = passage('The Lord is rahma and eleos toward the suffering.');
+    expect(passageRelevance('compassion', candidate, 0)).toBeCloseTo(0.65);
+    expect(qualifies('compassion', candidate, 0)).toBe(true);
+    expect(qualifies('mercy', candidate, 0)).toBe(true);
+    expect(qualifies('karuṇā', candidate, 0)).toBe(true);
+  });
+
+  it('keeps off-topic silence with a semantic candidate that lacks a concept anchor', () => {
+    const candidate = passage('The state collects revenue from purchases and income.');
+    expect(qualifies('What is the tax rate in Ohio?', candidate, 10, 'quran', DEFAULT_RELEVANCE_FLOOR, true, 0.9)).toBe(false);
   });
 
   it('does not mark a corpus-only query addressed without a topical term', () => {

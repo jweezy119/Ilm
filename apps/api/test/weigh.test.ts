@@ -72,6 +72,41 @@ describe('overallOf', () => {
   });
 });
 
+describe('provenance contract', () => {
+  it('derives top-level method and provenance from the source, for jev/laya/derived', () => {
+    for (const source of ['jev', 'laya', 'derived'] as const) {
+      const scoring = buildScoringBreakdown('open_question', [tradition('addressed', [['answers', 0.9]])], source);
+      const contract = weighResponseContract(source, scoring);
+      expect(contract.method).toBe(scoring.method);
+      expect(contract.provenance).toBe(source);
+      expect(contract.method).toBe(judgeMethodForSource(source));
+    }
+  });
+
+  it('does not let a stale scoring method override a derived top-level source', () => {
+    const stale = {
+      ...buildScoringBreakdown('open_question', [tradition('unaddressed')], 'jev'),
+      method: 'jev_choice_noul' as const,
+    };
+    expect(weighResponseContract('derived', stale)).toEqual({
+      method: 'derived_lexical_overlap',
+      provenance: 'derived',
+    });
+  });
+
+  it('keeps silent unaddressed entries on the derived method', () => {
+    const silent = tradition('unaddressed', [['mentions', 0.1]]);
+    silent.evidence[0].source = 'derived';
+    const scoring = buildScoringBreakdown('open_question', [silent], 'derived');
+    expect(scoring.method).toBe('derived_lexical_overlap');
+    expect(weighResponseContract('derived', scoring)).toEqual({
+      method: 'derived_lexical_overlap',
+      provenance: 'derived',
+    });
+    expect(silent.evidence.every((entry) => entry.source === 'derived')).toBe(true);
+  });
+});
+
 describe('selectWeighCandidates', () => {
   it('drops an off-topic full-query hit before the gate', () => {
     const candidate = passage('One may not set a price with a buyer for the future delivery of produce until the market rate is publicized.');

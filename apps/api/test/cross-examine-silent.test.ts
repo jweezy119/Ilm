@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/services/search', () => ({
   runFullText: vi.fn(async () => ({ hits: [] })),
+  searchPassages: vi.fn(async () => ({ results: [] })),
 }));
 vi.mock('../src/services/passage', () => ({
   getPassagesByKeys: vi.fn(async () => []),
@@ -21,9 +22,12 @@ describe('cross-examination off-topic silence', () => {
       expect(entry.verdict).toBe('unaddressed');
       expect(entry.silentReason).toBe('no_relevant_passages');
       expect(entry.source).toBe('derived');
+      expect(entry.provenance).toBe('derived');
       expect(entry.method).toBe('derived_lexical_overlap');
       expect(entry.passages).toHaveLength(0);
     }
     expect(result.source).toBe('derived');
+    expect(result.method).toBe('derived_lexical_overlap');
+    expect(result.provenance).toBe('derived');
   });
 });

@@ -60,7 +60,7 @@ export function VerdictPanel({
    * carries how many passages it reaches that the reader's words did not, which is
    * the number that says whether the term is worth their attention.
    */
-  widenedTerms?: Array<{ kind: 'theme' | 'xlingual'; term: string; language?: string; hits: number; novel: number }>;
+  widenedTerms?: Array<{ kind: 'theme' | 'xlingual' | 'concept'; term: string; language?: string; hits: number; novel: number }>;
   suggestions?: string[];
   /** True when the reader has filtered the search down to fewer than all texts. */
   narrowed?: boolean;
@@ -212,6 +212,38 @@ export function VerdictPanel({
                     <span className="text-[13px] text-fg">{w.term}</span>
                     <span className="text-[11px] text-fg-faint">
                       {t('crossLingualTerm', { count: w.novel })}
+                    </span>
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {/*
+          Curated conceptual/transliteration variants.
+
+          This is the second widening disclosure. A concept term is not a theme
+          keyword and not an original-language word: it is a curated equivalence
+          ("dharma" for "duty"/"righteousness", "compassion" for "mercy"/"raḥma"/
+          "eleos"/"karuṇā"). It must be visible for the same reason the cross-lingual
+          terms are — a reader should be able to see that a result was reached by a
+          concept bridge, not by the words they typed. The list uses the same
+          novelty rule: only terms that reach passages the literal search missed.
+      */}
+      {widenedTerms && widenedTerms.some((w) => w.kind === 'concept' && w.novel > 0) ? (
+        <div className="mt-3 border-t border-line pt-2 text-[12px] leading-relaxed dark:border-white/10">
+          <p className="font-medium text-fg-muted">{t('conceptHeading')}</p>
+          <p className="mt-1 text-fg-faint">{t('conceptBody')}</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {widenedTerms
+              .filter((w) => w.kind === 'concept' && w.novel > 0)
+              .map((w) => (
+                <li key={`concept-${w.term}`}>
+                  <span className="inline-flex items-baseline gap-1.5 rounded-md border border-line px-2 py-0.5 dark:border-white/10">
+                    <span className="text-[13px] text-fg">{w.term}</span>
+                    <span className="text-[11px] text-fg-faint">
+                      {t('conceptTerm', { count: w.novel })}
                     </span>
                   </span>
                 </li>

@@ -405,6 +405,8 @@ export const SearchQuerySchema = z.object({
   semantic: z.boolean().default(true),
   /** Widen a literal query with the vocabulary of the theme it names. */
   expand: z.boolean().default(true),
+  /** Internal: use only deterministic static concept widening, no Jev expansion. */
+  conceptualOnly: z.boolean().optional(),
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
@@ -423,13 +425,14 @@ export const SearchResultSchema = z.object({
    *
    * A search result that does not contain the query is not a search result, and
    * the difference is invisible unless the result says so. `term` is the word that
-   * actually reached this passage: a theme keyword for an English widening, or an
-   * original-language term drawn from the cross-lingual map. Absent on a literal
+   * actually reached this passage: a theme keyword for an English widening, a
+   * curated conceptual/transliteration variant, or an original-language term
+   * drawn from the cross-lingual map. Absent on a literal
    * match, which is the case that needs no explanation.
    */
   widenedVia: z
     .object({
-      kind: z.enum(['theme', 'xlingual']),
+      kind: z.enum(['theme', 'xlingual', 'concept']),
       term: z.string(),
       language: z.string().optional(),
     })
@@ -463,7 +466,7 @@ export const SearchResponseSchema = z.object({
   widenedTerms: z
     .array(
       z.object({
-        kind: z.enum(['theme', 'xlingual']),
+        kind: z.enum(['theme', 'xlingual', 'concept']),
         term: z.string(),
         language: z.string().optional(),
         /** Passages this term matches at all. */
@@ -1428,6 +1431,8 @@ export const CrossExaminationResponseSchema = z.object({
     verdict: CorpusVerdictSchema,
     /** Optional per-corpus provenance; absent means the response-level source. */
     source: ScoreSourceSchema.optional(),
+    /** Optional per-corpus provenance; populated with the response-level source. */
+    provenance: ScoreSourceSchema.optional(),
     /** Optional per-corpus method; absent means the response-level source's method. */
     method: JudgeMethodSchema.optional(),
     /** Why a corpus has no judgeable passages, when it is silent for that reason. */
@@ -1435,6 +1440,10 @@ export const CrossExaminationResponseSchema = z.object({
     passages: z.array(SearchResultSchema),
   })),
   source: ScoreSourceSchema,
+  /** Canonical method, populated from the same source as `provenance`. */
+  method: JudgeMethodSchema.optional(),
+  /** Canonical provenance for the overall result. */
+  provenance: ScoreSourceSchema.optional(),
 });
 export type CrossExaminationResponse = z.infer<typeof CrossExaminationResponseSchema>;
 

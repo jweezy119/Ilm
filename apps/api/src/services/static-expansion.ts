@@ -12,6 +12,7 @@
  */
 
 import { localQueryTheme, type QueryExpansion } from './typesafe';
+import { conceptualExpansionForQuery } from './concept-map';
 
 export const STATIC_EXPANSION_VERSION = 'static-expansion-v1';
 
@@ -22,5 +23,12 @@ export const STATIC_EXPANSION_VERSION = 'static-expansion-v1';
  */
 export function staticExpansionForQuery(query: string): QueryExpansion | null {
   const local = localQueryTheme(query);
-  return local.theme ? local : null;
+  const concept = conceptualExpansionForQuery(query);
+  if (!local.theme && concept.terms.length === 0) return null;
+  return {
+    theme: local.theme,
+    confidence: local.theme ? local.confidence : 0.6,
+    source: 'derived',
+    conceptualTerms: concept.terms.length > 0 ? concept.terms : undefined,
+  };
 }

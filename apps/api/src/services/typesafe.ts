@@ -17,6 +17,7 @@ import { Passage, CrossRef, CrossRefType, TextId, THEME_TAXONOMY, type ScoreSour
 // Re-exported so callers can keep importing the type from the module that uses it.
 export type { ScoreSource };
 import { matchesAnyReading } from '../lib/script-normalize';
+import { conceptualExpansionForQuery } from './concept-map';
 import { judgeOutputCache } from '../lib/corpus-cache';
 import { judgeCacheVersion, normalizeQueryKey } from '../lib/query-normalize';
 import { searchMetrics } from './search-metrics';
@@ -1543,6 +1544,8 @@ export interface QueryExpansion {
   theme: string | null;
   confidence: number;
   source: ScoreSource;
+  /** Deterministic conceptual/transliteration variants, always merged when present. */
+  conceptualTerms?: string[];
 }
 
 /**
@@ -1621,10 +1624,20 @@ async function expandQueryThemeUncached(query: string): Promise<QueryExpansion> 
     'search'
   );
 
+  const concept = conceptualExpansionForQuery(query);
   const answer = result?.answers.theme;
-  if (!answer?.choice || answer.choice === 'none') return local;
+  if (!answer?.choice || answer.choice === 'none') {
+    return concept.terms.length > 0
+      ? { theme: null, confidence: 0.6, source: 'derived', conceptualTerms: concept.terms }
+      : local;
+  }
 
-  return { theme: answer.choice, confidence: answer.confidence, source: result?.source ?? 'derived' };
+  return {
+    theme: answer.choice,
+    confidence: answer.confidence,
+    source: result?.source ?? 'derived',
+    conceptualTerms: concept.terms.length > 0 ? concept.terms : undefined,
+  };
 }
 
 /** Local theme guess, from the same keyword tables used to score passage themes. */
@@ -1641,10 +1654,12 @@ export function localQueryTheme(query: string): QueryExpansion {
     }
   }
 
+  const concept = conceptualExpansionForQuery(query);
   return {
     theme: bestHits > 0 ? best : null,
     confidence: bestHits > 0 ? Math.min(0.7, 0.3 * bestHits) : 0,
     source: 'derived',
+    conceptualTerms: concept.terms.length > 0 ? concept.terms : undefined,
   };
 }
 
