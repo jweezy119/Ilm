@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearVerdictCache,
   getVerdict,
+  getVerdictCacheStats,
   setVerdict,
   verdictCacheKey,
 } from '../src/services/verdict-cache';
@@ -27,6 +28,9 @@ describe('deterministic verdict cache key', () => {
     expect(verdictCacheKey(base)).not.toBe(
       verdictCacheKey({ ...base, retrievalVersion: 'v4' })
     );
+    expect(verdictCacheKey(base)).not.toBe(
+      verdictCacheKey({ ...base, exclusions: ['quran'] })
+    );
   });
 
   it('includes policy/model/prompt/concept/fingerprint in the scope', () => {
@@ -37,6 +41,15 @@ describe('deterministic verdict cache key', () => {
     expect(verdictCacheKey(base)).not.toBe(before);
     vi.stubEnv('JUDGE_PROMPT_VERSION', 'prompt-b');
     expect(verdictCacheKey(base)).not.toBe(before);
+  });
+
+  it('reports hits/misses and Jev calls avoided', () => {
+    const key = verdictCacheKey({ mode: 'weigh', query: 'dharma', texts: ['quran'], limit: 2 });
+    clearVerdictCache();
+    expect(getVerdict(key)).toBeUndefined();
+    setVerdict(key, { ok: true });
+    expect(getVerdict(key)).toEqual({ ok: true });
+    expect(getVerdictCacheStats()).toMatchObject({ hits: 1, misses: 1, jevCallsAvoided: 1 });
   });
 
   it('expires after its TTL', () => {

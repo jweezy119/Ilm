@@ -81,6 +81,16 @@ beforeEach(() => {
 });
 
 describe('shared deterministic cross-examine cache', () => {
+  it('does not cache a derived fallback, so the next call recomputes', async () => {
+    mocks.askJev.mockResolvedValue(null);
+    const first = await crossExamine('Is God merciful?');
+    expect(first.source).toBe('derived');
+    const callsAfterFirst = mocks.askJev.mock.calls.length;
+    const second = await crossExamine('Is God merciful?');
+    expect(second.source).toBe('derived');
+    expect(mocks.askJev.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
   it('returns a cached cross-examination without a second Jev round', async () => {
     const first = await crossExamine('Is God merciful?');
     const callsAfterFirst = mocks.askJev.mock.calls.length;

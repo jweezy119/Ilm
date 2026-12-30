@@ -106,6 +106,17 @@ describe('shared deterministic weigh cache', () => {
     expect(result.traditions.some((t) => t.verdict === 'addressed')).toBe(false);
   });
 
+  it('does not cache a derived fallback, so the next call recomputes', async () => {
+    mocks.askJev.mockResolvedValue(null);
+    const input = { input: 'Is God merciful?', texts: ['quran', 'nt'] as TextId[], limit: 2 };
+    const first = await weighInput(input);
+    expect(first.source).toBe('derived');
+    const callsAfterFirst = mocks.askJev.mock.calls.length;
+    const second = await weighInput(input);
+    expect(second.source).toBe('derived');
+    expect(mocks.askJev.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
   it('returns a cached weigh response without a second Jev round', async () => {
     const input = { input: 'Is God merciful?', texts: ['quran', 'nt'] as TextId[], limit: 2 };
     const first = await weighInput(input);

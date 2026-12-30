@@ -56,9 +56,21 @@ export function verdictCacheKey(input: VerdictCacheInput): string {
 
 const ttlMs = Number(process.env.VERDICT_CACHE_TTL_MS ?? 10 * 60_000);
 const verdictCache = new LruCache<unknown>({ ttlMs, max: 256 });
+const stats = { hits: 0, misses: 0, jevCallsAvoided: 0 };
+
+export function getVerdictCacheStats() {
+  return { ...stats };
+}
 
 export function getVerdict<T>(key: string): T | undefined {
-  return verdictCache.get(key) as T | undefined;
+  const value = verdictCache.get(key) as T | undefined;
+  if (value !== undefined) {
+    stats.hits += 1;
+    stats.jevCallsAvoided += 1;
+    return value;
+  }
+  stats.misses += 1;
+  return undefined;
 }
 
 export function setVerdict(key: string, value: unknown): void {
@@ -67,4 +79,7 @@ export function setVerdict(key: string, value: unknown): void {
 
 export function clearVerdictCache(): void {
   verdictCache.clear();
+  stats.hits = 0;
+  stats.misses = 0;
+  stats.jevCallsAvoided = 0;
 }

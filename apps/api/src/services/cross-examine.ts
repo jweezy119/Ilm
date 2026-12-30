@@ -118,13 +118,13 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
         method: judgeMethodForSource(remembered.source),
         provenance: remembered.source,
       };
-      setVerdict(sharedKey, response);
+      if (remembered.source !== 'derived') setVerdict(sharedKey, response);
       return response;
     }
   }
 
   const work = runCrossExamine(query.trim()).then((res) => {
-    if (Object.keys(res.resultsByCorpus).length > 0) {
+    if (Object.keys(res.resultsByCorpus).length > 0 && res.source !== 'derived') {
       setVerdict(sharedKey, res);
 
       // Persist neural judgments asynchronously into the Central Brain.
