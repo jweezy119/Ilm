@@ -4,7 +4,9 @@ import {
   TextId,
   CorpusVerdict,
   CrossExaminationResponse,
-  TextIdSchema
+  TextIdSchema,
+  judgeMethodForSource,
+  type ScoreSource
 } from '@ilm/shared';
 import { runFullText } from './search';
 import { askJev, clamp01, verdictFromSilence, passageView, localQueryCoverage } from './typesafe';
@@ -84,6 +86,8 @@ export async function crossExamine(query: string): Promise<CrossExaminationRespo
       if (entries.length === 0) continue;
       rememberedByCorpus[textId] = {
         verdict: remembered.corpusVerdicts[textId] ?? remembered.verdict ?? 'unknown',
+        source: remembered.source,
+        method: judgeMethodForSource(remembered.source),
         passages: entries.map((e) => ({
           passage: byKey.get(e.passageKey)!,
           score: e.score,
@@ -194,6 +198,7 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
         resultsByCorpus[textId] = {
           verdict: 'unaddressed',
           source: 'derived',
+          method: judgeMethodForSource('derived'),
           silentReason: 'no_relevant_passages',
           passages: [],
         };
@@ -272,6 +277,8 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
 
         resultsByCorpus[textId] = {
           verdict,
+          source: result.source,
+          method: judgeMethodForSource(result.source),
           passages: candidates.map((p: any) => ({
             passage: p,
             score: relevance[p.passageKey],
@@ -301,6 +308,8 @@ export async function runCrossExamine(query: string): Promise<CrossExaminationRe
           // are derived. Claiming more would be the cheap judgement the product
           // exists not to make.
           verdict: 'unknown',
+          source: 'derived',
+          method: judgeMethodForSource('derived'),
           passages: scored
             .sort((a, b) => b.score - a.score)
             .map(({ passage, score }) => ({

@@ -33,6 +33,11 @@ function noulQuestion() {
   };
 }
 
+function questionList(questions: unknown): Array<{ id: string }> {
+  if (Array.isArray(questions)) return questions as Array<{ id: string }>;
+  return Object.values(questions as Record<string, unknown>) as Array<{ id: string }>;
+}
+
 function fakeProvider(
   handler: (request: { questions: Record<string, unknown> }) => Promise<{
     answers: Record<string, unknown>;
@@ -138,7 +143,7 @@ describe('stubbed Jev provider / admission harness', () => {
     const stack = await loadStack({ RECOMMEND_JEV_CHUNK: '4' });
     const fake = fakeProvider(async (request) => ({
       answers: Object.fromEntries(
-        Object.keys(request.questions).map((id) => [id, { score: 0.5, probabilities: {}, confidence: 1 }])
+        Object.keys(request.questions).map((id) => [id, { value: 0.5, probabilities: {}, confidence: 1 }])
       ),
       usage: { input_tokens: 500 },
     }));
@@ -162,9 +167,9 @@ describe('stubbed Jev provider / admission harness', () => {
   it('retries a truncated 12-candidate recommendation chunk without dropping candidates', async () => {
     const stack = await loadStack({ RECOMMEND_JEV_CHUNK: '8' });
     const allAnswers = (questions: Array<{ id: string }>) =>
-      Object.fromEntries(questions.map((q) => [q.id, { score: 0.5, probabilities: {}, confidence: 1 }]));
+      Object.fromEntries(questions.map((q) => [q.id, { value: 0.5, probabilities: {}, confidence: 1 }]));
     const fake = fakeProvider(async (request) => {
-      const questions = request.questions as unknown as Array<{ id: string }>;
+      const questions = questionList(request.questions);
       if (questions.length > 40) {
         // Simulate a model output limit that keeps the first 8 candidates.
         const kept = questions.filter((q) => /^c[0-7]\./.test(q.id));

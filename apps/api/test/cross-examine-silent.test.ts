@@ -20,6 +20,8 @@ describe('cross-examination off-topic silence', () => {
     for (const entry of Object.values(result.resultsByCorpus)) {
       expect(entry.verdict).toBe('unaddressed');
       expect(entry.silentReason).toBe('no_relevant_passages');
+      expect(entry.source).toBe('derived');
+      expect(entry.method).toBe('derived_lexical_overlap');
       expect(entry.passages).toHaveLength(0);
     }
     expect(result.source).toBe('derived');

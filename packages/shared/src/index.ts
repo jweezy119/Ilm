@@ -71,6 +71,21 @@ export const TRADITION_FAMILIES: Record<TraditionFamily, { label: string; texts:
 export const ScoreSourceSchema = z.enum(['jev', 'laya', 'local', 'derived']);
 export type ScoreSource = z.infer<typeof ScoreSourceSchema>;
 
+/** The concrete judge/derivation method a response was produced by. */
+export const JudgeMethodSchema = z.enum([
+  'jev_choice_noul',
+  'laya_choice_noul',
+  'derived_lexical_overlap',
+]);
+export type JudgeMethod = z.infer<typeof JudgeMethodSchema>;
+
+/** Map a public source to its method; `local` is surfaced as derived. */
+export function judgeMethodForSource(source: ScoreSource): JudgeMethod {
+  if (source === 'jev') return 'jev_choice_noul';
+  if (source === 'laya') return 'laya_choice_noul';
+  return 'derived_lexical_overlap';
+}
+
 export type Language = z.infer<typeof LanguageSchema>;
 
 // ============================================================================
@@ -1413,6 +1428,8 @@ export const CrossExaminationResponseSchema = z.object({
     verdict: CorpusVerdictSchema,
     /** Optional per-corpus provenance; absent means the response-level source. */
     source: ScoreSourceSchema.optional(),
+    /** Optional per-corpus method; absent means the response-level source's method. */
+    method: JudgeMethodSchema.optional(),
     /** Why a corpus has no judgeable passages, when it is silent for that reason. */
     silentReason: z.enum(['no_relevant_passages', 'no_passages_returned']).optional(),
     passages: z.array(SearchResultSchema),
@@ -1566,6 +1583,10 @@ export const WeighResponseSchema = z.object({
   traditions: z.array(WeighTraditionSchema),
   source: ScoreSourceSchema,
   tookMs: z.number().int().nonnegative(),
+  /** Canonical judge/derivation method; populated from `scoring.method`. */
+  method: JudgeMethodSchema.optional(),
+  /** Canonical provenance for the overall verdict (same vocabulary as `source`). */
+  provenance: ScoreSourceSchema.optional(),
   /** Structured math explaining how `overall` and per-passage strengths were calculated. */
   scoring: WeighScoringBreakdownSchema.optional(),
   /** Verified cross-tradition figure mention counts & alternate names when a tracked figure is named. */

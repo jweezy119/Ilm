@@ -536,6 +536,14 @@ export function overallOf(kind: WeighInputKind, traditions: WeighTradition[]): W
   return 'supported';
 }
 
+/** Canonical top-level response fields; kept next to the scoring builder so clients have one contract. */
+export function weighResponseContract(
+  source: ScoreSource,
+  scoring: WeighScoringBreakdown
+): { method: WeighScoringBreakdown['method']; provenance: ScoreSource } {
+  return { method: scoring.method, provenance: source };
+}
+
 function overallSource(traditions: WeighTradition[]): ScoreSource {
   const sources = traditions.flatMap((t) => t.evidence.map((e) => e.source));
   for (const candidate of ['jev', 'laya', 'local'] as const) {
@@ -870,6 +878,7 @@ export async function weighInput(input: {
     overall,
     traditions: publicTraditions,
     source,
+    ...weighResponseContract(source, scoring),
     tookMs: Date.now() - startedAt,
     scoring,
     reasoning,

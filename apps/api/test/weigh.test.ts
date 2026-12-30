@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CorpusVerdict, WeighPassageStance, WeighTradition } from '@ilm/shared';
-import { localInputKind, overallOf, selectWeighCandidates, stanceFromChoice } from '../src/services/weigh';
+import { buildScoringBreakdown, localInputKind, overallOf, selectWeighCandidates, stanceFromChoice, weighResponseContract } from '../src/services/weigh';
+import { judgeMethodForSource } from '@ilm/shared';
 import type { Passage } from '@ilm/shared';
 
 const passage = (translation: string, textId: 'quran' | 'nt' = 'quran'): Passage =>
@@ -114,6 +115,26 @@ describe('selectWeighCandidates', () => {
       'quran'
     );
     expect(selected).toEqual([candidate]);
+  });
+});
+
+describe('weigh response contract', () => {
+  it('exposes top-level method and provenance from the scoring result', () => {
+    const scoring = buildScoringBreakdown('statement', [tradition('addressed', [['supports', 0.8]])], 'jev');
+    expect(scoring.method).toBe('jev_choice_noul');
+    expect(weighResponseContract('jev', scoring)).toEqual({
+      method: 'jev_choice_noul',
+      provenance: 'jev',
+    });
+  });
+});
+
+describe('judge method mapping', () => {
+  it('maps every public source to a non-null method', () => {
+    expect(judgeMethodForSource('jev')).toBe('jev_choice_noul');
+    expect(judgeMethodForSource('laya')).toBe('laya_choice_noul');
+    expect(judgeMethodForSource('derived')).toBe('derived_lexical_overlap');
+    expect(judgeMethodForSource('local')).toBe('derived_lexical_overlap');
   });
 });
 
