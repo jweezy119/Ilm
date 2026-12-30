@@ -86,6 +86,40 @@ describe('cross-examine/weigh retrieval parity', () => {
     expect(torah!.source).toBe('jev');
   });
 
+  it('covers the multi-text Islam tradition for dharma', async () => {
+    mocks.expandQueryTheme.mockResolvedValue({
+      theme: 'righteousness',
+      confidence: 0.9,
+      source: 'jev',
+    });
+    mocks.searchPassages.mockImplementation(async (request: SearchQuery) => {
+      const textId = request.filters?.texts?.[0];
+      if (!['quran', 'bukhari', 'muslim', 'torah'].includes(textId as string)) {
+        return { results: [] };
+      }
+      return request.query === 'dharma'
+        ? { results: [] }
+        : {
+            results: [
+              {
+                passage: passage(textId as Passage['textId'], 'Duty is right conduct.'),
+                score: 20,
+                semanticScore: undefined,
+                widenedVia: undefined,
+                matchMode: 'exact',
+              },
+            ],
+          };
+    });
+    const result = await runCrossExamine('dharma');
+    for (const textId of ['quran', 'bukhari', 'muslim', 'torah'] as const) {
+      const entry = result.resultsByCorpus[textId];
+      expect(entry).toBeDefined();
+      expect(['addressed', 'partial']).toContain(entry!.verdict);
+      expect(entry!.passages.length).toBeGreaterThan(0);
+    }
+  });
+
   it('does the same for compassion', async () => {
     mocks.expandQueryTheme.mockResolvedValue({
       theme: 'compassion',
